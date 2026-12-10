@@ -1,0 +1,24 @@
+# 依賴與建置
+node_modules/
+dist/
+build/
+.wrangler/
+
+# 環境與機密
+.env
+.env.*
+!.env.example
+*.pem
+*credentials*.json
+*帳密*
+
+# 工作檔與本機設定
+work/
+.claude/
+.vscode/
+*.log
+
+# 系統檔
+.DS_Store
+Thumbs.db
+desktop.ini
