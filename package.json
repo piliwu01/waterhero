@@ -1,0 +1,25 @@
+{
+  "name": "waterhero",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "sim": "tsx scripts/sim.ts",
+    "import": "tsx scripts/import-questions.ts",
+    "e2e": "tsx scripts/e2e.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "playwright-core": "^1.65.2",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

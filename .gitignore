@@ -22,3 +22,6 @@ work/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 老師題庫原始檔（是否公開由老師決定）
+題庫/*.xlsx

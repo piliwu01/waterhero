@@ -1,0 +1,459 @@
+/* ═══════════════════════════════════════════════════════════
+   像素介面皮（2026-12-11）：面板、按鈕、圖示改用 Codex 畫的圖。
+   圖片路徑由 main.ts 的 setSkinVars() 設成 --img-* 變數。
+   九宮格：border-image 的 slice 要和圖的角落寬度一致（見 scripts/art-prompts.md）。
+   ═══════════════════════════════════════════════════════════ */
+
+/* 文字裡的小圖示（由 dom.ts 的 iconize 把表情符號換成圖） */
+.ic { height: 1.3em; width: auto; vertical-align: -0.3em; image-rendering: pixelated; }
+.stat i { background: none; box-shadow: none; width: auto; height: auto; }
+.stat .ic { height: 26px; vertical-align: middle; }
+.dock-emoji .ic { height: 44px; vertical-align: middle; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .45)); }
+.reroll .ic, .nudge .ic { height: 70%; max-height: 30px; vertical-align: middle; }
+.rotate-layer .rotate .ic { height: 80%; vertical-align: middle; }
+.btn .ic { height: 1.35em; }
+.book-art { width: 48px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+.stele .cell .slot-icon { image-rendering: pixelated; }
+
+/* 網頁底紋 */
+body { background: #111821 var(--img-pattern) repeat; background-size: 128px 128px; image-rendering: auto; }
+
+/* 九宮格的共用寫法 */
+.frame, .machine, .hud, .dock, .modal, .quiz, .toast,
+.btn, .stat, .spins, .reroll, .nudge, .option, .volume, .dock-btn {
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+/* 大面板：朱漆木框 */
+.frame, .machine, .hud {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+  border-image-source: var(--img-panel-lacquer);
+  border-image-slice: 32 fill;
+  border-image-width: 32px;
+}
+.frame::before, .modal::before, .quiz::before, .machine::before { display: none; }
+
+/* 彈窗、答題卡：宣紙 */
+.modal, .quiz {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .55);
+  border-image-source: var(--img-panel-paper);
+  border-image-slice: 32 fill;
+  border-image-width: 32px;
+}
+.modal { padding: 26px 28px; }
+.quiz { padding: 26px 30px; }
+
+/* 提示訊息：深色小面板 */
+.toast {
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-panel-dark);
+  border-image-slice: 24 fill;
+  border-image-width: 20px;
+  padding: 14px 22px;
+}
+
+/* 按鈕 */
+.btn {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-btn-paper);
+  border-image-slice: 16 fill;
+  border-image-width: 16px;
+  padding: 10px 20px 13px;
+}
+.btn:active:not(:disabled) { box-shadow: none; transform: translateY(2px); }
+.btn.primary {
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-btn-red);
+}
+.btn.primary:active:not(:disabled) { border-image-source: var(--img-btn-red-press); box-shadow: none; }
+.btn.primary:not(:disabled)::after { display: none; } /* 金光掃過會蓋到圖框，拿掉 */
+.btn.ghost, .stat, .spins {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-chip);
+  border-image-slice: 18 fill;
+  border-image-width: 16px;
+}
+.stat { padding: 4px 12px 4px 8px; }
+
+/* 轉輪旁的小石鈕 */
+.reroll, .nudge {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-btn-stone);
+  border-image-slice: 16 fill;
+  border-image-width: 12px;
+}
+.reroll:active:not(:disabled), .nudge:active:not(:disabled) { box-shadow: none; transform: translateY(2px); }
+
+/* 圖示列按鈕 */
+.dock-btn {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-btn-red);
+  border-image-slice: 16 fill;
+  border-image-width: 16px;
+}
+.dock-btn:active { box-shadow: none; border-image-source: var(--img-btn-red-press); }
+
+/* ── 配色：黛青＋古銅＋朱砂 ──
+   面板黛青、邊框古銅；紅色只留給「要按的那一顆」（出兵、緊急敲鐘、開戰）。
+   圖示列按鈕分三層：平常灰藍、有事可做（有數字）古銅、不能用變暗。 */
+.dock-btn { border-image-source: var(--img-btn-muted); }
+.dock-btn:has(.dock-badge) { border-image-source: var(--img-btn-bronze); }
+.dock-btn:active, .dock-btn:has(.dock-badge):active { border-image-source: var(--img-btn-muted); }
+.dock-label { text-shadow: 0 2px 0 rgba(10, 16, 22, .8); }
+.dock { background: linear-gradient(180deg, #2b3846, #1c2530) !important; box-shadow: inset 0 1px 0 rgba(210, 190, 150, .12), 0 0 0 2px #8a7048, 0 6px 14px rgba(0, 0, 0, .45) !important; }
+.boss-warn { background: linear-gradient(180deg, #1f2a35, #151d26); box-shadow: 0 0 0 1px #8a7048; }
+.dot { box-shadow: 0 0 0 2px #111821, inset 0 1px 0 rgba(255, 255, 255, .2); }
+.hud-title { text-shadow: 0 2px 0 rgba(10, 16, 22, .8); }
+.quiz-overlay { background: radial-gradient(ellipse at center, rgba(34, 48, 62, .92), rgba(9, 13, 18, .96)); }
+.modal-back { background: rgba(9, 13, 18, .72); }
+
+/* 答題選項 */
+.option {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-image-source: var(--img-option);
+  border-image-slice: 20 fill;
+  border-image-width: 18px;
+  padding: 12px 18px 14px;
+}
+.option:hover:not(:disabled) { background: transparent; filter: brightness(1.05); }
+.option.correct { background: transparent; box-shadow: none; filter: hue-rotate(70deg) saturate(1.2); }
+.option.wrong { background: transparent; box-shadow: none; filter: hue-rotate(-30deg) saturate(1.6); }
+.option b {
+  flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--img-badge-letter) center / 100% 100% no-repeat; image-rendering: pixelated;
+  color: #fff3d6; text-shadow: 0 2px 0 #4a0a06; border-radius: 0; box-shadow: none;
+}
+
+/* 波次圓點：古銅錢 */
+.dot {
+  border-radius: 0; box-shadow: none;
+  background: var(--img-dot) center / 100% 100% no-repeat; image-rendering: pixelated;
+  color: #ffe9b8; text-shadow: 0 1px 0 #000;
+}
+.dot.done { background: var(--img-dot-done) center / 100% 100% no-repeat; }
+.dot.judge { background: var(--img-dot-judge) center / 100% 100% no-repeat; }
+.dot.boss { background: var(--img-dot-boss) center / 100% 100% no-repeat; }
+.dot.now, .dot.boss.now, .dot.judge.now { background: var(--img-dot-now) center / 100% 100% no-repeat; color: #3a1a0c; text-shadow: none; box-shadow: none; filter: drop-shadow(0 0 6px rgba(255, 215, 110, .9)); }
+
+/* 大廳：梁山泊全景＋木匾標題＋捲軸卡片 */
+.lobby { background: var(--img-lobby) center top / cover no-repeat; min-height: 100vh; padding: 12px 20px 40px; box-sizing: border-box; }
+.lobby-head h1 {
+  display: inline-block; padding: 26px 90px 30px; margin: 10px 0 6px;
+  background: var(--img-title-plaque) center / 100% 100% no-repeat; image-rendering: pixelated;
+}
+.volume {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .45);
+  border-image-source: var(--img-card-volume);
+  border-image-slice: 40 fill;
+  border-image-width: 40px;
+  padding: 20px 46px;
+}
+.volume.locked { border-image-source: var(--img-card-volume-locked); opacity: .85; }
+.volume.cleared { background: transparent; }
+@media (max-width: 480px) {
+  .lobby-head h1 { font-size: 1.45rem; padding: 18px 34px 20px; white-space: nowrap; }
+}
+
+/* 練兵 */
+.drill-title { margin-top: 14px; }
+.drill .book-art { width: 44px; height: 44px; }
+.drill-row { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 600px) { .drill-row { grid-template-columns: repeat(2, 1fr); } }
+
+/* 結算提示可換行 */
+.toast { white-space: pre-line; }
+
+/* 圖示列右邊：本波兵書 */
+.active-books { grid-column: 1 / -1; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; padding: 6px 10px; color: #f6e7c4; }
+.active-books .ab-title { font-size: .82rem; color: #ffd98a; letter-spacing: .08em; }
+.ab-list { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.ab-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; background: rgba(0, 0, 0, .35); box-shadow: 0 0 0 2px #8a6a34; font-size: .8rem; line-height: 1.15; }
+.ab-chip .book-art { width: 30px; height: 30px; margin: 0; }
+.ab-chip b { display: block; font-size: .8rem; color: #fff3d6; }
+.ab-chip small { display: block; font-size: .8rem; color: #e8c98a; }
+.ab-empty { font-size: .84rem; color: #b99a6a; }
+@media (min-width: 901px) {
+  .active-books { flex: 1 1 auto; margin-left: 8px; padding-left: 16px; border-left: 2px solid rgba(201, 162, 90, .35); }
+}
+
+/* ── 借鏡新增（2026-12-11）：緊急敲鐘、印記、鎖定、超限、招安令、天罡級天書、聚義廳 ── */
+.btn.emergency { background-color: #b3261e; color: #fff; animation: pulse 0.6s steps(2) infinite; }
+.general-wrap { position: relative; display: flex; }
+.general-wrap.locked .general { box-shadow: 0 0 0 3px #d4a017; }
+.lock-btn { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%; background: #2a1d12; color: #fff; font-size: 14px; line-height: 26px; cursor: pointer; box-shadow: 0 0 0 2px var(--wood3); opacity: .75; }
+.lock-btn.on { background: #d4a017; opacity: 1; }
+.lock-btn:hover { opacity: 1; }
+.sigils { display: flex; gap: 2px; margin-top: 2px; flex-wrap: wrap; justify-content: center; }
+.sigil { position: relative; display: inline-flex; align-items: flex-end; }
+.sigil-img { width: 22px; height: 22px; image-rendering: pixelated; display: block; }
+.sigil sub { position: absolute; right: -3px; bottom: -3px; font-size: 12px; font-weight: 700; line-height: 1; padding: 1px 2px; color: #fff; background: #3a1a0c; }
+/* 圖片載入失敗時的文字徽章 */
+.sigil.text { justify-content: center; min-width: 20px; height: 20px; padding: 0 2px; font-size: 14px; font-weight: 700; line-height: 20px; color: #fff; background: #6b4a2b; box-shadow: 0 0 0 1px #2a1d12; }
+.sigil.text.s-might { background: #b3261e; }
+.sigil.text.s-swift { background: #2b7a3d; }
+.sigil.text.s-iron { background: #5a5f6b; }
+.sigil.text.s-pierce { background: #7a3db3; }
+.sigil.text.s-vamp { background: #2b6fa8; }
+.lock-btn .ic { width: 18px; height: 18px; vertical-align: middle; }
+.hall-art { width: 56px; height: 56px; image-rendering: pixelated; align-self: center; }
+.merit-now .ic, .merit-gain .ic { width: 24px; height: 24px; vertical-align: middle; }
+.pick.locked { opacity: .55; cursor: not-allowed; }
+.btn.overcap { margin-left: 8px; background-color: #6b2a1e; color: #ffe08a; }
+.recruit-list { max-height: 55vh; overflow-y: auto; }
+.recruit-pick:disabled { opacity: .45; cursor: not-allowed; }
+.recruit-pick .dim { color: #7a5a3a; }
+.tianshu-card.tian { box-shadow: 0 0 0 3px #f2c14e, 0 0 14px #f2c14e88; }
+.tianshu-card .tier { font-size: .8rem; padding: 1px 6px; background: #f2c14e; color: #3a2410; font-weight: 700; }
+.merit-gain { color: #ffe08a; font-weight: 700; }
+.hall-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.hall-item { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #fff8e6; color: var(--ink); box-shadow: 0 0 0 2px var(--wood3); }
+.hall-item.on { box-shadow: 0 0 0 3px #d4a017; }
+.merit-now { font-size: 1.15rem; font-weight: 700; color: #b3261e; }
+
+/* ── 地形與天氣（2026-12-11）── */
+.field-chip { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-weight: 700; color: inherit; border-style: solid; border-color: transparent; }
+.field-chip .ic { height: 22px; width: 22px; image-rendering: pixelated; }
+.field-panel { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; text-align: left; }
+.field-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: #fff8e6; color: var(--ink); box-shadow: 0 0 0 2px var(--wood3); }
+.field-row p { margin: 2px 0 4px; font-size: .9rem; }
+.field-art { width: 48px; height: 48px; flex: none; image-rendering: pixelated; }
+.mod-lines { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; font-weight: 700; }
+.mod-good { color: #1f7a33; }
+.mod-bad { color: #b3261e; }
+.mod-none { color: #7a5a3a; }
+.vol-terrain { color: #7a5a3a; }
+.field-chip { min-height: 44px; }
+
+/* ── 每波結算畫面與連線提示（2026-12-11）── */
+.wave-result { width: min(620px, 100%); text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.wave-result h2 { margin: 0; color: #8f1d14; }
+.wr-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-size: 1rem; }
+.wr-stats .ic { height: 22px; vertical-align: middle; }
+.wr-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.wr-table td { padding: 4px 6px; border-bottom: 1px dashed #c9a86a; text-align: left; }
+.wr-table td:last-child { text-align: right; font-weight: 700; white-space: nowrap; }
+.wr-table td.plus { color: #1f7a33; }
+.wr-table tr.sum td { border-bottom: none; border-top: 2px solid #8f1d14; font-size: 1.05rem; color: #8f1d14; }
+.wr-table .ic { height: 18px; vertical-align: middle; }
+.wave-result .field-panel { margin: 0; }
+.line-hints { margin-top: 4px; padding: 4px 8px; line-height: 1.3; background: rgba(255, 243, 201, .95); color: var(--ink); box-shadow: 0 0 0 2px var(--wood3); font-size: .82rem; text-align: left; }
+.line-hints ul { margin: 2px 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.line-hints li.ok { color: #1f7a33; font-weight: 700; }
+.line-hints li.tip { color: #2b6fa8; font-weight: 700; }
+.line-hints li.near { color: #8f1d14; }
+.line-hints li.none { color: #7a5a3a; }
+.line-hints .lh-rule { color: #7a5a3a; font-size: .8rem; }
+.line-hints .ic { height: 16px; vertical-align: middle; }
+.cell.near { box-shadow: inset 0 0 0 3px rgba(224, 168, 0, .85); }
+.cell.missing { outline: 3px dashed #b3261e; outline-offset: -4px; animation: pulse 0.8s steps(2) infinite; }
+/* 連線提示：寬螢幕浮在戰場左上角的天空，窄螢幕放在石碣下方 */
+.field { position: relative; }
+.lh-float { position: absolute; left: 10px; top: 10px; max-width: min(46%, 440px); z-index: 3; opacity: .96; }
+.lh-inline { display: none; }
+@media (max-width: 900px) {
+  .lh-float { display: none; }
+  .lh-inline { display: block; }
+}
+
+/* ── 肉球依陣營上色（2026-12-11）：同陣營同顏色，一眼看出能不能連線；帥旗維持金色＝任何陣營 ── */
+.stele .cell.f-bu { --pc: #ff8f80; }
+.stele .cell.f-ma { --pc: #ffc04d; }
+.stele .cell.f-shui { --pc: #7cc0ff; }
+.stele .cell.f-jun { --pc: #c99cf0; }
+.stele .cell.cell-troop, .stele .cell.cell-hero { isolation: isolate; }
+/* 把陣營色用 multiply 疊在 Codex 畫的肉球上，保留原本的像素明暗 */
+.stele .cell.cell-troop::before, .stele .cell.cell-hero::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--pc, transparent); mix-blend-mode: multiply;
+  -webkit-mask: var(--paw-cell) center / 100% 100% no-repeat; mask: var(--paw-cell) center / 100% 100% no-repeat;
+}
+.stele .cell.cell-hero { background: var(--paw-cell) center / 100% 100% no-repeat; filter: drop-shadow(1px 0 0 #e0a800) drop-shadow(-1px 0 0 #e0a800) drop-shadow(0 1px 0 #e0a800) drop-shadow(0 -1px 0 #e0a800); }
+/* 連成線的格子保留陣營色，改成發金光（不再整格換成金色） */
+.stele .cell.cell-troop.line { background: var(--paw-cell) center / 100% 100% no-repeat; }
+.stele .cell.cell-hero.line { background: var(--paw-cell) center / 100% 100% no-repeat; }
+.stele .cell.cell-troop.line, .stele .cell.cell-hero.line { filter: brightness(1.12) drop-shadow(0 0 4px #ffe08a) drop-shadow(0 0 2px #ffe08a); }
+.stele .cell.cell-hero.dim { filter: grayscale(.85) brightness(.72); }
+
+/* ── 遊戲畫面填滿一個螢幕高（2026-12-11 老師回饋：左右要等長、戰場占比最大、敲鐘鈕一行）── */
+@media (min-width: 901px) {
+  #app:has(> .game) { max-width: none; }
+  .game { height: calc(100vh - 20px); display: flex; flex-direction: column; min-height: 600px; }
+  .game > .stage { flex: 1; min-height: 0; grid-template-columns: clamp(300px, 22vw, 400px) 1fr; padding-bottom: 0; }
+  .game .left, .game .right { min-height: 0; }
+  .game .right .field { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* 戰場固定 3:2，依欄位剩下的寬高取能放下的最大尺寸，置中 */
+  /* 戰場外框剛好包住 3:2 戰場：右欄寬度由程式算好（--rw），剩下的寬度給左欄 */
+  .game > .stage:has(.battle-box) { grid-template-columns: minmax(330px, 1fr) var(--rw, 1fr); }
+  .game .right .field { flex: none; }
+  .game .battle-box { width: 100%; }
+  /* 石碣依可用高度縮放，左欄才不會比右欄長 */
+  .left .stele { width: min(340px, calc((100vh - 330px) * 0.7)); max-width: 100%; }
+  /* 石碑左邊有重轉鈕、右邊有鐘，石碑要讓出約 100px，不然兩側會被擠出欄外 */
+  /* 石碑放大到填滿左欄框：取「欄寬扣掉兩側重轉鈕與鐘」和「欄高扣掉下方微移鈕列」能放下的最大尺寸（石碑圖 600×760） */
+  .left .machine .stele-body { container-type: size; min-height: 0; justify-content: safe center; padding-left: 52px; }
+  /* 2026-12-12 老師要拉霸機盡量放大：鐘移到下方敲鐘鈕左邊，石碑只要讓出左邊重轉鈕，寬度幾乎吃滿左欄 */
+  .left .stele { flex: none; width: min(100cqw - 12px, (100cqh - 60px) * 600 / 760); max-width: none; }
+  .left .machine-ctrl { flex-wrap: nowrap; align-items: center; }
+  .left .machine-ctrl .btn { flex: 1; width: auto; min-width: 0; }
+  .left .stele .reroll-col { width: clamp(44px, 15%, 60px); }
+  .left .stele .reroll .ic { max-height: 40px; }
+  .left .machine { min-height: 0; overflow: hidden; }
+  /* 敲鐘鈕：一行字，撐滿左欄寬度 */
+  .left .machine-ctrl .btn { width: 100%; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; min-height: 52px; height: auto; }
+  .left .machine-ctrl .btn .ic { height: 1.3em; width: auto; }
+}
+@media (min-width: 901px) {
+  .game > .stage { grid-template-columns: clamp(320px, 24vw, 400px) 1fr; }
+  .left .machine-top { flex-wrap: wrap; gap: 2px 8px; padding-right: 16px; }
+  .left .machine-top .note { white-space: normal; text-align: right; flex: 1; min-width: 0; }
+}
+
+.gains.preview { cursor: default; margin: 6px 0 4px; color: #fff3c9; line-height: 1.5; } .gains.preview b { color: var(--gold-hi, #ffe08a); }
+.stele .slot-hero { width: 64%; max-height: 64%; aspect-ratio: 1; object-fit: contain; object-position: center; margin-top: 6%; }
+.gains .gain { display: inline-block; white-space: nowrap; margin: 0 .35em; } .gains.preview b { display: inline-block; white-space: nowrap; }
+
+/* ── 連對士氣徽章（答題卡上方）：火焰隨連對數變旺 ── */
+.morale { display: inline-flex; flex-direction: column; line-height: 1.15; padding: 2px 10px; border-radius: 999px; background: #e9dcc0; color: #6a4a2a; border: 1px solid #c9b48c; }
+.morale b { font-size: .84rem; white-space: nowrap; }
+.morale small { font-size: .8rem; opacity: .8; white-space: nowrap; }
+.morale.m1 { background: #ffe9c2; color: #8a4a12; border-color: #e8a85a; }
+.morale.m2 { background: linear-gradient(90deg, #ffb347, #ff7a2f); color: #fff; border-color: #c2410c; text-shadow: 0 1px 0 rgba(120, 40, 0, .5); animation: moraleGlow 1.2s ease-in-out infinite alternate; }
+.morale.m3 { background: linear-gradient(90deg, #ff7a2f, #e8301a); color: #fff; border-color: #8f1d14; text-shadow: 0 1px 0 rgba(90, 10, 0, .6); animation: moraleGlow .7s ease-in-out infinite alternate; }
+@keyframes moraleGlow { from { box-shadow: 0 0 4px rgba(255, 140, 40, .5); } to { box-shadow: 0 0 14px rgba(255, 110, 30, .95); } }
+.morale-lost { margin: 4px 0 0; color: #9a3412; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .morale { animation: none !important; } }
+
+/* ── 聚義卷軸：湊成聚義來歷時從上方落下 ── */
+.bond-scroll {
+  position: fixed; left: 50%; top: calc(110px + var(--i) * 150px); z-index: 70; width: min(440px, 90vw);
+  transform: translate(-50%, -20px); opacity: 0; transition: transform .35s ease-out, opacity .35s;
+  border-image-source: var(--img-panel-paper); border-image-slice: 32 fill; border-image-width: 24px; border-style: solid;
+  padding: 16px 24px; color: #3a2410; text-align: center; cursor: pointer; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .45));
+}
+.bond-scroll.show { transform: translate(-50%, 0); opacity: 1; }
+.bond-scroll small { display: block; color: #8f1d14; font-weight: 700; letter-spacing: .2em; font-size: .84rem; }
+.bond-scroll b { display: block; font-family: 'WH Serif', 'Noto Serif TC', serif; font-size: 1.5rem; color: #8f1d14; margin: 2px 0 4px; }
+.bond-scroll p { margin: 2px 0; }
+.bond-scroll .bs-members { font-weight: 700; }
+.bond-scroll .bs-story { font-size: .86rem; color: #5a4630; }
+.bond-scroll .bs-effect { margin-top: 6px; font-weight: 800; color: #2f6b3a; }
+@media (prefers-reduced-motion: reduce) { .bond-scroll { transition: opacity .2s; transform: translate(-50%, 0); } }
+
+/* ★★★ 絕技 */
+.skill-tag.ult { color: #c2410c; font-weight: 800; opacity: 1; }
+.hc-skill.ult .tag { background: #8f1d14; color: #ffe08a; }
+.hc-skill.ult.on { box-shadow: 0 0 0 2px #e0602a; background: #fff0e0; }
+.hc-skill .hc-story { font-size: .8rem; color: #6b5438; }
+.ult-scroll b { color: #b8360f; }
+.ult-scroll small { color: #6b3a12; }
+
+/* ── 開場懸賞令（Codex 畫的告示紙＋魔王／頭目正面頭像＋官印；文字由程式排版） ── */
+.bounty-overlay { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px;
+  background: radial-gradient(ellipse at center, rgba(40, 20, 10, 0.55), rgba(15, 6, 2, 0.85)); }
+.bounty { --pw: min(92vw, 440px, calc((100vh - 96px) * 540 / 760)); position: relative; width: var(--pw); aspect-ratio: 540 / 760; container-type: inline-size;
+  background: var(--paper) center / 100% 100% no-repeat; image-rendering: pixelated; color: #3a1a0c; font-family: 'WH Serif', 'Noto Serif TC', serif;
+  transform-origin: 50% 0; animation: bountyDrop 0.7s cubic-bezier(.2, 1.4, .4, 1) both; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55)); }
+.bounty > * { position: absolute; left: 11%; right: 11%; margin: 0; text-align: center; }
+.bounty-head { top: 8.6%; font-size: 9cqw; font-weight: 900; letter-spacing: 0.35em; text-indent: 0.35em; line-height: 1; color: #fff3c9; text-shadow: 0 0.6cqw 0 #5a120a; }
+.bounty-vol { top: 15.2%; font-size: 3cqw; color: #ffd98a; letter-spacing: 0.1em; }
+.bounty-face { left: 50% !important; right: auto !important; top: 25.6%; width: 33%; transform: translateX(-50%); image-rendering: pixelated; }
+.bounty-name { top: 53.6%; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.bounty-name small { font-size: 3.4cqw; color: #8f1d14; letter-spacing: 0.15em; }
+.bounty-name b { font-size: 8cqw; font-weight: 900; letter-spacing: 0.08em; }
+.bounty-text { top: 64.5%; bottom: 4%; text-align: left !important; font-size: 3.3cqw; line-height: 1.45; }
+.bounty-text p { margin: 0 0 0.8cqw; }
+.bounty-text b { color: #8f1d14; }
+.bounty-text small { font-size: 2.7cqw; color: #7a5a3a; }
+.bounty-text .bounty-line, .bounty-text .bounty-reward { margin-right: 30%; }
+.bounty-reward { font-weight: 700; color: #8f1d14; }
+.bounty-mid { left: auto !important; right: 7% !important; bottom: 5% ; width: 26%; display: flex; flex-direction: column; align-items: center; gap: 0.6cqw; padding: 1.6cqw;
+  background: rgba(241, 226, 191, 0.9); box-shadow: 0 0 0 0.6cqw #5a3a1a; transform: rotate(4deg); }
+.bounty-mid-face { width: 70%; image-rendering: pixelated; }
+.bounty-mid div { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.bounty-mid small { font-size: 2.5cqw; color: #7a3a1a; }
+.bounty-mid b { font-size: 4.2cqw; font-weight: 900; }
+.bounty-seal { left: 63% !important; right: auto !important; top: 42%; width: 17%; opacity: 0.9; mix-blend-mode: multiply; image-rendering: pixelated; }
+.bounty-go { animation: goPulse 1.6s infinite 0.8s; }
+@keyframes bountyDrop { 0% { transform: translateY(-110vh) rotate(-6deg); } 70% { transform: translateY(0) rotate(2deg); } 100% { transform: translateY(0) rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .bounty, .bounty-go { animation: none; } }
+
+/* ── 戰場畫布固定 3:2（2026-12-12 老師要求，約 1.46:1）── */
+.battle-box { position: relative; width: 100%; margin: 0 auto; }
+.battle-box .battle-canvas, .game .battle-box .battle-canvas { width: 100%; height: auto; aspect-ratio: 3 / 2; min-height: 0; flex: none; }
+
+/* ── 版面比例照老師的參考圖（2026-12-12）：左轉輪約 27%、戰場約 60% 寬／75% 高、功能鈕直排在戰場右側 ── */
+.dock-rail { display: contents; }
+@media (min-width: 901px) {
+  .game .right { position: relative; padding-right: 88px; gap: 12px; }
+  .game .right .dock, .game .right .dock-row { position: static; }
+  .game .dock-rail { position: absolute; right: 0; top: 0; display: flex; flex-direction: column; gap: 10px; }
+  .game .dock-rail .dock-btn { width: 76px; height: 76px; }
+  .game .dock { padding: 6px 10px; }
+  .game .dock .boss-warn { margin: 0 0 4px; font-size: .85rem; padding: 4px 10px; }
+  .game .dock-row { display: flex; align-items: center; gap: 8px; min-height: 0; }
+  .game .active-books { margin-left: 0; padding: 2px 0 2px 14px; }
+  /* 戰場寬度先用完時右欄會比左欄短：下方「本波兵書」那塊撐到底，左右兩欄底部對齊（2026-12-12 老師回饋） */
+  .game .right { display: flex; flex-direction: column; }
+  .game .right > .dock { flex: 1 1 auto; min-height: 0; margin-bottom: 3px; } /* 外圈 2px 金框是陰影，往內收一點才和左欄外框切齊 */
+}
+
+/* ── 轉盤下方：規則篇天書（2026-12-12）── */
+.item-tray { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; background: linear-gradient(180deg, #2b3846, #1c2530); color: #f6e7c4; }
+.tray-title { font-size: .76rem; color: #ffd98a; letter-spacing: .06em; }
+.tray-row { display: flex; flex-direction: column; gap: 5px; max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
+.tray-ts { display: block; padding: 3px 8px; background: rgba(120, 80, 200, .22); box-shadow: 0 0 0 1px #9a7ad8; color: #efe4ff; line-height: 1.25; }
+.tray-ts b { display: block; font-size: .8rem; }
+.tray-ts small { display: block; font-size: .8rem; color: #d8ccf0; }
+.tray-ts.tian { background: rgba(200, 150, 40, .22); box-shadow: 0 0 0 1px #e0b050; color: #fff1c8; }
+.tray-ts.tian small { color: #eedcaa; }
+@media (min-width: 901px) {
+  .game .left .machine { height: auto; flex: 1; min-height: 0; }
+  .game .left .item-tray { flex: none; max-height: 15vh; overflow-y: auto; } /* 天書多本時改捲動，不要把石碣壓小（重轉鈕才夠大） */
+}
+@media (max-width: 900px) { .item-tray { order: 2; } }
+
+/* 兵書彈窗：同種合併的數量角標 */
+.book.owned { position: relative; }
+.book-n { position: absolute; right: 4px; top: 4px; padding: 1px 7px; font-size: .85rem; font-weight: 800; background: #b3261e; color: #fff; box-shadow: 0 0 0 2px #ffe08a; }
+
+/* 鐘（敲鐘轉石碣）放在敲鐘大按鈕左邊：鐘和槌子橫排 */
+.machine-ctrl > .mallet { flex: none; flex-direction: row; align-items: center; gap: 2px; width: auto; height: 52px; margin: 0; }
+.machine-ctrl > .mallet .bell-img { width: auto; height: 52px; }
+.machine-ctrl > .mallet .mallet-img { width: auto; height: 46px; margin: 0; }
+
+/* 字放大後（2026-12-12），平板寬度的狀態列要擠回一行：縮小格子內距和間距，字不縮 */
+@media (min-width: 700px) and (max-width: 1279px) {
+  .hud { gap: 8px; }
+  .hud-stats { gap: 4px; }
+  .stat { padding: 3px 7px 3px 5px; }
+  .wave-dots { gap: 2px; }
+}
+@media (min-width: 901px) and (max-width: 1279px) {
+  /* 左欄較窄：敲鐘鈕的長句可以折成兩行，不要超出按鈕 */
+  .left .machine-ctrl .btn { white-space: normal; line-height: 1.25; text-align: center; padding-left: 8px; padding-right: 8px; }
+}
+.tray-container { display: contents; }
+.game .left .tray-toggle { display: none; }
+@media (min-width: 901px) and (max-height: 800px) {
+  .game .left .item-tray { display: none; }
+  .game .left .tray-toggle { display: block; flex: none; min-height: 44px; }
+}

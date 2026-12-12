@@ -1,0 +1,375 @@
+/* ═══════════════════════════════════════════════════════════
+   國風手遊主題：朱紅漆面、金邊、雲紋；立體按鈕、按下回彈、重點發光。
+   疊在 style.css 之後，只覆寫外觀，不改版面結構。
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  --lacquer: #a3201b;      /* 朱漆 */
+  --lacquer-hi: #d8402f;
+  --lacquer-lo: #5e0f0b;
+  --gold: #f2c14e;
+  --gold-hi: #ffe7a0;
+  --gold-lo: #9a6a12;
+  --jade: #2f8f72;
+  --jade-lo: #165643;
+  --ink-blue: #1f3346;
+  --paper: #f8ecd0;
+  --paper2: #ecd9ae;
+  --cloud: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M10 40c0-10 14-10 14 0 0-14 22-14 22 0 0-8 12-8 12 0'/%3E%3Cpath d='M66 22c0-10 14-10 14 0 0-14 22-14 22 0 0-8 12-8 12 0'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* 背景：深色漆木＋雲紋 */
+body {
+  background:
+    var(--cloud),
+    radial-gradient(ellipse at 50% -10%, #5a1712 0%, transparent 60%),
+    linear-gradient(#2a0f0b, #170806 70%);
+  background-attachment: fixed;
+}
+
+/* ── 面板：象牙紙面＋金邊＋朱漆外框，四角金飾 ── */
+.frame, .modal, .quiz, .volume {
+  position: relative;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fff6df 0%, var(--paper) 40%, var(--paper2) 100%);
+  box-shadow:
+    0 0 0 2px var(--gold-hi),
+    0 0 0 5px var(--gold-lo),
+    0 0 0 8px var(--lacquer-lo),
+    0 10px 24px rgba(0, 0, 0, .55);
+}
+.frame::before, .modal::before, .quiz::before {
+  content: ''; position: absolute; inset: 6px; border-radius: 10px; pointer-events: none;
+  border: 1px solid rgba(154, 106, 18, .35);
+}
+/* 轉輪機改成朱漆木台 */
+.machine {
+  background:
+    var(--cloud),
+    linear-gradient(180deg, #7a1a14 0%, #4f0e0a 100%);
+  color: var(--paper);
+}
+.machine::before { border-color: rgba(255, 215, 120, .35); }
+
+/* ── 按鈕：立體漆面，按下往下壓並回彈 ── */
+.btn {
+  border-radius: 12px;
+  padding: 10px 18px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f2e2bd 55%, #e2c98f 100%);
+  color: #4a2a10;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .7);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, .9),
+    inset 0 -3px 0 rgba(120, 80, 20, .25),
+    0 0 0 2px var(--gold-lo),
+    0 5px 0 #6b4512,
+    0 8px 12px rgba(0, 0, 0, .35);
+  transition: transform .08s, box-shadow .08s, filter .15s;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.07) saturate(1.1); transform: translateY(-1px); }
+.btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .6), 0 0 0 2px var(--gold-lo), 0 1px 0 #6b4512, 0 2px 4px rgba(0, 0, 0, .3);
+}
+.btn:not(:disabled):active { animation: pop .25s ease-out; }
+@keyframes pop { 60% { transform: translateY(4px) scale(.97); } 100% { transform: translateY(0) scale(1); } }
+.btn:disabled { filter: grayscale(.8); opacity: .55; }
+
+/* 主要按鈕：朱漆金字 */
+.btn.primary {
+  background: linear-gradient(180deg, var(--lacquer-hi) 0%, var(--lacquer) 55%, #7f1712 100%);
+  color: var(--gold-hi);
+  text-shadow: 0 2px 0 rgba(60, 0, 0, .6);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 190, 160, .7),
+    inset 0 -3px 0 rgba(60, 0, 0, .35),
+    0 0 0 2px var(--gold),
+    0 0 0 4px var(--lacquer-lo),
+    0 6px 0 var(--lacquer-lo),
+    0 9px 14px rgba(0, 0, 0, .45);
+}
+.btn.primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(255, 190, 160, .5), 0 0 0 2px var(--gold), 0 0 0 4px var(--lacquer-lo), 0 1px 0 var(--lacquer-lo);
+}
+/* 可以按的主要按鈕：金光掃過 */
+.btn.primary:not(:disabled) { overflow: hidden; }
+.btn.primary:not(:disabled):not(.go-btn) { position: relative; }
+.btn.primary:not(:disabled)::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+  background: linear-gradient(100deg, transparent, rgba(255, 240, 190, .55), transparent);
+  transform: skewX(-20deg); animation: shine 2.8s ease-in-out infinite; pointer-events: none;
+}
+@keyframes shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+.btn.ghost { background: rgba(0, 0, 0, .25); color: var(--gold-hi); box-shadow: 0 0 0 2px var(--gold), 0 4px 0 rgba(0, 0, 0, .4); text-shadow: none; }
+.btn.active { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); }
+
+/* 開戰鈕：大顆、呼吸發光 */
+.go-btn {
+  border-radius: 16px; font-size: 1.15rem; padding: 12px 26px;
+  animation: goGlow 1.6s ease-in-out infinite;
+}
+@keyframes goGlow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 210, 90, 0)); }
+  50% { filter: drop-shadow(0 0 12px rgba(255, 210, 90, .95)); }
+}
+
+/* ── 頂部 HUD：朱漆橫匾＋圓角數值膠囊 ── */
+.hud {
+  border-radius: 14px;
+  background: var(--cloud), linear-gradient(180deg, #8e1d16, #5a0e0a);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 0 5px var(--lacquer-lo), 0 8px 16px rgba(0, 0, 0, .5);
+}
+.hud-title { color: var(--gold-hi); text-shadow: 0 2px 0 #3a0705; letter-spacing: .06em; }
+.stat {
+  border-radius: 999px; padding: 4px 12px 4px 6px;
+  background: linear-gradient(180deg, #2b120c, #1a0905);
+  color: var(--gold-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 150, .25), 0 0 0 2px var(--gold-lo);
+}
+.stat i {
+  display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+  border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--gold-hi), var(--gold) 55%, var(--gold-lo));
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .5); font-size: .8rem;
+}
+.dot { border-radius: 8px; box-shadow: 0 0 0 2px #2a0d08, inset 0 1px 0 rgba(255, 255, 255, .2); }
+.dot.now { box-shadow: 0 0 0 2px var(--gold-hi), 0 0 10px rgba(255, 215, 110, .9); }
+.dot.done { background: linear-gradient(180deg, #43a684, var(--jade-lo)); }
+
+/* ── 轉輪周邊按鈕：圓角漆鈕 ── */
+.reroll, .nudge {
+  border-radius: 10px;
+  background: linear-gradient(180deg, #c0392b, var(--lacquer-lo));
+  color: var(--gold-hi);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 160, .6), 0 0 0 2px var(--gold-lo), 0 4px 0 #2a0604;
+  transition: transform .08s;
+}
+.reroll:active:not(:disabled), .nudge:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 2px var(--gold-lo), 0 1px 0 #2a0604; }
+.spins { border-radius: 999px; background: linear-gradient(180deg, #2b120c, #1a0905); box-shadow: 0 0 0 2px var(--gold-lo); }
+.gains { color: var(--gold-hi); text-shadow: 0 1px 0 #3a0705; }
+.rule { color: #f1d9b5; }
+
+/* ── 卡片類：圓角、金邊、浮起 ── */
+.book, .option, .general, .pick, .syn, .bond, .gallery-item, .tianshu-card, .branch-card {
+  border-radius: 10px;
+}
+.book { background: linear-gradient(180deg, #fffaf0, #f3e4c2); box-shadow: 0 0 0 2px var(--gold-lo), 0 4px 0 #b08a4a; transition: transform .1s; }
+.book:hover:not(:disabled) { transform: translateY(-2px); }
+.book .price { color: var(--lacquer); }
+.book.owned { box-shadow: 0 0 0 2px var(--jade), 0 4px 0 var(--jade-lo); }
+.general { background: linear-gradient(180deg, #fffaf0, #f1e2bf); box-shadow: 0 0 0 2px var(--gold-lo), 0 3px 0 #b08a4a; }
+.general.fresh { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(255, 210, 90, .9); }
+.syn, .bond { border-radius: 8px; }
+.syn.on, .bond.on { box-shadow: 0 0 0 1px rgba(242, 193, 78, .8), 0 0 8px rgba(242, 193, 78, .45); }
+
+/* 答題選項：大顆卡片按鈕 */
+.option {
+  background: linear-gradient(180deg, #fffdf6, #f7ecd4);
+  box-shadow: 0 0 0 2px var(--gold-lo), 0 4px 0 #b08a4a;
+  transition: transform .08s;
+}
+.option:hover:not(:disabled) { transform: translateY(-2px); background: #fff3d6; }
+.option:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 2px var(--gold-lo), 0 1px 0 #b08a4a; }
+.option b {
+  display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%;
+  background: linear-gradient(180deg, var(--lacquer-hi), var(--lacquer)); color: var(--gold-hi);
+}
+.option.correct { background: #dff3e3; box-shadow: 0 0 0 3px var(--jade), 0 0 14px rgba(47, 143, 114, .6); }
+.option.wrong { background: #fadcd6; box-shadow: 0 0 0 3px var(--lacquer), 0 0 14px rgba(163, 32, 27, .5); animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.diff { border-radius: 999px; }
+
+/* 答題遮罩、彈窗：從中間彈出 */
+.quiz-overlay { background: radial-gradient(ellipse at center, rgba(70, 14, 10, .92), rgba(15, 5, 3, .96)); }
+.quiz-banner b { color: var(--gold-hi); text-shadow: 0 2px 0 #3a0705; }
+.modal-back { background: rgba(15, 5, 3, .7); backdrop-filter: blur(2px); }
+.modal, .quiz { animation: popIn .28s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes popIn { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.modal h3, .modal h2, .summary h2 { color: var(--lacquer); }
+
+/* 提示訊息：卷軸條 */
+.toast {
+  border-radius: 999px; padding: 10px 22px;
+  background: linear-gradient(180deg, #7a1a14, #4a0b08); color: var(--gold-hi);
+  box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(0, 0, 0, .5);
+}
+
+/* 警示條 */
+.boss-warn { border-radius: 10px; background: linear-gradient(180deg, #3a0d08, #200604); box-shadow: 0 0 0 1px var(--gold-lo); }
+.buffs { border-radius: 8px; }
+
+/* 大廳 */
+.lobby-head h1 { color: var(--gold-hi); text-shadow: 0 3px 0 var(--lacquer-lo), 0 0 18px rgba(255, 190, 80, .55); }
+.volume { transition: transform .12s, filter .12s; }
+.volume:hover:not(:disabled) { transform: translateY(-5px); filter: brightness(1.04); }
+.volume.cleared { background: linear-gradient(180deg, #f2fbe9, #dcefd0); }
+.vol-name { color: var(--lacquer); }
+
+/* 天書卡、招式卡：金邊浮起 */
+.tianshu-card, .branch-card { min-height: 110px; }
+.tianshu-card:hover:not(:disabled), .branch-card:hover:not(:disabled) { transform: translateY(-3px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary:not(:disabled)::after, .go-btn, .modal, .quiz { animation: none !important; }
+}
+
+/* 不能按的漆鈕：改成灰石色，在朱漆底上仍看得到 */
+.reroll:disabled, .nudge:disabled {
+  opacity: .8; background: linear-gradient(180deg, #7a6a60, #463830); color: #d8c8b4;
+  box-shadow: 0 0 0 2px #2a1d16, 0 3px 0 #1a100b;
+}
+
+/* 答題計時條：圓角膠囊、金邊、亮面 */
+.timebar { height: 12px; border-radius: 999px; overflow: hidden; background: #3a1a10; box-shadow: 0 0 0 2px var(--gold-lo), inset 0 2px 3px rgba(0, 0, 0, .5); }
+.timebar-fill { border-radius: 999px; background: linear-gradient(180deg, #7fe0b4, var(--jade) 60%, var(--jade-lo)); }
+.timebar.urgent .timebar-fill { background: linear-gradient(180deg, #ff9a7a, var(--lacquer-hi) 60%, var(--lacquer)); animation: pulse .5s steps(2) infinite; }
+.qp { border-radius: 4px; }
+
+/* 觸控按鈕至少 44px 高 */
+.btn, .summary .btn { min-height: 46px; }
+
+/* 英雄格：好漢頭像＋陣營色框，像刻在碑上的金字牌 */
+.stele .cell.cell-hero { background: linear-gradient(180deg, #fff3c9, #e8cf86); box-shadow: inset 0 0 0 3px var(--fc), inset 2px 2px 0 rgba(255, 255, 255, .6); }
+.slot-hero { width: 78%; max-height: 66%; object-fit: contain; object-position: center bottom; image-rendering: pixelated; }
+.stele .cell.cell-hero small { color: #5a1a10; }
+
+/* ── 戰場下方圖示列（商店、兵書、武將、玩法）── */
+.dock { display: flex; flex-direction: column; gap: 8px; }
+.dock .boss-warn { margin: 0; }
+.dock-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dock-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 78px; border: none; border-radius: 18px; cursor: pointer; font: inherit; color: var(--gold-hi);
+  background: var(--cloud), linear-gradient(180deg, #b3291f 0%, var(--lacquer) 50%, #6e120d 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 190, 160, .6), 0 0 0 2px var(--gold), 0 0 0 4px var(--lacquer-lo), 0 6px 0 var(--lacquer-lo), 0 9px 14px rgba(0, 0, 0, .45);
+  transition: transform .08s, filter .15s;
+}
+.dock-btn:hover { filter: brightness(1.1); transform: translateY(-2px); }
+.dock-btn:active { transform: translateY(4px); box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px var(--lacquer-lo), 0 1px 0 var(--lacquer-lo); }
+.dock-btn.off { filter: grayscale(.6) brightness(.85); }
+.dock-emoji { font-size: 1.9rem; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .45)); }
+.dock-label { font-weight: 800; font-size: .92rem; text-shadow: 0 2px 0 #3a0705; }
+.dock-badge {
+  position: absolute; top: -6px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, var(--gold-hi), var(--gold) 60%, var(--gold-lo)); color: #4a1a08;
+  font-weight: 900; font-size: .8rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--lacquer-lo);
+}
+.dock-panel { text-align: left; min-width: min(560px, 86vw); }
+.dock-panel h3 { text-align: center; }
+.rule-panel ol { line-height: 1.7; padding-left: 1.4em; }
+@media (max-width: 900px) {
+  .dock-row { gap: 8px; }
+  .dock-btn { min-height: 64px; border-radius: 14px; }
+  .dock-emoji { font-size: 1.5rem; }
+  .dock-label { font-size: .8rem; }
+}
+
+/* 轉完之後：沒連上的格子變暗、召喚到的英雄蓋朱紅印章 */
+.stele .cell.dim { filter: grayscale(.85) brightness(.72); opacity: .55; }
+.stele .cell .stamp {
+  position: absolute; top: -9px; right: -10px; z-index: 5; padding: 0 4px; border-radius: 4px; white-space: nowrap;
+  font-size: .66rem; font-weight: 900; letter-spacing: .03em; color: #fff3d6;
+  background: var(--lacquer); border: 2px solid #ffe7a0; transform: rotate(12deg);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .35); animation: stampIn .35s cubic-bezier(.2, 1.6, .4, 1);
+}
+@keyframes stampIn { from { transform: rotate(12deg) scale(2.2); opacity: 0; } to { transform: rotate(12deg) scale(1); opacity: 1; } }
+.gains { cursor: help; }
+/* 連線畫在格子上，但召喚到的英雄格浮在連線之上，頭像才看得清楚 */
+.stele .reels .line-overlay { z-index: 1; }
+.stele .reels .cell.summoned { z-index: 2; }
+
+/* ── 寬螢幕版面比例（參考：左側窄長拉霸直欄、右側大戰場、戰場下方一排方形圖示格）── */
+@media (min-width: 901px) {
+  #app { max-width: 1600px; }
+  .stage { grid-template-columns: clamp(330px, 29vw, 440px) 1fr; gap: 16px; align-items: stretch; }
+  .left .stele-body { padding-left: 34px; gap: 2px; }
+  .left .stele { max-width: 340px; }
+  .left .mallet { width: 54px; } .left .bell-img { width: 54px; } .left .mallet-img { width: 22px; }
+  .left .machine-top .note { font-size: .78rem; }
+  .left .machine { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+  .left .machine .stele-body { flex: 1; align-items: center; }
+  .right { gap: 12px; }
+  .battle-canvas { height: clamp(300px, calc(100vh - 290px), 780px); }
+  /* 圖示列：深色木條上的方形道具格 */
+  .dock { padding: 10px 12px; border-radius: 16px; background: linear-gradient(180deg, #3a1410, #24090a); box-shadow: inset 0 2px 0 rgba(255, 200, 150, .12), 0 0 0 2px var(--gold-lo), 0 6px 14px rgba(0, 0, 0, .45); }
+  .dock-row { display: flex; gap: 12px; justify-content: flex-start; }
+  .dock-btn { flex: 0 0 auto; width: 88px; height: 88px; min-height: 0; border-radius: 14px; }
+  .dock-emoji { font-size: 2.2rem; }
+  .dock-label { font-size: .8rem; white-space: nowrap; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .dock-btn { width: 76px; height: 76px; }
+  .dock-emoji { font-size: 1.9rem; }
+}
+
+/* ── 拉霸格子改成貓狗肉球（2026-12-10，圖由 Codex 畫：public/assets/ui/paw-cell*.png）── */
+.stele .cell {
+  background: var(--paw-cell) center / 100% 100% no-repeat; box-shadow: none;
+  image-rendering: pixelated; padding: 27% 6% 4%; justify-content: center;
+}
+.stele .cell.cell-hero { background: var(--paw-hero) center / 100% 100% no-repeat; box-shadow: none; }
+.stele .cell.line, .stele .cell.cell-hero.line { background: var(--paw-lit) center / 100% 100% no-repeat; box-shadow: none; }
+.stele .cell .slot-icon { max-height: 56%; }
+.stele .slot-hero { max-height: 58%; }
+.stele .cell small { line-height: 1.1; margin-bottom: 5%; }
+
+/* 連線腳印：Codex 畫的白色腳印，用 multiply 疊上陣營色，一個接一個踩出來 */
+.stele .reels .line-overlay { z-index: 3; }
+.line-overlay .paw {
+  position: absolute; width: 10%; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(var(--rot));
+  opacity: 0; animation: pawIn .22s ease-out forwards;
+}
+.line-overlay .paw img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.line-overlay .paw::after {
+  content: ''; position: absolute; inset: 0; background: var(--fc); mix-blend-mode: multiply;
+  -webkit-mask: var(--paw-print) center / 100% 100% no-repeat; mask: var(--paw-print) center / 100% 100% no-repeat;
+}
+@keyframes pawIn { from { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.6); } to { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .line-overlay .paw { animation: none; opacity: 1; } }
+
+/* ── 天書改成依拉霸轉數授與＋規則篇（2026-12-10）── */
+.ts-count { text-align: center; font-size: .82rem; color: #ffe08a; letter-spacing: .05em; margin: 2px 0 4px; }
+.tianshu-card.rule .tag { color: #9fe3ff; }
+.tianshu .ts-reroll { margin-top: 12px; }
+.tianshu .q-text { margin: 8px 0; }
+.stele .reels .rotate-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.rotate-layer .rotate {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  width: 2.1em; height: 2.1em; min-width: 30px; min-height: 30px; padding: 0; border-radius: 50%;
+  background: #2b1a10e6; color: #ffe08a; border: 2px solid #ffe08a; font-size: 1rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 0 #000a;
+}
+.rotate-layer .rotate:hover { background: #7a2a14; transform: translate(-50%, -50%) scale(1.1); }
+.stele .cell.fresh { animation: dropIn .38s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes dropIn { from { transform: translateY(-60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .stele .cell.fresh { animation: none; } }
+
+/* ── 拉霸開獎感：由快而慢、逐行停下（2026-12-10）── */
+.stele .reels.spinning .cell.landed { animation: reelLand .32s cubic-bezier(.3, 1.6, .5, 1) both; filter: none; }
+@keyframes reelLand { 0% { transform: translateY(-18%); } 60% { transform: translateY(6%); } 100% { transform: none; } }
+.stele .reels.spinning .cell.tease { animation: carve .12s steps(2) infinite, teaseGlow .5s ease-in-out infinite alternate; }
+@keyframes teaseGlow { from { box-shadow: 0 0 0 0 rgba(255, 214, 90, 0); } to { box-shadow: 0 0 14px 4px rgba(255, 214, 90, .9); } }
+@media (prefers-reduced-motion: reduce) { .stele .reels.spinning .cell.landed, .stele .reels.spinning .cell.tease { animation: none; } }
+
+/* ── 好漢詳細卡（2026-12-11）── */
+button.general, button.gallery-item { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button.general:hover, button.gallery-item:hover { transform: translateY(-2px); }
+.army-list .hc-hint { flex-basis: 100%; margin: 4px 0 0; font-size: .78rem; }
+.hero-card { max-width: 460px; display: flex; flex-direction: column; gap: 10px; }
+.hero-card .hc-head { display: flex; gap: 14px; align-items: center; }
+.hero-card h2 { margin: 0; color: var(--fc); }
+.hero-card .hc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.hero-card .hc-tags span { padding: 1px 8px; font-size: .8rem; background: #f1e2bf; border: 1px solid #b08a4a; }
+.hero-card .hc-tags .hc-fac { background: var(--fc); color: #fff; border-color: transparent; }
+.hc-stats { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.hc-stats th, .hc-stats td { padding: 4px 6px; text-align: center; border-bottom: 1px solid #d8c08a; }
+.hc-stats tbody th { text-align: left; white-space: nowrap; cursor: help; }
+.hc-stats thead th { color: #8a5a10; }
+.hc-stats thead th small { display: block; font-size: .7rem; color: #a8321e; }
+.hc-stats .now { background: #fff0b8; font-weight: 700; }
+.hero-card .hc-foot { margin: 0; font-size: .8rem; }
+.hc-skill { padding: 8px 10px; background: #fffaf0; box-shadow: 0 0 0 2px #d8c08a; }
+.hc-skill.on { box-shadow: 0 0 0 2px var(--gold, #e0a800); background: #fff6d6; }
+.hc-skill .tag { font-size: .72rem; padding: 1px 6px; background: var(--edge, #5a3a1a); color: #ffe08a; margin-right: 6px; }
+.hc-skill .state { margin-left: 6px; color: #a8321e; }
+.hc-skill p { margin: 4px 0 0; font-size: .88rem; }
+.hero-card .hc-bonds { margin: 0; font-size: .88rem; }
+@media (max-width: 480px) { .hc-stats { font-size: .8rem; } .hero-card .hc-head { gap: 8px; } }

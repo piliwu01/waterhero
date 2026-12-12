@@ -1,0 +1,93 @@
+/* ── 封面標題頁（HD-2D 風格，2026-12-11；場景三層由 Codex 畫：public/assets/title/*.png）──
+   HD-2D 的感覺來自：像素圖層＋前後景模糊（移軸景深）＋逆光體積光＋光暈＋暗角＋飄散的光點。 */
+.title-screen { position: fixed; inset: 0; overflow: hidden; background: #1b0f14; color: #fff3c9; z-index: 50; }
+.title-stage { position: absolute; inset: -3%; --mx: 0; --my: 0; }
+.tl { position: absolute; inset: 0; background: center / cover no-repeat; image-rendering: pixelated; pointer-events: none; transition: transform .25s ease-out; }
+.tl-sky { transform: translate(calc(var(--mx) * -8px), calc(var(--my) * -5px)) scale(1.02); filter: blur(1.2px) saturate(1.1); }
+.tl-mid { transform: translate(calc(var(--mx) * -18px), calc(var(--my) * -9px)); filter: drop-shadow(0 0 18px rgba(255, 170, 80, .25)); }
+.tl-front { transform: translate(calc(var(--mx) * -40px), calc(var(--my) * -18px)) scale(1.04); filter: blur(3px) brightness(.85); }
+
+/* 逆光體積光：從右上的夕陽斜射下來，慢慢呼吸 */
+.tl-rays {
+  background:
+    repeating-conic-gradient(from 200deg at 69% 40%, rgba(255, 214, 140, .09) 0deg 4deg, transparent 4deg 11deg),
+    radial-gradient(ellipse at 69% 40%, rgba(255, 200, 120, .55), rgba(255, 140, 60, .12) 35%, transparent 60%);
+  mix-blend-mode: screen; transform: translate(calc(var(--mx) * -10px), 0);
+  -webkit-mask: linear-gradient(#000 45%, transparent 85%); mask: linear-gradient(#000 45%, transparent 85%);
+  animation: tlRays 7s ease-in-out infinite alternate;
+}
+@keyframes tlRays { from { opacity: .7; } to { opacity: 1; } }
+
+/* 好漢站在中央岩台上（逆光金邊＋腳下影子） */
+.tl-heroes { display: flex; justify-content: center; align-items: flex-end; gap: 0; padding-bottom: 6vh; transform: translate(calc(var(--mx) * -24px), calc(var(--my) * -11px)); }
+.tl-hero { position: relative; width: min(20vw, 37.5vh); margin: 0 -3.8vw; transform: scale(var(--s)); transform-origin: bottom center; animation: tlBob 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+.tl-hero img { width: 100%; display: block; image-rendering: pixelated; filter: drop-shadow(2px 0 0 #ffd27a) drop-shadow(-1px 0 0 rgba(255, 200, 110, .6)) drop-shadow(0 6px 6px rgba(20, 8, 20, .5)); }
+.tl-hero::after { content: ''; position: absolute; left: 15%; right: 15%; bottom: 2%; height: 9%; border-radius: 50%; background: rgba(20, 8, 16, .45); z-index: -1; filter: blur(3px); }
+@keyframes tlBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+
+/* 光點：螢火／火星往上飄 */
+.tl-motes i { position: absolute; width: var(--sz); height: var(--sz); background: #ffe08a; box-shadow: 0 0 8px 3px rgba(255, 200, 90, .7); opacity: 0; animation: tlMote var(--d) linear infinite; animation-delay: var(--delay); }
+@keyframes tlMote { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: .9; } 80% { opacity: .6; } 100% { opacity: 0; transform: translate(40px, -38vh); } }
+
+/* 調色：上下暗角＋暖色光暈（HD-2D 常見的 bloom 與 vignette） */
+.tl-grade {
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(18, 6, 20, .65) 100%),
+    linear-gradient(rgba(18, 6, 24, .15), transparent 18%, transparent 68%, rgba(18, 6, 16, .8));
+}
+
+/* ── 前景介面 ── */
+.title-ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 5vh 3vw 3vh; pointer-events: none; }
+.title-ui > * { pointer-events: auto; }
+.title-logo { text-align: center; animation: tlIn .9s ease-out both; }
+.title-logo small { display: inline-block; font-size: clamp(.85rem, 1.6vw, 1.15rem); letter-spacing: .35em; color: #ffe8b0; background: rgba(40, 14, 10, .55); padding: 4px 16px; border: 2px solid rgba(224, 168, 0, .6); margin-bottom: 1vh; }
+.title-logo { position: relative; isolation: isolate; }
+/* 標題後面一團火光，讓字像被火照亮 */
+.title-logo::before {
+  content: ''; position: absolute; left: 50%; top: 58%; width: 115%; height: 150%; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(40, 8, 20, .55), rgba(40, 8, 20, .25) 45%, transparent 70%);
+  animation: tlFire 1.8s ease-in-out infinite alternate;
+}
+/* 一道白光從左掃到右，讓金字閃一下 */
+@keyframes tlShine { 0%, 55% { background-position: 130% 0, 0 0; } 100% { background-position: -30% 0, 0 0; } }
+@keyframes tlFire { from { opacity: .75; transform: translate(-50%, -50%) scale(.97); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.03); } }
+.title-logo h1 {
+  margin: 0; font-family: 'WH Serif', 'Noto Serif TC', serif; font-weight: 900; font-size: clamp(2.6rem, 7.6vw, 6.6rem); letter-spacing: .08em; line-height: 1.12;
+  /* 亮金漸層字 */
+  background:
+    linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, .95) 50%, transparent 60%) 0 0 / 250% 100% no-repeat,
+    linear-gradient(#ffffff 18%, #fffbd0 34%, #ffec6e 52%, #ffd23a 72%, #ffc21a 92%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  /* 不描邊：只用深色投影和暗色光暈把金字托起來 */
+  filter: drop-shadow(0 3px 0 #3a1206) drop-shadow(0 0 10px rgba(20, 4, 12, .6)) drop-shadow(0 0 6px rgba(255, 236, 140, .9)) drop-shadow(0 0 22px rgba(255, 210, 60, .8));
+  animation: tlShine 3.2s ease-in-out infinite;
+}
+
+.title-logo h1 span { -webkit-text-fill-color: #e8301a; }
+.title-logo small { background: linear-gradient(90deg, rgba(150, 20, 10, .85), rgba(200, 40, 16, .9), rgba(150, 20, 10, .85)); color: #fff3c9; border-color: #ffd23f; font-weight: 700; text-shadow: 0 1px 0 #5a0c05; }
+/* 開始按鈕放在畫面正中間（好漢站在下方地板上） */
+.title-bottom { position: absolute; left: 0; right: 0; top: calc(50% - 26px); display: flex; flex-direction: column; align-items: center; gap: 1.4vh; animation: tlIn .9s .25s ease-out both; }
+.title-start { display: inline-flex; flex-direction: row; align-items: center; gap: 10px; font-size: clamp(1.1rem, 2vw, 1.5rem); padding: 12px 48px; min-height: 52px; animation: tlPulse 1.6s ease-in-out infinite; }
+.title-start { color: #fffbe8; font-weight: 900; letter-spacing: .12em; text-shadow: 0 2px 0 #7a1408, 0 0 8px rgba(255, 220, 120, .9); }
+@keyframes tlPulse {
+  0%, 100% { filter: brightness(1.35) saturate(1.3) drop-shadow(0 0 10px rgba(255, 214, 90, .85)); }
+  50% { filter: brightness(1.55) saturate(1.35) drop-shadow(0 0 22px rgba(255, 226, 120, 1)); }
+}
+@keyframes tlIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.title-screen.leaving { animation: tlOut .45s ease-in forwards; }
+@keyframes tlOut { to { opacity: 0; filter: brightness(1.8) blur(4px); } }
+
+@media (max-width: 900px) {
+  .tl-heroes { padding-bottom: 6vh; }
+  .tl-hero { width: 25vw; margin: 0 -4vw; }
+}
+@media (max-width: 520px) {
+  .title-logo h1 { font-size: 9vw; letter-spacing: .04em; } /* 手機上標題一行放得下 */
+  .tl-heroes { padding-bottom: 7vh; }
+  .tl-hero { width: 31vw; margin: 0 -4.5vw; }
+  .tl-hero:nth-child(1), .tl-hero:nth-child(7) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-start { filter: brightness(1.35) saturate(1.3) drop-shadow(0 0 10px rgba(255, 214, 90, .85)); }
+  .tl-rays, .tl-hero, .title-start, .title-logo, .title-bottom, .title-logo h1, .title-logo::before { animation: none; }
+}
