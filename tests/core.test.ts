@@ -1,3 +1,4 @@
+import { collectEmergency } from '../src/core/emergency';
 import { describe, expect, it } from 'vitest';
 import { C } from '../src/data/constants';
 import { HEROES, INITIAL_HEROES } from '../src/data/heroes';
@@ -465,6 +466,28 @@ describe('一卷流程', () => {
     if (run.tianshuOffers.length) run.chooseTianshu(run.tianshuOffers[0]);
     while (run.currentQuestion) run.answer(run.currentQuestion.answer);
   };
+
+  it('石碣前五轉按標價扣款，換波後回到 8 兩',()=>{
+    const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(11));
+    answerAll(run);
+    const battle=run.finishQuiz();
+    run.silver=100;
+    for(const cost of [8,11,14,17,20]){
+      const before=run.silver;
+      expect(run.spinCost).toBe(cost);
+      run.doSpin();
+      expect(before-run.silver).toBe(cost);
+      run.collect();
+      if(run.tianshuOffers.length)run.chooseTianshu(run.tianshuOffers.find(id=>!['jieyong','xushi','lianhuan'].includes(id))!);
+      for(const id of run.pendingBranch)run.chooseBranch(id,false);
+    }
+    expect(run.emergencyCost).toBe(23+C.emergency.surcharge);
+    run.startBattle();
+    battle.runToEnd();
+    run.endBattle();
+    expect(run.wave).toBe(1);
+    expect(run.spinCost).toBe(8);
+  });
 
   it('答題賺錢 → 布陣花錢拉霸 → 按繼續開戰 → 下一波', () => {
     const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(11));
@@ -1110,6 +1133,76 @@ describe('緊急敲鐘、武將名額、印記、鎖定、招安令、錢袋、�
     const b = run.finishQuiz();
     return { run, b };
   };
+
+  it('緊急敲鐘依實際到場的小兵與滿員補償顯示結果',()=>{
+    const {run,b}=prep(105);
+    run.startBattle();run.silver=100;
+    for(let i=0;i<2;i++)b.summonSoldier('bu');
+    run.emergencySpin();
+    run.grid=[T('ma'),T('ma'),T('ma'),T('bu'),T('bu'),T('bu'),E,E,E];
+    const before=run.silver;
+    const result=collectEmergency(run);
+    expect(result.arrivals).toEqual([b.heroes.at(-1)!.uid]);
+    expect(result.title).toBe('援軍趕到！');
+    expect(result.detail).toContain('銀兩 +'+(run.silver-before)+'（含滿員補償）');
+    expect(()=>collectEmergency(run)).toThrow();
+  });
+
+  it('緊急敲鐘分辨升星與補血，不把重複武將當成援軍',()=>{
+    const {run,b}=prep(106);
+    run.silver=100;
+    run.grid=[T('bu'),H('wusong'),T('bu'),E,E,E,E,E,E];run.collected=false;run.collect();
+    run.startBattle();
+    const uid=b.heroes[0].uid;
+    for(const promoted of [true,false]){
+      run.emergencySpin();
+      run.grid=[T('bu'),H('wusong'),T('bu'),E,E,E,E,E,E];
+      const result=collectEmergency(run);
+      expect(result.arrivals).toEqual([]);
+      expect(result.promotions).toEqual(promoted?[uid]:[]);
+      expect(result.restored).toEqual(promoted?[]:[uid]);
+      expect(result.detail).toContain(promoted?'武松升至 2 星':'武松補滿體力');
+      if(promoted)run.chooseBranch('wusong',false);
+    }
+  });
+
+  it('陣亡武將歸隊時也能同時升到 3 星',()=>{
+    const {run,b}=prep(108);
+    run.silver=100;
+    run.grid=[H('wusong'),H('wusong'),H('wusong'),E,E,E,E,E,E];
+    run.collected=false;run.collect();run.chooseBranch('wusong',false);run.startBattle();
+    b.heroes[0].alive=false;
+    run.emergencySpin();
+    run.grid=[T('bu'),H('wusong'),T('bu'),E,E,E,E,E,E];
+    const result=collectEmergency(run);
+    expect(result.detail).toContain('武松歸隊升至 3 星');
+    expect(result.arrivals).toEqual([b.heroes[0].uid]);
+    expect(result.promotions).toEqual(result.arrivals);
+  });
+
+  it('波末才轉完的小兵折銀只入帳一次',()=>{
+    const {run,b}=prep(109);
+    run.silver=100;run.startBattle();run.emergencySpin();
+    run.grid=[T('bu'),T('bu'),T('bu'),E,E,E,E,E,E];
+    while(!b.done)b.step();
+    const before=run.silver;
+    const result=collectEmergency(run);
+    expect(result.arrivals).toEqual([]);
+    expect(result.detail).toContain('波末折銀');
+    expect(run.silver-before).toBe(C.slot.overflowSilver+1);
+    expect(run.collected).toBe(true);
+    run.endBattle();
+  });
+
+  it('未出兵會列出實收銀兩和兵書，沒有收穫也會提示',()=>{
+    const {run}=prep(107);
+    run.silver=100;run.tianshu.push('jubao');run.startBattle();
+    run.emergencySpin();
+    run.grid=[{kind:'silver'},{kind:'book',bookId:'armor'},E,E,E,E,E,E,E];
+    expect(collectEmergency(run).detail).toBe('銀兩 +'+(C.slot.silverPerCell+2)+'、鐵甲陣');
+    run.emergencySpin();run.grid=Array(9).fill(E);
+    expect(collectEmergency(run).title).toBe('本次未連線');
+  });
 
   it('緊急敲鐘：只在戰鬥中、比較貴、每波限次，出的兵直接上場', () => {
     const { run, b } = prep(101);

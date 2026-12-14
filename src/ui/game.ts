@@ -1,3 +1,6 @@
+import { collectEmergency } from '../core/emergency';
+import { Cinema } from './cinema';
+import { openGuide } from './guide';
 import { collection } from '../core/collection';
 import { commandBar, openDuel } from './command';
 import { Battle, emptyBuffs, laneOf } from '../core/battle';
@@ -109,6 +112,7 @@ export class GameScreen {
   run: Run;
   private el = h('div', { class: 'game' });
   private timer = 0;
+  private cinema: Cinema;
   private answered: { q: DrawnQuestion; choice: number | null; correct: boolean; silver: number; mult: number; lostStreak: number } | null = null;
   private view: BattleView | null = null;
   private spinning = false;
@@ -132,6 +136,7 @@ export class GameScreen {
 
   constructor(root: HTMLElement, private volume: Volume, private ctx: GameCtx) {
     this.run = new Run(volume, ctx.questions, [...ctx.save.unlocked], new Rng(), ctx.save.hall);
+    this.cinema = new Cinema(this.el,this.run,this.onResize);
     this.run.collection = collection(ctx.save);
     this.run.onDiscovery = items => {
       this.discoveries.push(...items);
@@ -149,6 +154,7 @@ export class GameScreen {
   private refreshOrders?: () => void;
 
   destroy() {
+    this.cinema.destroy();
     this.closeDuel?.();
     clearInterval(this.timer);
     this.view?.stop();
@@ -162,6 +168,7 @@ export class GameScreen {
    * 取「剩下的高度 × 1.5」與「扣掉左欄最小寬度後的寬度」較小者，多出來的寬度給左欄。
    */
   private fitField() {
+    if(this.cinema.active)return;
     const stage = this.el.querySelector<HTMLElement>('.stage');
     const right = stage?.querySelector<HTMLElement>('.right');
     const field = right?.querySelector<HTMLElement>('.field');
@@ -196,6 +203,7 @@ export class GameScreen {
     this.refreshOrders = undefined;
     clearInterval(this.timer);
     const r = this.run;
+    if(r.phase!=='battle')this.cinema.set(false);
     const previousView = this.view;
     this.view?.stop();
     this.view = null;
@@ -207,7 +215,10 @@ export class GameScreen {
     const field = h('div', { class: 'field frame' }, box);
     if (r.phase === 'battle') box.append(h('div', { class: 'field-tools' }, this.sfxButton(), this.speedButton()));
     if (r.phase === 'prep' || r.phase === 'battle') box.append(this.floatHints());
-    if (r.phase === 'battle') this.refreshOrders = commandBar(r.battle!, field, box);
+    if (r.phase === 'battle') {
+      this.refreshOrders = commandBar(r.battle!, field, box);
+      this.cinema.mount(box,()=>this.doSpin());
+    }
     const stage = h('div', { class: 'stage' }, left, h('div', { class: 'right' }, field, army));
     this.el.replaceChildren(hud, stage);
     this.fitField();
@@ -226,6 +237,7 @@ export class GameScreen {
     this.parts.left.replaceWith(next.left);
     this.parts.army.replaceWith(next.army);
     this.parts = next;
+    if(this.run.phase==='battle')this.cinema.refresh();
     this.fitField();
     this.el.querySelector('.field .lh-slot')?.replaceWith(this.floatHints());
   }
@@ -431,7 +443,7 @@ export class GameScreen {
     const machine = h(
       'section',
       { class: 'machine frame' },
-      h('div', { class: 'machine-top' }, h('span', { class: 'spins' }, `💰 ${r.silver} 兩`), h('span', { class: 'note light' }, inBattle ? `緊急敲鐘剩 ${r.emergencyLeft} 次` : `下一轉 ${r.spinCost} 兩${r.spinDiscount ? '（蓄勢）' : ''}・微移 ${r.nudgesLeft}${r.has('qiankun') ? `・乾坤 ${r.rotatesLeft}` : ''}`)),
+      h('div', { class: 'machine-top' }, h('span', { class: 'spins' }, `💰 ${r.silver} 兩`), h('span', { class: 'note light' }, inBattle ? `緊急敲鐘剩 ${r.emergencyLeft} 次` : `第 ${r.spinsThisWave+1} 轉 ${r.spinCost} 兩${r.spinDiscount ? '（蓄勢）' : ''}・微移 ${r.nudgesLeft}${r.has('qiankun') ? `・乾坤 ${r.rotatesLeft}` : ''}`)),
       h('div', { class: 'roster-count note' }, roster),
       h('div', { class: 'ts-count', title: `拉霸每累計轉 ${C.tianshu.every} 次，九天玄女授天書三選一` }, nextTs === null ? `📖 天書已授完（共 ${r.tianshu.length} 本）` : `📖 再轉 ${nextTs - r.totalSpins} 次得天書`),
       h('div', { class: 'machine-body stele-body' },
@@ -722,10 +734,11 @@ export class GameScreen {
 
   /** 打開圖示列的彈窗；body 會在買東西後重畫。 */
   private openDock(kind: 'shop' | 'books' | 'army' | 'rule') {
+    if(kind==='rule')return this.showRules();
     const wrap = h('div');
     let close = () => {};
     const draw = () => {
-      const body = kind === 'shop' ? this.shopBody(draw) : kind === 'books' ? this.booksBody(() => close()) : kind === 'army' ? this.armyBody() : this.ruleBody();
+      const body = kind === 'shop' ? this.shopBody(draw) : kind === 'books' ? this.booksBody(() => close()) : this.armyBody();
       wrap.replaceChildren(body, h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')));
     };
     draw();
@@ -733,32 +746,37 @@ export class GameScreen {
   }
 
   /** 石碣規則（第一次布陣自動跳出，之後按 ？ 再看）。 */
-  private ruleBody(): HTMLElement {
-    const r = this.run;
-    return h('div', { class: 'dock-panel rule-panel' }, h('h3', null, '📜 石碣怎麼玩'),
-      h('ol', null,
-        h('li', null, '上下兩列各自交戰，同列近戰一起上前圍攻，遠程在後方支援。清空一列後會自動換列支援，移動途中暫停攻擊。頭目可接戰兩列。'),
-        h('li', null, '花銀兩敲鐘轉陣，每轉 +', String(C.economy.spinCostStep), ' 兩，下一波回到起價。'),
-        h('li', null, '同陣營三格連成一線（橫、直、斜共 8 條）才會出兵；兵符和英雄格都算該陣營，帥旗可代替任何陣營。肉球顏色就是陣營：紅＝步軍、橘＝馬軍、藍＝水軍、紫＝軍師營、金＝帥旗。'),
-        h('li', null, '三格銀兩連成一線（橫、直、斜都算），這幾格的銀兩加倍。'),
-        h('li', null, '線上有英雄格就召喚那位好漢（重複的吸收升星）；沒有英雄格就出 1 名小兵。'),
-        h('li', null, `武將 ${r.generalCap} 位、小兵 ${r.soldierCap} 名，名額分開算。小兵滿員時，每名改發 ${C.slot.overflowSilver} 兩。`),
-        h('li', null, `轉完可按 ⇩ 免費微移一直行（每波 ${C.slot.nudgesPerWave} 次），或用重轉令 ↻ 重轉一列。`),
-        h('li', null, `連續 ${C.slot.pityAfter} 轉沒召喚到英雄，下一轉保證連到英雄格。`),
-        h('li', null, `敵兵不衝寨門，只找我方部隊打；我方全軍覆沒扣 ${C.wipePenalty} 點城防，城防歸零就失守。時間到還有人活著就算守住。每波守住 +${C.waveReward.flawless} 兩；每擊倒 ${C.waveReward.killsPerSilver} 名敵兵 +1 兩，精英每名 +${C.waveReward.elite} 兩。`),
-        h('li', null, `商店可以「練兵」：花銀兩讓某陣營小兵攻擊與血量 +${Math.round(C.barracks.perLv * 100)}%（最多 ${C.barracks.prices.length} 級，整卷有效）。`),
-        h('li', null, `石碣每累計轉 ${C.tianshu.every} 次，九天玄女授天書三選一；都不想要，可以答一題加考題，答對就換三本。越後面越容易出現較強的「天罡級」天書。`),
-        h('li', null, `🚨 緊急敲鐘：戰鬥中也能敲鐘救急（每波 ${C.emergency.perWave} 次，比布陣時貴 ${C.emergency.surcharge} 兩），出的兵直接上場。記得留一點救命錢！`),
-        h('li', null, '每答對 1 題得 20 點軍令，每次花 40 點。突擊加快攻速、固守減傷，各持續 5 秒。擂鼓讓存活友軍回復 20% 體力。軍令限當波使用。'),
-        h('li', null, '每波最多 1 個突發事件。留意火區、濃霧與側翼援軍，也可能有好漢相助。糧草車出現時點 3 次可得 20 兩。'),
-        h('li', null, '頭目登場時若有武將存活，第 3 波中頭目有 50% 機率叫陣，第 6 波魔王必定叫陣。由體力最高的武將迎戰，每題 30 秒，答對 2 題可使敵將暈眩 3 秒。單挑另計，答錯會記入錯題本。'),
-        h('li', null, '武將超過名額時，先選一位武將由另一位吸收，再繼續出戰。'),
-        h('li', null, `🔖 印記：同一位武將再被召喚或吸收別人時，有 ${Math.round(C.sigil.chance * 100)}% 機率得到印記（神力、神行、鐵布衫、破甲、回春），可以疊加，每位最多 ${C.sigil.maxPerHero} 個。`),
-        h('li', null, `🔥 絕技：武將湊到 ${C.army.starCopies[2]} 張升到 ★★★，會學會一招原著典故的絕技，每波戰鬥中會自動發動一次。`),
-        h('li', null, '🔒 鎖定：在武將清單按 🔒 鎖住主力，吸收時就不會選錯。'),
-        h('li', null, '🏳 招安令：商店裡可以花銀兩直接指定一位已解鎖的好漢（每波 1 次）。'),
-        h('li', null, `🗺 地形與天氣：這一卷是「${r.terrain.name}」，每波天氣（晴、陰、雨、雪）答題前決定，會讓某些軍種變強或變弱。點上方狀態列的地形天氣看細節。`),
-      ));
+  private showRules() {
+    const r=this.run;
+    openGuide('石碣怎麼玩',[
+      ['敲鐘連線','bell',[
+        ['先敲鐘，再看連線','每波首轉 '+C.economy.spinCost+' 兩。下一轉多花 '+C.economy.spinCostStep+' 兩，下一波回到起價。'],
+        ['同色 3 格排成一線','橫、直、斜共 8 條線。兵符和英雄格都算，金色帥旗可補任何一色。紅色是步軍、橘色是馬軍、藍色是水軍、紫色是軍師營。'],
+        ['連線能得什麼？','線上有好漢頭像就召喚那位武將，重複召喚能升星。沒有頭像就出 1 名小兵。'],
+        ['銀兩也能連線','3 格銀兩排成一線，線上這幾格的銀兩加倍。']]],
+      ['微移招兵','reroll',[
+        ['差一格就按 ⇩','每波有 '+C.slot.nudgesPerWave+' 次免費微移，能將一整行往下移。也可以花重轉令，按 ↻ 重轉一列。'],
+        ['何時一定會出武將？','連續 '+C.slot.pityAfter+' 轉沒召喚到武將，下一轉保證連到英雄格。'],
+        ['武將、小兵分開算','武將可上場 '+r.generalCap+' 位，小兵可上場 '+r.soldierCap+' 名。小兵滿員後再招，每名改發 '+C.slot.overflowSilver+' 兩。'],
+        ['招安令','每波可在商店花銀兩指定 1 位已解鎖的好漢。']]],
+      ['升星與鎖定','star',[
+        ['滿員時怎麼辦？','武將超過名額時，先選一位讓其他武將吸收，再繼續出戰。'],
+        ['先鎖定主力','在武將清單按 🔒，鎖住的好漢不會被吸收。'],
+        ['印記可以疊加','重複召喚或吸收武將時，有 '+Math.round(C.sigil.chance*100)+'% 機率得到神力、神行、鐵布衫、破甲或回春印記。每人最多 '+C.sigil.maxPerHero+' 個。'],
+        ['三星絕技','湊到 '+C.army.starCopies[2]+' 張就升到三星，學會原著典故絕技，每波自動發動 1 次。']]],
+      ['練兵與天書','tianshu',[
+        ['商店練兵','花銀兩提升一個陣營的小兵。每級攻擊與血量增加 '+Math.round(C.barracks.perLv*100)+'%，最多 '+C.barracks.prices.length+' 級，整卷有效。'],
+        ['九天玄女授天書','石碣每累計轉 '+C.tianshu.every+' 次，可從 3 本天書挑 1 本。若都不想要，可加考 1 題，答對就換 3 本。越到後面越容易遇到天罡級天書。'],
+        ['看天氣再布陣','本卷地形為「'+r.terrain.name+'」。每波答題前會決定晴、陰、雨、雪，影響不同軍種。點上方地形天氣查看加成與限制。']]],
+      ['兩列守城','gate',[
+        ['上下兩列互相支援','同列近戰一起圍攻，遠程在後方支援。清空一列後會自動換列，移動時暫停攻擊。頭目能接戰兩列。'],
+        ['守住就有獎勵','敵人只追我方部隊。全軍覆沒扣 '+C.wipePenalty+' 點城防，歸零就失守。時間到仍有人存活就算守住，獲得 '+C.waveReward.flawless+' 兩。每擊倒 '+C.waveReward.killsPerSilver+' 名敵兵加 1 兩，每名精英加 '+C.waveReward.elite+' 兩。'],
+        ['緊急敲鐘','戰鬥中每波可再敲 '+C.emergency.perWave+' 次鐘，比布陣時貴 '+C.emergency.surcharge+' 兩，援軍直接上場。']]],
+      ['軍令與單挑','battle',[
+        ['軍令當波用完','答對 1 題得 20 點，每次下令花 40 點。突擊加快攻速，固守減傷，各持續 5 秒。擂鼓回復存活友軍 20% 體力。'],
+        ['突發事件','每波最多 1 次。留意火區、濃霧、側翼援軍或好漢相助。看到糧草車時點 3 次，可得 20 兩。'],
+        ['武將單挑','頭目登場時若有武將存活，第 3 波中頭目有 50% 機率叫陣，第 6 波魔王必定叫陣。體力最高的武將迎戰，每題 30 秒，答對 2 題可讓敵將暈眩 3 秒。單挑另計，答錯會記入錯題本。']]]
+    ]);
   }
 
   // ── 右：戰場下方的圖示列 ──
@@ -884,12 +902,15 @@ export class GameScreen {
     const id = r.pendingBranch[0];
     if (!id) return;
     const hero = HERO_BY_ID[id];
+    const view=r.phase==='battle'?this.view:null;
+    if(view)view.paused=true;
     const pick = (alt: boolean) => {
       r.chooseBranch(id, alt);
       toast(`${hero.name}${alt ? `改學「${hero.alt.name}」` : `專精「${hero.skill.name}」`}`, 2400);
       close();
       this.update();
       if (r.pendingBranch.length) this.openBranch();
+      else if(view&&!this.closeDuel)view.paused=false;
     };
     const card = (alt: boolean) => {
       const sk = alt ? hero.alt : hero.skill;
@@ -1063,7 +1084,7 @@ export class GameScreen {
           !fb.ok && fb.q.explanation ? h('p', { class: 'explain' }, fb.q.explanation) : '') : '',
         h('div', { class: 'tianshu-list' }, ...r.tianshuOffers.map((id) => {
           const t = TIANSHU_BY_ID[id];
-          return h('button', { class: `btn big tianshu-card ${t.kind}${t.tian ? ' tian' : ''}`, onclick: () => { r.chooseTianshu(id); toast(`得到天書〈${t.name}〉：${t.desc}`, 3000); onDone(); } },
+          return h('button', { class: `btn big tianshu-card ts-${t.kind}${t.tian ? ' tian' : ''}`, onclick: () => { r.chooseTianshu(id); toast(`得到天書〈${t.name}〉：${t.desc}`, 3000); onDone(); } },
             t.tian ? h('span', { class: 'tier' }, '★ 天罡級') : null,
             h('b', null, t.name), h('small', null, t.desc), h('span', { class: 'tag' }, TAG[t.kind]));
         })),
@@ -1220,6 +1241,7 @@ export class GameScreen {
     if (r.tianshuOffers.length) return this.openTianshu();
     r.startBattle();
     this.battleHintsOpen = false;
+    this.cinema.set(true);
     this.render();
   }
 
@@ -1230,7 +1252,8 @@ export class GameScreen {
     this.spinning = true;
     const previous = r.grid?.slice();
     const final = emergency ? r.emergencySpin() : r.doSpin();
-    const phase = r.phase;
+    if(emergency)playHit('bell');
+    const phase = r.phase, battle=r.battle;
     const tmp = new Rng();
     this.update();
     // 開獎感：三直行一起高速翻動，越轉越慢，由左到右依序停下；
@@ -1277,10 +1300,10 @@ export class GameScreen {
             cells[i].style.visibility = '';
             cells[i].classList.add('landed');
           }
-          playHit('reelStop');
+          if(!emergency)playHit('reelStop');
         } else if (t >= strip.next) {
           strip.next = t + 35 + 225 * (t / strip.duration) ** 2.2;
-          playHit('reelTick');
+          if(!emergency)playHit('reelTick');
         }
       }
       if (!strips[2].stopped || t < STOP[2] + 180) {
@@ -1289,12 +1312,17 @@ export class GameScreen {
       }
       this.spinning = false;
       // 轉動中這一波就打完了（緊急敲鐘）：結算時已經出過兵
-      if (r.phase !== phase) return this.update();
+      if (r.phase !== phase || battle!==r.battle || !this.el.isConnected) return;
       r.grid = final;
       this.ruleToasts(['zaiqi', 'buzhen']);
       // 緊急敲鐘直接出兵；布陣時沒有重轉令、微移、旋轉也直接出兵，否則讓學生決定要不要先調整
       if (!r.collected && (emergency || (r.tokens.reroll === 0 && r.nudgesLeft === 0 && r.rotatesLeft === 0))) {
-        r.collect();
+        if(emergency){
+          if(r.battle?.done)return; // 波末由 endBattle 統一結算，避免在特寫時插入招式選單。
+          const report=collectEmergency(r);
+          this.view?.reinforce(report);
+          this.cinema.announce(report);
+        }else r.collect();
         this.afterCollect();
       } else this.update();
     };
@@ -1307,7 +1335,7 @@ export class GameScreen {
    */
   private showBondUps(ups: { bond: Bond; tier: number }[], ults: string[] = [], waited = 0) {
     // 有對話框（選招式、吸收武將、天書）開著就先等，關掉後再跳，避免蓋住
-    if (document.querySelector('.modal-back') && waited < 60000) {
+    if (document.querySelector('.modal-back, .bell-report:not([hidden])') && waited < 60000) {
       setTimeout(() => this.showBondUps(ups, ults, waited + 300), 300);
       return;
     }
@@ -1355,7 +1383,7 @@ export class GameScreen {
 
   private afterCollect() {
     const r = this.run;
-    for (const s of r.lastSummons) toast(s.isNew ? `🎉 ${HERO_BY_ID[s.heroId].name} 加入梁山！` : `⭐ ${HERO_BY_ID[s.heroId].name} 升到 ${'★'.repeat(starOf(s.copies))}`, 2200);
+    if(r.phase!=='battle')for (const s of r.lastSummons) toast(s.isNew ? `🎉 ${HERO_BY_ID[s.heroId].name} 加入梁山！` : `⭐ ${HERO_BY_ID[s.heroId].name} 升到 ${'★'.repeat(starOf(s.copies))}`, 2200);
     if (r.bondUps.length || r.ultUps.length) { const ups = r.bondUps, ults = r.ultUps; r.ultUps = []; setTimeout(() => this.showBondUps(ups, ults), 60); } // 等下面的對話框先開，再決定要不要等
     this.sigilToasts();
     this.ruleToasts(['chengsheng', 'xushi']);
@@ -1388,6 +1416,8 @@ export class GameScreen {
       // 本波 MVP：擊倒最多的武將
       const best = b.heroes.filter((u) => u.heroId && u.kills > 0).sort((x, y) => y.kills - x.kills)[0];
       const mvp = best ? { name: HERO_BY_ID[best.heroId!].name, kills: best.kills } : null;
+      const lateBell = r.grid && !r.collected ? collectEmergency(r) : null;
+      const bellSilver = r.silver - leftover;
       r.endBattle();
       this.view = null;
       if (r.phase === 'won' || r.phase === 'lost') this.finishVolume();
@@ -1395,6 +1425,7 @@ export class GameScreen {
         // 守住了：先看結算畫面，按繼續才進入下一波答題
         const wr = r.waveReward!;
         const rows: [string, number][] = [];
+        if (bellSilver) rows.push(['緊急敲鐘', bellSilver]);
         if (b.cartSilver) rows.push(['截獲糧草車', b.cartSilver]);
         if (wr.gate) rows.push(['守城獎金（守住這一波）', wr.gate]);
         if (wr.merit) rows.push([`戰功（擊倒 ${wr.slain}${wr.elite ? `、精英 ${wr.elite}` : ''}）`, wr.merit]);
@@ -1411,6 +1442,7 @@ export class GameScreen {
         };
       }
       this.render();
+      if (lateBell) toast('緊急敲鐘　'+lateBell.detail,3500);
     });
     if (previous) view.inheritFormation(previous);
     this.view = view;
@@ -1426,6 +1458,7 @@ export class GameScreen {
     view.onTick = () => {
       this.tickHud();
       this.refreshOrders?.();
+      this.cinema.refresh();
       if (view.duelReady && !this.closeDuel) {
         view.paused = true;
         this.closeDuel = openDuel(r, () => {

@@ -420,11 +420,11 @@ body { background: #111821 var(--img-pattern) repeat; background-size: 128px 128
 .item-tray { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; background: linear-gradient(180deg, #2b3846, #1c2530); color: #f6e7c4; }
 .tray-title { font-size: .76rem; color: #ffd98a; letter-spacing: .06em; }
 .tray-row { display: flex; flex-direction: column; gap: 5px; max-height: 132px; overflow-y: auto; scrollbar-width: thin; }
-.tray-ts { display: block; padding: 3px 8px; background: rgba(120, 80, 200, .22); box-shadow: 0 0 0 1px #9a7ad8; color: #efe4ff; line-height: 1.25; }
-.tray-ts b { display: block; font-size: .8rem; }
-.tray-ts small { display: block; font-size: .8rem; color: #d8ccf0; }
-.tray-ts.tian { background: rgba(200, 150, 40, .22); box-shadow: 0 0 0 1px #e0b050; color: #fff1c8; }
-.tray-ts.tian small { color: #eedcaa; }
+.tray-ts { display: block; padding: 3px 8px; background: #282041; box-shadow: 0 0 0 1px #9a7ad8; color: #efe4ff; line-height: 1.25; }
+.tray-ts b { display: block; font-size: 1rem; }
+.tray-ts small { display: block; font-size: max(16px,.9rem); line-height:1.45; color: #fff9ee; }
+.tray-ts.tian { background: #473015; box-shadow: 0 0 0 1px #e0b050; color: #fff1c8; }
+.tray-ts.tian small { color: #fff5db; }
 @media (min-width: 901px) {
   .game .left .machine { height: auto; flex: 1; min-height: 0; }
   .game .left .item-tray { flex: none; max-height: 15vh; overflow-y: auto; } /* 天書多本時改捲動，不要把石碣壓小（重轉鈕才夠大） */
@@ -457,3 +457,7 @@ body { background: #111821 var(--img-pattern) repeat; background-size: 128px 128
   .game .left .item-tray { display: none; }
   .game .left .tray-toggle { display: block; flex: none; min-height: 44px; }
 }
+
+.modal:has(.tianshu-list), .modal:has(.item-tray) { width:min(850px,94vw); }
+.modal .item-tray .tray-row { max-height:55dvh; text-align:left; }
+.modal .item-tray .tray-ts { padding:8px 12px; }

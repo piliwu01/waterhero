@@ -7,15 +7,15 @@ export const official='https://waterhero.piliwu.workers.dev/waterhero/';
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('waterhero.session'):null;
 if(channel)channel.onmessage=()=>location.reload();
 
-async function api<T>(op:string,body:unknown={}):Promise<T> {
+export async function api<T>(op:string,body:unknown={}):Promise<T> {
   const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-WaterHero':'1'},
-    body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(12000)});
+    body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(op==="bank"||op==="play"?60000:12000)});
   if(!res.headers.get('content-type')?.includes('application/json'))throw Error('無法連上帳號服務，請使用正式站。');
   const obj=await res.json();
   if(!res.ok){
     if(res.status===401 && op==='me')return null as T;
     if(res.status===401 && op==='logout')return null as T;
-    if(res.status===401 && op==='play')reset();
+    if(res.status===401 && op==='play'){reset();throw Error('請重新登入。')}
     throw Error(obj.error||'登入失敗，請稍後重試。');
   }
   return obj;
@@ -31,12 +31,8 @@ export async function logout(){
   }catch{toast('尚未登出，請檢查連線後再試。');return}
   reset();
 }
-export async function validSession(){
-  const user=await api<Account|null>('me');
-  return !!user?.role && !user.mustChange;
-}
-
-export function loginPanel(enter:(questions:Question[])=>void){
+export interface PlayData {questions:Question[];version:string;teacher:boolean}
+export function loginPanel(enter:(data:PlayData)=>void){
   const box=h('div',{class:'title-login'});
   const status=h('div',{class:'entry-note',role:'status'},'確認登入狀態…');
   const link=h('a',{class:'btn primary title-start',href:official},'前往正式站登入');
@@ -57,9 +53,9 @@ export function loginPanel(enter:(questions:Question[])=>void){
   }
   async function start(){
     status.textContent='載入江山圖…';
-    const data=await api<{questions:Question[]}>('play');
+    const data=await api<PlayData>('play');
     if(!data.questions?.length)throw Error('題庫暫時無法載入，請稍後再試。');
-    enter(data.questions);
+    enter(data);
   }
   function ready(user:Account){
     status.textContent=(user.role==='teacher'?'老師':'學生')+'已登入';

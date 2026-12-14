@@ -327,7 +327,7 @@ body {
 
 /* ── 天書改成依拉霸轉數授與＋規則篇（2026-12-10）── */
 .ts-count { text-align: center; font-size: .82rem; color: #ffe08a; letter-spacing: .05em; margin: 2px 0 4px; }
-.tianshu-card.rule .tag { color: #9fe3ff; }
+
 .tianshu .ts-reroll { margin-top: 12px; }
 .tianshu .q-text { margin: 8px 0; }
 .stele .reels .rotate-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }

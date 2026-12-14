@@ -1,4 +1,4 @@
-import { validSession, reset as resetSession } from './ui/account';
+import { api, type PlayData } from './ui/account';
 import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
 import './theme-guofeng.css';
@@ -8,7 +8,6 @@ import './theme-battle.css';
 import './atlas.css';
 import type { Journey } from './ui/campaignMap';
 import { VOLUMES } from './data/volumes';
-import type { Question } from './core/quiz';
 import type { Volume } from './data/types';
 import { getStorage, loadSave, writeSave } from './save/save';
 import { asset, toast } from './ui/dom';
@@ -43,7 +42,8 @@ async function boot() {
   titleScreen(root,questions=>startGame(root,questions));
 }
 
-function startGame(root:HTMLElement,questions:Question[]) {
+function startGame(root:HTMLElement,play:PlayData) {
+  const {questions,teacher}=play;
   const { storage, persistent } = getStorage();
   const { data: save, reset } = loadSave(storage);
   const notices: string[] = [];
@@ -59,7 +59,7 @@ function startGame(root:HTMLElement,questions:Question[]) {
     disposeMap?.();
     game?.destroy();
     game = null;
-    disposeMap = lobby(root, { save, questions, notices, start, persist }, journey);
+    disposeMap = lobby(root, { save, questions, teacher, notices, start, persist }, journey);
     window.scrollTo(0, 0);
   };
   let checking=false;
@@ -67,7 +67,12 @@ function startGame(root:HTMLElement,questions:Question[]) {
     if(checking)return;
     checking=true;
     try {
-      if(!await validSession()){resetSession();return}
+      const update=await api<PlayData>('play',{version:play.version});
+      if(update.version!==play.version){
+        questions.splice(0,questions.length,...update.questions);
+        play.version=update.version;
+        toast('已套用最新的全校題庫。');
+      }
       crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
     }catch{toast('無法確認登入狀態，請檢查網路後再試。')}
     finally{checking=false}

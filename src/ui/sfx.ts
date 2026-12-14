@@ -5,7 +5,7 @@ const KEY = 'waterhero.sfx';
 let ac: AudioContext | null = null;
 const lastAt: Record<string, number> = {};
 
-export type HitSound = 'hit' | 'crit' | 'hurt' | 'kill' | 'bossKill' | 'gate' | 'reelTick' | 'reelStop';
+export type HitSound = 'hit' | 'crit' | 'hurt' | 'kill' | 'bossKill' | 'gate' | 'reelTick' | 'reelStop' | 'bell';
 
 export function sfxOn() {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
@@ -51,7 +51,7 @@ function tone(a: AudioContext, t: number, type: OscillatorType, f0: number, f1: 
 }
 
 /** 同一種聲音在很短時間內只響一次，混戰時才不會吵成一團。 */
-const GAP: Record<HitSound, number> = { hit: 70, hurt: 90, crit: 40, kill: 50, bossKill: 0, gate: 120, reelTick: 30, reelStop: 60 };
+const GAP: Record<HitSound, number> = { hit: 70, hurt: 90, crit: 40, kill: 50, bossKill: 0, gate: 120, reelTick: 30, reelStop: 60, bell: 200 };
 
 export function playHit(kind: HitSound) {
   if (!sfxOn()) return;
@@ -62,6 +62,13 @@ export function playHit(kind: HitSound) {
   if (!a) return;
   const t = a.currentTime, V = 0.5;
   switch (kind) {
+    case 'bell':
+      // 金屬起音與不同衰減長度的泛音。
+      noise(a,t,.045,.35*V,'bandpass',1700);
+      for(const [freq,len,vol] of [[196,2.6,.5],[394,2.1,.26],[528,1.7,.18],[820,1.2,.12],[1160,.7,.09]]){
+        tone(a,t,'sine',freq,freq,len,vol*V);
+      }
+      break;
     case 'reelTick': // 喀：石碣翻動
       noise(a, t, 0.018, 0.22 * V, 'highpass', 3200);
       tone(a, t, 'square', 1500, 1100, 0.02, 0.04 * V);

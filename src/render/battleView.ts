@@ -1,3 +1,4 @@
+import type { BellResult } from '../core/emergency';
 import { looks } from '../core/collection';
 import { LANES, laneOf } from '../core/battle';
 import type { Battle, BattleEvent, EnemyUnit, HeroUnit } from '../core/battle';
@@ -124,6 +125,27 @@ export class BattleView {
   /** ★★★ 絕技發動的大字橫幅 */
   private ultBanners: { heroId: string; name: string; born: number }[] = [];
   private arrivals = new Map<number, number>();
+  private emergencyUnits=new Set<number>();
+  private promotions=new Map<number,number>();
+
+  /** 沿用兩列移動的速度限制，從寨門出發，不改動判定與下波陣形。 */
+  reinforce(result:BellResult){
+    const lanes=new Map<number,number>();
+    for(const uid of result.restored)this.emergencyUnits.add(uid);
+    for(const uid of result.arrivals){
+      const unit=this.battle.heroes.find(u=>u.uid===uid);
+      if(!unit)continue;
+      this.emergencyUnits.add(uid);
+      if(this.calm)continue;
+      const lane=laneOf(unit.y), n=lanes.get(lane)??0;
+      lanes.set(lane,n+1);
+      this.displayed.set(uid,{x:L.gateR-n*.13,y:lane===LANES[0] ? .73 : .82,lane});
+    }
+    for(const uid of result.promotions){
+      this.emergencyUnits.add(uid);
+      if(!this.calm)this.promotions.set(uid,-1);
+    }
+  }
   private finaleAt: number | null = null;
   private finish: { target: EnemyUnit; start: number; impact: number | null; duration: number } | null = null;
   private fxPreloaded = false;
@@ -163,7 +185,7 @@ export class BattleView {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         if (Math.round(r.width * dpr) === canvas.width && Math.round(r.height * dpr) === canvas.height) return;
         this.resize();
-        this.draw(performance.now());
+        if(!this.paused)this.draw(performance.now());
       });
       this.ro.observe(canvas);
     }
@@ -200,16 +222,21 @@ export class BattleView {
 
   /** 戰場上固定大小文字（名字、數值卡、提示條）的放大倍率：跟著網頁根字級走（平板上要好讀，2026-12-12 老師回饋）。 */
   private tf = 1.15;
+  private topInset = 0;
 
   resize() {
+    this.topInset = parseFloat(getComputedStyle(this.canvas).getPropertyValue('--battle-inset')) || 0;
     const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     this.tf = Math.min(1.6, Math.max(1.15, (rootFs / 16) * 1.15));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const r = this.canvas.getBoundingClientRect();
+    this.feet.clear(); // 上一幀的腳底座標不適用於新尺寸。
     this.canvas.width = Math.max(1, Math.round(r.width * dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * dpr));
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
+    // 單挑與吸收武將會暫停繪製迴圈，轉動平板後仍需補畫戰場。
+    if(this.paused)this.draw(performance.now());
   }
 
   /** 開戰：開始逐格模擬並繪製。 */
@@ -366,7 +393,8 @@ export class BattleView {
     return this.hgt * (L.fieldTop + (y / 100) * (L.fieldBot - L.fieldTop));
   }
   private get unit() {
-    return Math.max(2, Math.round(Math.min(this.w / 160, this.hgt / 90)));
+    const span = this.topInset ? 138 : 160;
+    return Math.max(2, Math.round(Math.min(this.w / span, this.hgt / 90)));
   }
 
   private consume(events: BattleEvent[], now: number) {
@@ -407,6 +435,8 @@ export class BattleView {
         this.gateShake = now;
         playHit('gate');
         this.floaters.push({ x: -1, y: 40, text: `寨門 −${ev.dmg}`, color: '#ff4d4d', born: now, big: true });
+      } else if (ev.t === 'summon' && this.emergencyUnits.has(ev.uid)) {
+        if(!ev.upgraded&&!this.calm)this.arrivals.set(ev.uid,now);
       } else if (ev.t === 'summon' && ev.general) {
         const u = this.battle.heroes.find((h) => h.uid === ev.uid);
         if (u?.heroId && !ev.upgraded) this.arrivals.set(u.uid, now);
@@ -420,6 +450,7 @@ export class BattleView {
         if (u) this.floaters.push({ x: u.x, y: u.y - 20, text: ev.name, color: ev.side === 'hero' ? '#ffe08a' : '#ff9b9b', born: now, big: true });
       }
     }
+    this.emergencyUnits.clear();
     if (this.floaters.length > 40) this.floaters.splice(0, this.floaters.length - 40);
   }
 
@@ -990,6 +1021,7 @@ export class BattleView {
     }
     this.drawShadows(now);
     this.drawArrivals(now);
+    this.drawPromotions(now);
     const labels: (() => void)[] = [];
     const all: { y: number; draw: () => void }[] = [];
     for (const e of this.battle.enemies) {
@@ -1042,7 +1074,7 @@ export class BattleView {
       const f = this.tf;
       ctx.font = `bold ${Math.round(13 * f)}px ${SANS}`;
       const tw = ctx.measureText(banner).width + 20 * f;
-      const by = bossH ? bossH + 8 : 8;
+      const by = (bossH || this.topInset) + 8;
       ctx.fillStyle = 'rgba(30,18,8,.8)';
       ctx.fillRect(this.w - tw - 8, by, tw, 24 * f);
       ctx.fillStyle = '#ffe08a';
@@ -1111,7 +1143,7 @@ export class BattleView {
     const r = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
     this.bossTrail = this.bossTrail < r ? r : this.bossTrail + (r - this.bossTrail) * 0.06;
     const bw = Math.min(this.w * 0.62, 760), bh = Math.max(14, Math.round(u * 4.5));
-    const bx = Math.round((this.w - bw) / 2), by = 30;
+    const bx = Math.round((this.w - bw) / 2), by = 30 + this.topInset;
     ctx.save();
     if (this.entrance?.uid === boss.uid) ctx.globalAlpha *= this.entrance.progress;
     // 名字
@@ -1157,6 +1189,39 @@ export class BattleView {
 
   /** 天氣特效：晴微暖光、陰天灰暗、雨絲斜落、雪花飄落（像素方塊，不擋操作）。 */
   /** 開戰卷軸橫幅＋擊破頭目的金光橫幅。 */
+  private drawPromotions(now:number){
+    const ctx=this.ctx;
+    for(const [uid,start] of this.promotions){
+      const hero=this.battle.heroes.find(h=>h.uid===uid&&h.alive);
+      if(!hero||this.battle.done){this.promotions.delete(uid);continue}
+      if(start<0)this.promotions.set(uid,now);
+      const t=start<0?0:(now-start)/1350;
+      if(t>=1){this.promotions.delete(uid);continue}
+      const hot=hero.star>=3, size=this.sizeOf(hero), x=this.sxOf(hero), y=this.syOf(hero);
+      const pixel=Math.max(2,Math.round(size/24));
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,t*10,(1-t)*3);
+      const glow=ctx.createRadialGradient(x,y-size*.47,0,x,y-size*.47,size*.8);
+      glow.addColorStop(0,'#fff8ba');
+      glow.addColorStop(.55,hot?'#ff6514c9':'#ffce45bf');
+      glow.addColorStop(1,hot?'#ff371000':'#ffcf2900');
+      ctx.fillStyle=glow;
+      ctx.fillRect(x-size,y-size*1.4,size*2,size*1.8);
+      for(let i=0;i<22;i++){
+        const phase=(i*.618+t*1.8)%1;
+        const dx=((i*13)%23-11)*pixel;
+        const px=Math.round(x+dx+Math.sin(i+t*16)*pixel);
+        const py=Math.round(y-size*phase*(1.1+Math.abs(dx)/size));
+        ctx.fillStyle=hot?(phase<.55?'#ff5a19':'#ffd140'):'#ffe660';
+        ctx.fillRect(px,py,pixel,hot?pixel*(5-3*phase):pixel);
+        ctx.fillStyle='#fff9c9';
+        ctx.fillRect(px,py+pixel,pixel,pixel);
+        if(!hot)ctx.fillRect(px-pixel,py,pixel*3,pixel);
+      }
+      ctx.restore();
+    }
+  }
+
   private drawArrivals(now: number) {
     if (this.calm || !this.arrivals.size) return;
     const { ctx } = this;

@@ -21,7 +21,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs | 
   return el;
 }
 
-export const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+export const asset = (path: string) => /^(https:\/\/|data:image\/)/i.test(path)?path:`${import.meta.env.BASE_URL}${path}`;
 
 // ── 像素圖示：文字裡的表情符號自動換成 Codex 畫的圖示（public/assets/ui/icons/）──
 const EMOJI_ICON: Record<string, string> = {

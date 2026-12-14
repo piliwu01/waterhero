@@ -1,3 +1,4 @@
+import { MAX_BYTES, readBank, saveBank, validateBank, type Bank, type BankStorage } from './bank';
 import { act,createRoom,tick,RaidError,type Identity,type Input,type Room } from '../src/core/raid';
 import type { Question } from '../src/core/quiz';
 import { chapterQuestions } from '../src/data/chapters';
@@ -10,7 +11,7 @@ interface Env {
   ROOMS:{idFromName(name:string):unknown;get(id:unknown):Service};
 }
 interface State {
-  storage:{get<T>(key:string):Promise<T|undefined>;put(key:string,value:unknown):Promise<void>;setAlarm(date:number):Promise<void>;deleteAll():Promise<void>};
+  storage:BankStorage & {get<T>(key:string):Promise<T|undefined>;put(key:string,value:unknown):Promise<void>;setAlarm(date:number):Promise<void>;deleteAll():Promise<void>};
   blockConcurrencyWhile<T>(fn:()=>Promise<T>):Promise<T>;
 }
 function json(body:unknown,status=200,cookie?:string|null) {
@@ -32,12 +33,28 @@ async function account(env:Env,req:Request,op:string,payload?:unknown) {
   if(!res.ok) throw new RaidError(body.error||'帳號服務暫時無法使用。',res.status);
   return {user:body.user,cookie:res.headers.get('set-cookie')};
 }
+function shared(env:Env){
+  return env.ROOMS.get(env.ROOMS.idFromName('school-bank'));
+}
+async function loadBank(env:Env,version?:string):Promise<Bank>{
+  const response=await shared(env).fetch(new Request('https://school.internal/bank',{headers:{'x-version':version||''}}));
+  if(!response.ok)throw new RaidError('暫時無法讀取共用題庫。',503);
+  const bank=await response.json() as Bank;
+  if(bank.version==='builtin' && version!=='builtin')return {version:'builtin',questions};
+  return bank;
+}
 async function route(req:Request,env:Env) {
   const url=new URL(req.url);
   if(url.pathname==='/')return Response.redirect(url.origin+'/waterhero/',302);
   if(url.pathname==='/waterhero/questions.json')throw new RaidError('請先登入遊戲。',403);
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
   if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('x-waterhero')!=='1')throw new RaidError('請從遊戲內操作。',403);
+  if(url.pathname==='/api/bank'){
+    const {user}=await account(env,req,'me');
+    if(!user?.id||user.mustChange||user.role!=='teacher')throw new RaidError('只有老師可以管理題庫。',403);
+    if(!req.headers.get('content-type')?.startsWith('application/json'))throw new RaidError('資料格式錯誤。');
+    return shared(env).fetch(new Request('https://school.internal/bank',{method:'POST',body:req.body}));
+  }
   if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>4096)throw new RaidError('資料格式錯誤。');
   const reader=req.body?.getReader();
   if(!reader)throw new RaidError('缺少操作資料。');
@@ -63,7 +80,10 @@ async function route(req:Request,env:Env) {
     const {user}=await account(env,req,'me');
     if(!user?.id || !['teacher','student'].includes(user.role))throw new RaidError('請先登入。',401);
     if(user.mustChange)throw new RaidError('請先更換初始密碼。',403);
-    return json({questions});
+    const bank=await loadBank(env,body.version);
+    if(bank.version===body.version)return json({version:bank.version});
+    const list=bank.version==='builtin'?questions:[...bank.questions,...chapterQuestions()];
+    return json({questions:list,version:bank.version,teacher:user.role==='teacher'});
   }
   if(op!=='room') throw new RaidError('找不到房間功能。',404);
   if(!req.headers.get('cookie')?.includes('quizspirit_raid_session='))throw new RaidError('請先登入。',401);
@@ -78,6 +98,35 @@ export default {async fetch(req:Request,env:Env) {
 
 export class ClassRoom {
   private room?:Room;
+  private snapshot?:Bank;
+  private async bankRequest(req:Request){
+    if(req.method==='GET'){
+      const bank=this.snapshot??=readBank(this.state.storage)??{version:'builtin',questions:[]};
+      return json(req.headers.get('x-version')===bank.version||bank.version==='builtin'?{version:bank.version}:bank);
+    }
+    const reader=req.body?.getReader();
+    if(!reader)throw new RaidError('未收到題庫。');
+    const decoder=new TextDecoder();
+    let text='',size=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.length;
+      if(size>MAX_BYTES){await reader.cancel();throw new RaidError('含圖題庫請控制在 8 MB 以內。',413)}
+      text+=decoder.decode(value,{stream:true});
+    }
+    let input;
+    try{input=JSON.parse(text+decoder.decode())}catch{throw new RaidError('無法讀取題庫。')}
+    const current=this.snapshot??=readBank(this.state.storage)??{version:'builtin',questions:[]};
+    if(input?.action==='status')return json({version:current.version,count:current.version==='builtin'?data.questions.length:current.questions.length});
+    if(!['restore','replace'].includes(input?.action))throw new RaidError('不支援的題庫操作。');
+    if(input.version!==current.version)throw new RaidError('題庫已由其他老師更新，請重新開啟題庫管理。',409);
+    const bank=input.action==='restore'?{version:'builtin',questions:[]}:
+      {version:crypto.randomUUID(),questions:validateBank(input.questions)};
+    saveBank(this.state.storage,bank);
+    this.snapshot=bank;
+    return json({version:bank.version,count:bank.version==='builtin'?data.questions.length:bank.questions.length});
+  }
   // 只有唯讀輪詢短暫快取身分，送出作答和老師指令一律重新核實。
   private recent=new Map<string,{user:Identity;until:number}>();
   constructor(private state:State,private env:Env) {
@@ -85,6 +134,7 @@ export class ClassRoom {
   }
   async fetch(req:Request) {
     try {
+      if(new URL(req.url).pathname==='/bank')return await this.bankRequest(req);
       const i=await req.json() as Input;
       const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(req.headers.get('cookie')??''));
       const key=Array.from(new Uint8Array(digest)).join('.');
@@ -100,12 +150,19 @@ export class ClassRoom {
         try {
           const now=Date.now();
           if(i.action==='create' && this.room)throw new RaidError('房號重複，請再開一次。',409);
-          const room=i.action==='create'?createRoom(user,i,questions):this.room;
+          if(i.action==='create'&&user.role!=='teacher')throw new RaidError('只有老師可以開房。',403);
+          const bank=i.action==='create'?await loadBank(this.env):(this.snapshot??=readBank(this.state.storage));
+          const deck=bank?.questions??questions;
+          const room=i.action==='create'?createRoom(user,i,deck):this.room;
           if(!room)throw new RaidError('查無房間或房間已關閉。',404);
           if(tick(room,now))await this.state.storage.put('room',room);
-          const result=act(room,user,i,questions,now);
+          const result=act(room,user,i,deck,now);
           if(i.action!=='view') {
-            if(i.action==='create')await this.state.storage.setAlarm(now+3*3600000);
+            if(i.action==='create'&&bank){
+              await this.state.storage.setAlarm(now+3*3600000);
+              saveBank(this.state.storage,bank);
+              this.snapshot=bank;
+            }
             await this.state.storage.put('room',room);
             this.room=room;
           }
@@ -117,5 +174,5 @@ export class ClassRoom {
       });
     } catch(e){return error(e)}
   }
-  async alarm(){this.room=undefined;this.recent.clear();await this.state.storage.deleteAll()}
+  async alarm(){this.room=undefined;this.snapshot=undefined;this.recent.clear();await this.state.storage.deleteAll()}
 }

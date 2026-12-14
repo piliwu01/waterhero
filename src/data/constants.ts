@@ -10,7 +10,7 @@ export const C = {
     basePerWave: 4,
     startSilver: 0,
     spinCost: 8, // 每波第 1 轉的價格
-    spinCostStep: 1, // 之後每轉加價，下一波重置
+    spinCostStep: 3, // 之後每轉加價，下一波重置
   },
   streakForToken: 3, // 每連對 3 題（3、6、9…）給 1 張重轉令
   // 連對士氣：連續答對越多題，答對的銀兩越多；答錯或超時歸零（不扣錢）

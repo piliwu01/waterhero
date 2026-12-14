@@ -45,9 +45,9 @@ async function phase(page: Page): Promise<string> {
 /** 天書三選一、吸收視窗：有就點第一個。 */
 async function handleModals(page: Page) {
   // 第一次布陣自動跳出的石碣規則：截一張圖後關掉
-  if (await page.locator('.modal .rule-panel').count()) {
+  if (await page.locator('dialog.rule-panel').count()) {
     if (!ruleShot) { ruleShot = true; await sleep(350); await page.screenshot({ path: 'work/screenshots/石碣規則彈窗.png' }); }
-    await page.locator('.modal .btn.primary', { hasText: '關閉' }).click();
+    await page.locator('dialog.rule-panel button', { hasText: '關閉' }).click();
   }
   const ts = page.locator('.tianshu-card').first();
   if (await ts.count()) {
@@ -186,6 +186,12 @@ async function main() {
       const zoom = () => page.locator('.atlas-world').evaluate(el=>el.clientWidth/el.parentElement!.clientWidth);
       if (Math.abs(await zoom()-1.5)>.01) throw new Error('江山圖預設倍率錯誤');
       await shot('1大廳');
+      await page.locator('.atlas-dock button', {hasText:'好漢圖鑑'}).click();
+      await page.locator('.gallery').waitFor();
+      const overflow = await page.locator('.gallery-skill, .gallery-item .bond-tags').evaluateAll(rows=>
+        rows.filter(el=>el.scrollWidth>el.clientWidth+1 || getComputedStyle(el).whiteSpace!=='nowrap').map(el=>el.textContent));
+      if(overflow.length)throw new Error('好漢圖鑑文字折行或超出卡片 '+overflow.join('、'));
+      await page.locator('.modal:has(.gallery) .btn.primary').click();
       if (await page.locator('.map-volume').count() !== 8 || await page.locator('.map-ending').count() !== 1) {
         throw new Error('江山圖缺少關卡或終章');
       }
@@ -225,6 +231,10 @@ async function main() {
       await startBattle(page);
       await sleep(2500);
       await shot('5戰鬥中');
+      if(await phase(page)==='battle'){
+        await page.locator('.cinema .cinema-toggle').click();
+        await page.locator('.dock').waitFor();
+      }
       // 假裝用了兩本兵書，看圖示列右邊的「本波兵書」
       await page.evaluate(() => {
         const g = (window as unknown as { __wh: { game: { run: { usedBooks: { id: string; note: string }[] }; update(): void } } }).__wh.game;

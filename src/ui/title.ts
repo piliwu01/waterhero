@@ -1,5 +1,5 @@
 import { loginPanel } from './account';
-import type { Question } from '../core/quiz';
+import type { PlayData } from './account';
 // 封面標題頁（HD-2D 風格）：三層 Codex 畫的梁山泊場景做視差與景深，好漢站在中央岩台，按「開始遊戲」進大廳。
 import { HEROES } from '../data/heroes';
 import { asset, h } from './dom';
@@ -8,7 +8,7 @@ import { heroArt } from './portrait';
 /** 站在岩台上的好漢（左到右，中間最大）。 */
 const LINEUP = ['huarong', 'linchong', 'wusong', 'songjiang', 'luzhishen', 'wuyong', 'ruanxiaoqi'];
 
-export function titleScreen(root: HTMLElement, onStart: (questions:Question[]) => void) {
+export function titleScreen(root: HTMLElement, onStart: (questions:PlayData) => void) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const layer = (cls: string, src: string) => h('div', { class: `tl ${cls}`, style: `background-image:url("${asset(src)}")` });
 
@@ -68,7 +68,7 @@ export function titleScreen(root: HTMLElement, onStart: (questions:Question[]) =
     stage.style.setProperty('--my', y.toFixed(3));
   };
   let gone = false;
-  function go(questions:Question[]) {
+  function go(questions:PlayData) {
     if (gone) return;
     gone = true;
     window.removeEventListener('pointermove', onMove);
