@@ -1524,7 +1524,7 @@ describe('★★★ 絕技', () => {
     return out;
   };
 
-  it('25 位好漢都有絕技，類型與典故齊全', () => {
+  it('26 位好漢都有絕技，類型與典故齊全', () => {
     for (const hero of HEROES) {
       const u = ULTIMATES[hero.id];
       expect(u, hero.id).toBeTruthy();

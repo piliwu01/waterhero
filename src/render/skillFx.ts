@@ -17,7 +17,7 @@ export const SKILL_FX: Record<string, FxMode> = {
   wrestling: 'pop', whiteStreak: 'pop', livingYama: 'pop', boatFire: 'pop', drownLikui: 'pop', desperado: 'pop',
   snowTemple: 'pop', stealArmor: 'pop', stoneVillage: 'pop', ferryman: 'pop', vanguard: 'pop',
   // 開戰光環類
-  earthGod: 'aura', riverDragon: 'aura', wiseStar: 'aura', timelyRain: 'aura', fleaOnDrum: 'aura', chainedHorses: 'aura',
+  earthGod: 'aura', riverDragon: 'aura', wiseStar: 'aura', timelyRain: 'aura', fleaOnDrum: 'aura', express: 'aura', chainedHorses: 'aura',
   loyaltyHall: 'aura', birthdayGifts: 'aura', xunyangLord: 'aura', breakSorcery: 'aura', miracleHands: 'aura',
   // 治療
   divineDoctor: 'heal',

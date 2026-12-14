@@ -118,6 +118,7 @@ export function playVolume(run: Run, accuracy: number, rng: Rng, strategy: Strat
     }
     const battle = run.startBattle();
     while (!battle.done) {
+      if (battle.challenge) { battle.answerChallenge(rng.chance(accuracy)); continue; }
       if (battle.duel) {
         battle.duelAnswer(rng.chance(accuracy));
         continue;

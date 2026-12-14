@@ -81,9 +81,12 @@ async function route(req:Request,env:Env) {
     if(!user?.id || !['teacher','student'].includes(user.role))throw new RaidError('請先登入。',401);
     if(user.mustChange)throw new RaidError('請先更換初始密碼。',403);
     const bank=await loadBank(env,body.version);
-    if(bank.version===body.version)return json({version:bank.version});
+    // 讓共用平板以帳號區分無盡紀錄，前端不需取得原始帳號或姓名。
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('waterhero:siege:'+user.id));
+    const recordKey=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+    if(bank.version===body.version)return json({version:bank.version,recordKey});
     const list=bank.version==='builtin'?questions:[...bank.questions,...chapterQuestions()];
-    return json({questions:list,version:bank.version,teacher:user.role==='teacher'});
+    return json({questions:list,version:bank.version,teacher:user.role==='teacher',recordKey});
   }
   if(op!=='room') throw new RaidError('找不到房間功能。',404);
   if(!req.headers.get('cookie')?.includes('quizspirit_raid_session='))throw new RaidError('請先登入。',401);

@@ -1,7 +1,9 @@
 import type { BellResult } from '../core/emergency';
 import type { Run } from '../core/run';
 import { C } from '../data/constants';
-import { h,icon } from './dom';
+import { heroArt } from './portrait';
+import { HERO_BY_ID } from '../data/heroes';
+import { h,icon,asset } from './dom';
 import './cinema.css';
 
 /** 同一張戰場畫布切換版面。只退出由這場戰鬥開啟的瀏覽器全螢幕。 */
@@ -10,6 +12,8 @@ export class Cinema {
   private readonly toggle=h('button',{class:'cinema-toggle',onclick:()=>this.set(!this.active)});
   private readonly status=h('div',{class:'cinema-status'});
   private readonly report=h('div',{class:'bell-report',role:'status',hidden:true});
+  private readonly pair=h('div',{class:'pair-cut',role:'status',hidden:true});
+  private pairTimer=0;
   private pending?:BellResult;
   private hideTimer=0;
   private readonly price=h('small');
@@ -35,7 +39,7 @@ export class Cinema {
     box.querySelector('.field-tools')!.append(this.toggle);
     this.pending=undefined;
     this.report.hidden=true;
-    box.append(this.status,this.bell,this.report);
+    box.append(this.status,this.bell,this.report,this.pair);
     this.refresh();
     this.syncToggle();
   }
@@ -44,13 +48,25 @@ export class Cinema {
     this.report.getAnimations().forEach(a=>a.cancel());
     this.pending=result;
   }
-  refresh(){
+  refresh(showingUlt=false){
     const r=this.run,b=r.battle;
     if(!b)return;
+    this.game.classList.toggle('showing-ult',showingUlt);
+    if(!showingUlt && !b.done && b.combo && !b.duel && !b.challenge && !this.pending && this.report.hidden && r.collected) {
+      const c=b.combo;
+      b.combo=undefined;
+      const [a,d]=c.pair.map(id=>h('img',{src:asset(heroArt(id)),alt:HERO_BY_ID[id].name}));
+      this.pair.replaceChildren(a,h('div',null,h('small',null,c.pair.map(id=>HERO_BY_ID[id].name).join(' × ')),
+        h('strong',null,c.name),h('span',null,c.effect)),d);
+      this.pair.hidden=false;
+      clearTimeout(this.pairTimer);
+      this.pairTimer=window.setTimeout(()=>this.pair.hidden=true,1900);
+    }
+    if(b.done || b.challenge || this.pending)this.pair.hidden=true;
     if(b.done){
       this.pending=undefined;
       if(!this.report.hidden)this.report.hidden=true;
-    }else if(this.pending&&!b.duel&&!r.needsMerge&&!r.pendingBranch.length){
+    }else if(!showingUlt&&this.pending&&!b.duel&&!b.challenge&&!r.needsMerge&&!r.pendingBranch.length){
       const {title,detail,promotions,arrivals}=this.pending;
       this.pending=undefined;
       this.report.replaceChildren(h('strong',null,title),h('span',null,detail));
@@ -97,8 +113,9 @@ export class Cinema {
   }
   destroy(){
     clearTimeout(this.hideTimer);
+    clearTimeout(this.pairTimer);
     this.events.abort();
-    this.game.classList.remove('cinema');
+    this.game.classList.remove('cinema','showing-ult');
     this.release();
   }
 }

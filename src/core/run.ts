@@ -1,4 +1,5 @@
 import { discover, acquire, type Collection } from './collection';
+import { siegeWave, BOONS, type Boon } from './endless';
 import { rosterPool } from '../data/volumes';
 import { BOOK_BY_ID, BOOKS } from '../data/books';
 import { BONDS, bondTiers, bondValue, type Bond } from '../data/bonds';
@@ -138,6 +139,8 @@ export class Run {
 
   asked = 0;
   correct = 0;
+  duels=0;
+  victories=0;
   wrongIds: string[] = [];
   log: WaveLog[] = [];
   private deck: QuizDeck;
@@ -154,16 +157,23 @@ export class Run {
     this.startWave();
   }
 
+  readonly boons = {attack:0,wall:0,income:0};
+  boonPending=false;
+  retryBoss=false;
+  get endless(){return !!this.volume.endless}
+  get siege(){return this.endless?siegeWave(this.wave):null}
+  get enemyArmy(){return this.siege?.army??this.volume}
+  get spawns(){return this.siege?.spawns??this.volume.waves[this.wave]}
   get boss() {
-    return BOSSES[this.volume.boss];
+    return BOSSES[this.enemyArmy.boss];
   }
 
   get isJudgmentWave() {
-    return this.wave === C.judgment.wave;
+    return !this.endless && this.wave === C.judgment.wave;
   }
 
   get isBossWave() {
-    return this.wave === C.wavesPerVolume - 1;
+    return this.siege?.boss ?? (this.wave === C.wavesPerVolume - 1);
   }
 
   get waveCorrect() {
@@ -189,7 +199,15 @@ export class Run {
 
   /** 寨門城防上限（聚義廳「寨牆」提高）。 */
   get gateMax() {
-    return C.gateHp + this.meta.gateBonus;
+    return C.gateHp + this.meta.gateBonus + this.boons.wall*5;
+  }
+
+  chooseBoon(id:Boon) {
+    if(!this.boonPending || !BOONS.some(b=>b.id===id))throw Error('目前不能選擇守城強化');
+    this.boonPending=false;
+    this.boons[id]++;
+    if(id==='wall')this.gate=Math.min(this.gateMax,this.gate+5);
+    if(id==='income'){this.silver+=8;this.earnedThisWave+=8}
   }
 
   /** 武將超過上限，要先選一位被吸收。 */
@@ -204,13 +222,14 @@ export class Run {
   // ── ① 天書與答題 ──
   private startWave() {
     this.phase = 'quiz';
-    this.questions = this.deck.drawWave(this.wave);
+    if(this.endless)this.weaknessRevealed=false;
+    this.questions = this.deck.drawWave(this.wave,this.isBossWave,this.siege?.army.boss);
     this.weather = this.rollWeather();
     this.answers = [];
     this.buffs = emptyBuffs();
     this.usedBooks = [];
     // 沒花完的銀兩保留；每波另有保底收入
-    const base = C.economy.basePerWave + (this.has('naliang') ? 10 : 0);
+    const base = C.economy.basePerWave + this.boons.income*8 + (this.has('naliang') ? 10 : 0);
     this.silver += base;
     this.earnedThisWave = base;
     this.spinsThisWave = 0;
@@ -248,7 +267,7 @@ export class Run {
   /** 下一次天書在累計第幾轉（發完了就是 null）。 */
   get nextTianshuAt(): number | null {
     // 每轉 4 次一本；可選的天書都拿完了就不再給
-    if (!TIANSHU.some((t) => !this.has(t.id) || t.id === 'jintang')) return null;
+    if (!TIANSHU.some((t) => !this.has(t.id) || (!this.endless && t.id === 'jintang'))) return null;
     return (this.tianshuGiven + 1) * C.tianshu.every;
   }
 
@@ -261,7 +280,7 @@ export class Run {
 
   private rollTianshu(avoid: readonly string[] = []) {
     const tw = this.tianWeight;
-    const pool = TIANSHU.filter((t) => (!this.has(t.id) || t.id === 'jintang') && !avoid.includes(t.id))
+    const pool = TIANSHU.filter((t) => (!this.has(t.id) || (!this.endless && t.id === 'jintang')) && !avoid.includes(t.id))
       .map((t) => ({ id: t.id, w: t.tian ? tw : 1 }))
       .filter((x) => x.w > 0);
     // 依權重不放回抽三本
@@ -294,7 +313,8 @@ export class Run {
     if (id === 'jintang') {
       this.gate = this.gateMax;
       if (this.battle && !this.battle.done) this.battle.repairGate(this.gateMax);
-    } else this.tianshu.push(id);
+    }
+    if(id!=='jintang'||this.endless)this.tianshu.push(id);
     if (id === 'juyi' && this.battle) {
       this.battle.setup.generalCap = this.generalCap;
       this.fillGeneralSlots(this.battle);
@@ -325,7 +345,7 @@ export class Run {
   }
 
   get currentQuestion(): DrawnQuestion | null {
-    if (this.tianshuOffers.length) return null;
+    if (this.boonPending || this.tianshuOffers.length) return null;
     return this.answers.length < this.questions.length ? this.questions[this.answers.length] : null;
   }
 
@@ -350,9 +370,9 @@ export class Run {
   }
 
   /** 答完題進入布陣：武將站回上一波的位置，可以花錢拉霸、拖曳站位。 */
-  drawDuelQuestions() {
+  drawDuelQuestions(count=3) {
     const avoid = this.questions.map(q => q.id);
-    return Array.from({ length: 3 }, () => {
+    return Array.from({ length: count }, () => {
       const q = this.deck.drawExtra(avoid);
       avoid.push(q.id);
       return q;
@@ -360,6 +380,7 @@ export class Run {
   }
 
   finishQuiz(): Battle {
+    if(this.boonPending)throw Error('請先選擇守城強化');
     if (this.tianshuOffers.length) throw new Error('請先選天書');
     if (this.phase !== 'quiz' || this.currentQuestion) throw new Error('題目還沒答完');
     this.phase = 'prep';
@@ -367,20 +388,21 @@ export class Run {
       {
         generals: this.army.list().map((g) => ({ ...g, ...this.positions.get(g.heroId) })),
         soldiers: this.troops,
-        troopNames: this.volume.troopNames,
+        troopNames: this.enemyArmy.troopNames,
         spawns: this.isJudgmentWave
           ? this.volume.waves[this.wave].map((g) => (BOSSES[g.enemy] ? g : { ...g, count: Math.round(g.count * C.judgment.countMult), gap: g.gap * C.judgment.gapMult })) // 頭目不加倍
-          : this.volume.waves[this.wave],
+          : this.spawns,
         judgment: this.isJudgmentWave,
-        scale: this.volume.scale * (C.waveRamp.base + C.waveRamp.perWave * this.wave),
+        scale: this.siege?.scale ?? this.volume.scale * (C.waveRamp.base + C.waveRamp.perWave * this.wave),
         bossAfterClearSeconds: this.isBossWave ? 0.65 : undefined,
-        bossScale: this.volume.bossScale ?? 1,
+        bossScale: this.siege?.bossScale ?? this.volume.bossScale ?? 1,
         buffs: this.buffs,
         gateHp: this.gate,
         weaknessRevealed: this.weaknessRevealed,
         collection: this.collection,
+        finalChallenge: this.isBossWave,
         incidents: true, correct: this.waveCorrect,
-        allyAttackMultiplier: this.waveAttackMultiplier,
+        allyAttackMultiplier: this.waveAttackMultiplier*(1+.15*this.boons.attack),
         generalCap: this.generalCap,
         soldierCap: this.soldierCap,
         starMult: this.has('xingxiu') ? 1.8 : C.army.starMult,
@@ -451,7 +473,7 @@ export class Run {
 
   /** 戰鬥中可以緊急敲鐘：每波限次，武將超過上限或有天書沒選時不行。 */
   get canEmergencySpin() {
-    return this.phase === 'battle' && !!this.battle && !this.battle.done && this.emergencyLeft > 0 && this.collected
+    return this.phase === 'battle' && !!this.battle && !this.battle.done && !this.battle.challenge && !this.battle.duel && this.emergencyLeft > 0 && this.collected
       && !this.needsMerge && !this.tianshuOffers.length && this.silver >= this.emergencyCost;
   }
 
@@ -822,9 +844,17 @@ export class Run {
     // 錢袋篇：開始結算前身上剩下的銀兩生利息
     const P = C.purse;
     const interest = this.has('qiandai') ? Math.min(P.max, Math.floor(this.silver / P.per) * P.gain) : 0;
+    this.retryBoss=this.endless && this.isBossWave && (b.wiped||b.bossRemaining);
+    if(this.retryBoss && !b.wiped){
+      const penalty=Math.min(C.wipePenalty,b.gateHp);
+      b.gateHp-=penalty;
+      b.breaches+=penalty;
+    }
     const before = b.setup.gateHp;
     this.gate = b.gateHp;
     this.log.push({ wave: this.wave, correct: this.waveCorrect, asked: this.questions.length, gateLost: b.breaches, gateRepaired: this.gate + b.breaches - before, wiped: b.wiped });
+    this.duels+=b.duels;
+    this.victories+=b.victories;
     this.savePositions(); // 也記下這一波新召喚、陣亡的小兵（下一波全員補滿血回崗位）
     this.battle = null;
     if (this.gate <= 0) {
@@ -840,7 +870,7 @@ export class Run {
     // 守城獎金＋戰功
     const R = C.waveReward;
     const lost = b.breaches;
-    const gateBonus = b.wiped ? 0 : lost === 0 ? R.flawless : lost <= R.minorMax ? R.minor : 0;
+    const gateBonus = b.wiped || this.retryBoss ? 0 : lost === 0 ? R.flawless : lost <= R.minorMax ? R.minor : 0;
     const merit = Math.floor(b.slain / R.killsPerSilver) + b.slainElite * R.elite;
     this.waveReward = { gate: gateBonus, merit, slain: b.slain, elite: b.slainElite, interest };
     this.silver += gateBonus + merit + interest;
@@ -850,6 +880,12 @@ export class Run {
       this.silver += rw.silver;
       this.tokens.reroll += rw.reroll;
       this.judgmentReward = rw;
+    }
+    if(this.endless){
+      this.boonPending=this.isBossWave && !this.retryBoss;
+      if(!this.retryBoss)this.wave++;
+      this.startWave();
+      return;
     }
     if (this.isBossWave) {
       // 魔王波要真的打倒魔王才算過關（全軍覆沒或時間到魔王還在＝失守）

@@ -31,7 +31,7 @@ export async function logout(){
   }catch{toast('尚未登出，請檢查連線後再試。');return}
   reset();
 }
-export interface PlayData {questions:Question[];version:string;teacher:boolean}
+export interface PlayData {recordKey:string;questions:Question[];version:string;teacher:boolean}
 export function loginPanel(enter:(data:PlayData)=>void){
   const box=h('div',{class:'title-login'});
   const status=h('div',{class:'entry-note',role:'status'},'確認登入狀態…');

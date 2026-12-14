@@ -5,22 +5,22 @@ import { ENEMIES, BOSSES } from '../src/data/enemies';
 import { FACTION_IDS } from '../src/data/factions';
 
 describe('遊戲資料', () => {
-  it('25 位好漢不重複，每陣營 6 位，軍師營另加神醫安道全共 7 位', () => {
-    expect(HEROES).toHaveLength(25);
-    expect(new Set(HEROES.map((h) => h.id)).size).toBe(25);
-    for (const f of FACTION_IDS) expect(HEROES.filter((h) => h.faction === f)).toHaveLength(f === 'jun' ? 7 : 6);
+  it('26 位好漢不重複，每陣營 6 位，軍師營含戴宗與安道全共 8 位', () => {
+    expect(HEROES).toHaveLength(26);
+    expect(new Set(HEROES.map((h) => h.id)).size).toBe(26);
+    for (const f of FACTION_IDS) expect(HEROES.filter((h) => h.faction === f)).toHaveLength(f === 'jun' ? 8 : 6);
   });
 
-  it('稀有度：傳奇 6、精英 10、普通 9', () => {
+  it('稀有度：傳奇 6、精英 10、普通 10', () => {
     expect(HEROES.filter((h) => h.rarity === 'legend')).toHaveLength(6);
     expect(HEROES.filter((h) => h.rarity === 'elite')).toHaveLength(10);
-    expect(HEROES.filter((h) => h.rarity === 'common')).toHaveLength(9);
+    expect(HEROES.filter((h) => h.rarity === 'common')).toHaveLength(10);
   });
 
   it('初始好漢＋4 卷解鎖剛好涵蓋全部好漢，不重複', () => {
     const all = [...INITIAL_HEROES, ...VOLUMES.flatMap((v) => v.unlocks)];
-    expect(all).toHaveLength(25);
-    expect(new Set(all).size).toBe(25);
+    expect(all).toHaveLength(26);
+    expect(new Set(all).size).toBe(26);
     for (const id of all) expect(HERO_BY_ID[id]).toBeDefined();
     expect(INITIAL_HEROES).not.toContain('wusong');
     expect(VOLUMES[0].unlocks).toContain('wusong');
@@ -40,7 +40,7 @@ describe('遊戲資料', () => {
       expect(pool.length, v.title).toBeGreaterThanOrEqual(10);
       for (const f of FACTION_IDS) expect(pool.some((id) => HERO_BY_ID[id].faction === f), `${v.title} ${f}`).toBe(true);
     });
-    expect(seen.size).toBe(25); // 每位好漢至少在一卷登場
+    expect(seen.size).toBe(26); // 每位好漢至少在一卷登場
   });
 
   it('每卷 6 波，第 3 波是中頭目、最後一波是魔王，敵兵都存在', () => {

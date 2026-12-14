@@ -5,6 +5,10 @@ export const SAVE_KEY = 'waterhero.save.v1';
 const VERSION = 1;
 
 export interface SaveData {
+  siegeRecords?:Record<string,import('../core/endless').SiegeRecord>;
+  records?:Record<number,import('../core/progress').RecordCard>;
+  reviewStreaks?:Record<string,boolean>;
+  reviewClaimed?:Record<string,boolean>;
   raidAwards?: string[];
   collection?: import('../core/collection').Collection;
   version: number;
@@ -65,6 +69,7 @@ export function loadSave(storage: StorageLike): LoadResult {
     }
     // 補上初始好漢（避免舊存檔缺漏）
     d.unlocked = [...new Set([...INITIAL_HEROES, ...d.unlocked])];
+    if (d.cleared.includes(1) && !d.unlocked.includes('daizong')) d.unlocked.push('daizong');
     // 舊存檔沒有聚義廳欄位
     if (typeof d.merit !== 'number') d.merit = 0;
     if (!d.hall || typeof d.hall !== 'object') d.hall = {};
@@ -92,7 +97,10 @@ export function recordClear(data: SaveData, volumeId: number, unlocks: string[])
 }
 
 export function recordWrong(data: SaveData, ids: string[]) {
-  for (const id of ids) data.wrongBook[id] = (data.wrongBook[id] ?? 0) + 1;
+  for (const id of ids) {
+    data.wrongBook[id] = (data.wrongBook[id] ?? 0) + 1;
+    if(data.reviewStreaks) delete data.reviewStreaks[id];
+  }
 }
 
 /** 卷是否可以挑戰：第一卷永遠開放，其他卷要過前一卷。 */

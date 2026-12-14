@@ -59,20 +59,22 @@ function startGame(root:HTMLElement,play:PlayData) {
     disposeMap?.();
     game?.destroy();
     game = null;
-    disposeMap = lobby(root, { save, questions, teacher, notices, start, persist }, journey);
+    disposeMap = lobby(root, { save, questions, teacher, notices, start, persist,recordKey:play.recordKey }, journey);
     window.scrollTo(0, 0);
   };
   let checking=false;
   const start = async (v: Volume) => {
-    if(checking)return;
+    if(checking || (v.endless && !save.cleared.includes(1)))return;
     checking=true;
     try {
       const update=await api<PlayData>('play',{version:play.version});
+      if(update.recordKey!==play.recordKey){location.reload();return}
       if(update.version!==play.version){
         questions.splice(0,questions.length,...update.questions);
         play.version=update.version;
         toast('已套用最新的全校題庫。');
       }
+      if(v.endless){begin(v);return}
       crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
     }catch{toast('無法確認登入狀態，請檢查網路後再試。')}
     finally{checking=false}
@@ -82,8 +84,8 @@ function startGame(root:HTMLElement,play:PlayData) {
     disposeMap?.();
     disposeMap = undefined;
     const replay = save.cleared.includes(v.id);
-    const next = VOLUMES.find(other => other.id === v.id + 1);
-    game = new GameScreen(root, v, { reward, save, persist, questions, exit: () => showLobby(!replay && save.cleared.includes(v.id) ? {from:v.id} : undefined), retry: () => start(v),
+    const next = !v.endless && VOLUMES.find(other => other.id === v.id + 1);
+    game = new GameScreen(root, v, { reward, save, persist, questions,recordKey:play.recordKey, exit: () => showLobby(!replay && save.cleared.includes(v.id) ? {from:v.id} : undefined), retry: () => start(v),
       next: next ? () => showLobby({from:v.id, arrive:()=>start(next)}) : undefined });
     window.scrollTo(0, 0);
   };

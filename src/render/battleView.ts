@@ -1,3 +1,5 @@
+import { AutoQuality } from './autoQuality';
+import { UltimateShow, warmScene } from './ultimateScene';
 import type { BellResult } from '../core/emergency';
 import { looks } from '../core/collection';
 import { LANES, laneOf } from '../core/battle';
@@ -123,7 +125,6 @@ export class BattleView {
   /** 每位武將上次播招式特效的時間（被動招式節流，避免每一刀都跳）。 */
   private lastProc = new Map<number, number>();
   /** ★★★ 絕技發動的大字橫幅 */
-  private ultBanners: { heroId: string; name: string; born: number }[] = [];
   private arrivals = new Map<number, number>();
   private emergencyUnits=new Set<number>();
   private promotions=new Map<number,number>();
@@ -153,6 +154,9 @@ export class BattleView {
   private freezeUntil = 0;
   private entrance: { uid: number; progress: number } | null = null;
   private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private show = new UltimateShow(this.calm);
+  private endingEvents:BattleEvent[]=[];
+  get showingUlt(){return this.show.playing}
   private raf = 0;
   private last = 0;
   private acc = 0;
@@ -175,14 +179,14 @@ export class BattleView {
   private selected: number | null = null;
   private downAt: { sx: number; sy: number } | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void) {
+  constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void, private quality = new AutoQuality()) {
     this.ctx = canvas.getContext('2d')!;
     this.resize();
     // 版面改變（例如左欄內容變高變矮）時跟著調整畫布解析度，不然畫面會被拉伸
     if (typeof ResizeObserver === 'function') {
       this.ro = new ResizeObserver(() => {
         const r = canvas.getBoundingClientRect();
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const dpr = this.quality.ratio(window.devicePixelRatio);
         if (Math.round(r.width * dpr) === canvas.width && Math.round(r.height * dpr) === canvas.height) return;
         this.resize();
         if(!this.paused)this.draw(performance.now());
@@ -228,7 +232,8 @@ export class BattleView {
     this.topInset = parseFloat(getComputedStyle(this.canvas).getPropertyValue('--battle-inset')) || 0;
     const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     this.tf = Math.min(1.6, Math.max(1.15, (rootFs / 16) * 1.15));
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.quality.reset();
+    const dpr = this.quality.ratio(window.devicePixelRatio);
     const r = this.canvas.getBoundingClientRect();
     this.feet.clear(); // 上一幀的腳底座標不適用於新尺寸。
     this.canvas.width = Math.max(1, Math.round(r.width * dpr));
@@ -241,6 +246,7 @@ export class BattleView {
 
   /** 開戰：開始逐格模擬並繪製。 */
   start() {
+    this.quality.reset();
     this.last = performance.now();
     this.finaleAt = null;
     this.finish = null;
@@ -249,20 +255,24 @@ export class BattleView {
       if (hero.alive && hero.heroId) this.arrivals.set(hero.uid, this.last);
     }
     const loop = (now: number) => {
-      const elapsed = Math.min(0.1, (now - this.last) / 1000);
+      const frameMs = now - this.last;
+      const elapsed = Math.min(0.1, frameMs / 1000);
       if (elapsed >= 1 / 31) {
         this.last = now;
         if (this.paused) {
+          this.quality.reset();
           this.raf = requestAnimationFrame(loop);
           return;
         }
+        if (document.hidden || this.battle.done || this.entrance) this.quality.reset();
+        else if (this.quality.sample(frameMs)) this.resize();
         // 頓幀：重擊的瞬間戰場停一下下，手感才「打得到」
         if (this.entrance) {
           const entry = this.entrance;
           entry.progress = Math.min(1, entry.progress + Math.min(elapsed, 0.05) * this.speed / 0.95);
           if (entry.progress === 1) this.entrance = null;
         } else if (now >= this.freezeUntil) {
-          this.acc += elapsed * this.speed;
+          this.acc += elapsed * this.speed * (this.show.playing && !this.calm ? .23 : 1);
           while (this.acc >= C.battle.dt && !this.battle.done) {
             const count = this.battle.enemies.length;
             this.battle.step();
@@ -276,8 +286,20 @@ export class BattleView {
             }
           }
         }
-        if (!this.entrance) this.consume(this.battle.drainEvents(), now);
-        if (!this.entrance && this.battle.done && now >= this.freezeUntil && !this.finishing(now)) {
+        if (!this.entrance) {
+          const events=this.battle.drainEvents();
+          for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId);
+          const blocked=!!(this.battle.duel || this.battle.challenge ||
+            (!this.battle.done && this.show.active && this.canvas.parentElement?.querySelector('.bell-report:not([hidden]),.pair-cut:not([hidden])')));
+          this.show.advance(elapsed*1000,blocked);
+          // 最後一擊若同時觸發絕技，先播完特寫，再從命中那一刻播放波末鏡頭。
+          if(this.battle.done && this.show.active) this.endingEvents.push(...events);
+          else if(this.endingEvents.length){
+            this.consume(this.endingEvents.concat(events),now);
+            this.endingEvents=[];
+          }else this.consume(events,now);
+        }
+        if (!this.entrance && !this.show.active && this.battle.done && now >= this.freezeUntil && !this.finishing(now)) {
           this.finaleAt ??= now;
           if (now - this.finaleAt >= this.finaleDuration) {
             this.stop();
@@ -474,9 +496,6 @@ export class BattleView {
   /** ★★★ 絕技：畫面稍微變暗、跳出大字橫幅，並在每個目標身上播特效。 */
   private onUlt(ev: Extract<BattleEvent, { t: 'ult' }>, now: number) {
     if (ev.raidPoint) this.raids.set(ev.uid, { ...ev.raidPoint, born: now });
-    this.ultBanners.push({ heroId: ev.heroId, name: ev.name, born: now });
-    if (this.ultBanners.length > 2) this.ultBanners.shift();
-    playHit('crit');
     this.hitStop(90, now);
     const skillId = `ult_${ev.kind}`;
     const mode = SKILL_FX[skillId];
@@ -496,57 +515,15 @@ export class BattleView {
     if (this.skillFx.length > 24) this.skillFx.splice(0, this.skillFx.length - 24);
   }
 
-  /** 絕技橫幅：畫面上方一條墨色長幅，寫「好漢・絕技名」。 */
-  private drawUltBanner(now: number) {
-    const D = 1500 / Math.min(this.speed, 1.5);
-    this.ultBanners = this.ultBanners.filter((b) => now - b.born < D);
-    const b = this.ultBanners[this.ultBanners.length - 1];
-    if (!b) return;
-    const { ctx } = this;
-    const t = (now - b.born) / D;
-    const a = t < 0.12 ? t / 0.12 : t > 0.8 ? (1 - t) / 0.2 : 1;
-    ctx.save();
-    const bh = Math.max(40, this.hgt * 0.11), by = this.hgt * 0.16;
-    const slide = this.calm ? 0 : (1 - Math.min(1, t / 0.15)) * this.w * 0.08;
-    ctx.globalAlpha = 0.85 * a;
-    const g = ctx.createLinearGradient(0, 0, this.w, 0);
-    g.addColorStop(0, 'rgba(120,20,12,0)');
-    g.addColorStop(0.2, 'rgba(120,20,12,.92)');
-    g.addColorStop(0.8, 'rgba(120,20,12,.92)');
-    g.addColorStop(1, 'rgba(120,20,12,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, by, this.w, bh);
-    ctx.fillStyle = '#e8b04a';
-    ctx.fillRect(this.w * 0.15, by, this.w * 0.7, 2);
-    ctx.fillRect(this.w * 0.15, by + bh - 2, this.w * 0.7, 2);
-    ctx.globalAlpha = a;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const fs = Math.round(bh * 0.5);
-    ctx.font = `900 ${Math.round(fs * 0.55)}px ${SANS}`;
-    ctx.fillStyle = '#ffe9b0';
-    const portrait = loadImage(`assets/heroes/face/${b.heroId}.png`) ?? loadImage(heroArt(b.heroId));
-    const textX = this.w / 2 + slide + (portrait ? bh * 0.28 : 0);
-    if (portrait) {
-      const side = bh * 0.82;
-      ctx.drawImage(portrait, this.w * 0.18 + slide, by + (bh - side) / 2, side, side);
-    }
-    ctx.fillText(`${HERO_BY_ID[b.heroId]?.name ?? ''}・★★★ 絕技`, textX, by + bh * 0.24, this.w * .53);
-    ctx.font = `900 ${fs}px ${SANS}`;
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#3a0d08';
-    ctx.strokeText(b.name, textX, by + bh * 0.64, this.w * .53);
-    ctx.fillStyle = '#fff4d6';
-    ctx.fillText(b.name, textX, by + bh * 0.64, this.w * .53);
-    ctx.restore();
-  }
-
   /** 先把場上武將的招式特效圖載進來，第一次發動時才不會漏畫。 */
   private preloadFx() {
     if (this.fxPreloaded || !this.battle.heroes.length) return;
     this.fxPreloaded = true;
     for (const h of this.battle.heroes) if (h.heroId) loadImage(skillFxPath(this.battle.skillOf(h.heroId).id));
-    for (const h of this.battle.heroes) loadImage(attackArt(h.heroId, h.faction));
+    for (const h of this.battle.heroes) {
+      if(h.heroId) warmScene(h.heroId);
+      else loadImage(attackArt(h.heroId,h.faction));
+    }
     for (const f of ['bu', 'ma', 'shui', 'jun']) loadImage(attackArt(undefined, f));
     for (const e of this.battle.enemies) loadImage(enemyAttackArt(e.def.id));
     // 這一波會出現的敵兵、頭目先載入，出場時不會先閃一個方塊
@@ -605,7 +582,7 @@ export class BattleView {
     const attacker = heroSide ? this.battle.heroes.find((h) => h.uid === ev.fromUid) : null;
     const color = heroSide ? (ev.crit ? '#ffd23f' : attacker ? FACTIONS[attacker.faction].color : '#ffffff') : '#ff5a4a';
     if (this.slashes.length < 24) this.slashes.push({ x, y, r: size * (heavy ? 0.55 : 0.4), rot: -1.2 + Math.random() * 0.9, born: now, color, heavy });
-    const n = heavy ? 12 : 5;
+    const n = Math.round((heavy ? 12 : 5) * this.quality.particles);
     for (let i = 0; i < n && this.sparks.length < 180; i++) {
       const ang = (heroSide ? 0 : Math.PI) + (Math.random() - 0.5) * 2.4;
       const sp = (heavy ? 0.32 : 0.2) * (0.5 + Math.random());
@@ -628,7 +605,8 @@ export class BattleView {
     if (this.finish?.target.uid === uid) this.finish.impact = now;
     this.corpses.push({ x: this.sxOf(e), y: this.syOf(e), size, art: loadImage(enemyArt(e.def.id)), color: '#6d4c41', label: e.def.name.slice(0, 1), born: now, boss });
     const cx = this.sxOf(e), cy = this.syOf(e) - size * 0.4;
-    for (let i = 0; i < (boss ? 40 : 10) && this.sparks.length < 220; i++) {
+    const count = Math.round((boss ? 40 : 10) * this.quality.particles);
+    for (let i = 0; i < count && this.sparks.length < 220; i++) {
       const ang = Math.random() * Math.PI * 2, sp = (boss ? 0.45 : 0.22) * (0.4 + Math.random());
       this.sparks.push({ x: cx, y: cy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 0.1, born: now, life: 300 + Math.random() * (boss ? 600 : 250), color: boss ? (i % 2 ? '#ffd23f' : '#ffffff') : (i % 3 ? '#f4e4c1' : '#ffd23f'), size: u * (boss ? 2.5 : 1.5) });
     }
@@ -922,12 +900,12 @@ export class BattleView {
   }
 
   private drawChapterAir(now: number) {
-    if (this.calm) return;
+    if (this.calm || this.quality.level === 2) return;
     const { ctx, w, hgt, background } = this;
     const t = now / 1000;
     ctx.save();
     ctx.scale(w / 900, hgt / 600);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 18 * this.quality.particles; i++) {
       const phase = (i * .618 + t * (.075 + i % 4 * .012)) % 1;
       const x = (i * 347 + 130 * phase) % 900;
       ctx.globalAlpha = .68 * Math.sin(Math.PI * phase);
@@ -1034,10 +1012,10 @@ export class BattleView {
     this.drawFx(now);
     this.drawSkillFxAll(now);
     this.drawWeather(now);
-    this.drawGrade();
+    if (this.quality.level === 0) this.drawGrade();
     if (this.judgment) this.drawJudgmentEdge(now);
     if (!closeUp) this.drawInfo();
-    if (!closeUp && this.finaleAt === null) this.drawUltBanner(now);
+
 
     // 飄字：傷害數字先彈大再縮回，往上飄
     this.floaters = this.floaters.filter((f) => now - f.born < 900);
@@ -1081,6 +1059,7 @@ export class BattleView {
       ctx.textBaseline = 'middle';
       ctx.fillText(banner, this.w - tw - 8 + 10 * f, by + 12 * f);
     }
+    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.battle.setup.collection?.wearing[this.show.id],this.quality.particles);
   }
 
   /**
@@ -1153,7 +1132,7 @@ export class BattleView {
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#1b1208';
     ctx.lineWidth = 4;
-    const name = `${mid ? '頭目' : '魔王'}・${boss.def.name}`;
+    const name = `${mid ? '頭目' : boss===this.battle.enraged?'狂暴':'魔王'}・${boss.def.name}`;
     ctx.strokeText(name, this.w / 2, by - 3);
     ctx.fillStyle = '#ffd0c8';
     ctx.fillText(name, this.w / 2, by - 3);
@@ -1372,7 +1351,7 @@ export class BattleView {
     const wx = this.battle.weather;
     if (!wx) return;
     const { ctx, w } = this, H = this.hgt, t = now / 1000;
-    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const density = (this.calm ? .3 : 1) * this.quality.particles;
     // 固定的偽隨機種子，粒子位置每格畫面都能算出來，不用存狀態
     const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
     ctx.save();
@@ -1388,7 +1367,7 @@ export class BattleView {
     } else if (wx === 'rain') {
       ctx.fillStyle = 'rgba(70,90,120,0.1)';
       ctx.fillRect(0, 0, w, H);
-      const n = Math.round((w / 10) * (calm ? 0.3 : 1));
+      const n = Math.round((w / 10) * density);
       const len = Math.max(10, this.unit * 3.5), px = Math.max(1, Math.round(this.unit * 0.35));
       ctx.strokeStyle = 'rgba(190,215,255,0.55)';
       ctx.lineWidth = px;
@@ -1404,7 +1383,7 @@ export class BattleView {
     } else if (wx === 'snow') {
       ctx.fillStyle = 'rgba(225,235,255,0.14)';
       ctx.fillRect(0, 0, w, H);
-      const n = Math.round((w / 14) * (calm ? 0.3 : 1));
+      const n = Math.round((w / 14) * density);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       for (let i = 0; i < n; i++) {
         const size = Math.max(2, Math.round(this.unit * (0.5 + rnd(i, 4) * 0.6)));
@@ -1731,7 +1710,7 @@ export class BattleView {
 
   /** 腳下的影子：對準上一幀實際畫出來的腳底（差一幀看不出來）。 */
   private enemyVisible(e: EnemyUnit, now: number) {
-    return e.alive || this.shots.some(s => s.killed && s.ev.toUid === e.uid && now - s.born < s.dur);
+    return e.alive || this.endingEvents.some(ev=>ev.t==='death' && ev.side==='enemy' && ev.uid===e.uid) || this.shots.some(s => s.killed && s.ev.toUid === e.uid && now - s.born < s.dur);
   }
 
   private drawShadows(now: number) {
@@ -2100,7 +2079,12 @@ export class BattleView {
     const lift = e.engaged ? 0 : step;
     const art = (ps.attack ? loadImage(enemyAttackArt(e.def.id)) : null) ?? loadImage(enemyArt(e.def.id));
     this.feet.set(e.uid, { x, y: y + lift, size, lift, art, flipped: left, alpha: e.def.tags.includes('ship') ? 0.18 : 0.32 });
+    if(e===this.battle.enraged) {
+      this.ctx.save();
+      this.ctx.filter='sepia(.55) saturate(2.6) drop-shadow(0 0 7px #ff3c0a)';
+    }
     this.drawSprite(x, y, size, { color, label: e.def.name.slice(0, 1), art, flipped: left, flashed: now - (this.flash.get(e.uid) ?? 0) < 70, squash: k.squash * heavyBody, rot: ps.rot * (e.boss ? 0.5 : 1), sx: ps.sx, sy: ps.sy, smear: ps.smear });
+    if(e===this.battle.enraged) this.ctx.restore();
     const ground = this.syOf(e);
     // 魔王的血條改在畫面上方（drawBossBar），頭頂不再畫小血條
     if (!e.boss) {

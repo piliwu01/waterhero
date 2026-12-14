@@ -1,8 +1,11 @@
+import { siegeResult, chooseUpgrade, siegeSummary } from './siege';
+import { beatsBest, siegeScore } from '../core/endless';
+import { grade, grades, recordGrade, feats } from '../core/progress';
 import { collectEmergency } from '../core/emergency';
 import { Cinema } from './cinema';
 import { openGuide } from './guide';
 import { collection } from '../core/collection';
-import { commandBar, openDuel } from './command';
+import { commandBar, openDuel, openChallenge } from './command';
 import { Battle, emptyBuffs, laneOf } from '../core/battle';
 import { moraleOf, type DrawnQuestion, type Question } from '../core/quiz';
 import { Rng } from '../core/rng';
@@ -19,6 +22,7 @@ import { SYNERGIES, synergyTier } from '../data/synergies';
 import { TIANSHU_BY_ID } from '../data/tianshu';
 import { BONDS, bondByArmy, bondDesc, bondTiers, bondValue, type Bond } from '../data/bonds';
 import type { FactionId, Volume } from '../data/types';
+import { AutoQuality } from '../render/autoQuality';
 import { BattleView } from '../render/battleView';
 import { recordClear, recordWrong, type SaveData } from '../save/save';
 import { meritPoints } from '../data/hall';
@@ -36,6 +40,7 @@ import { epilogue, sceneCard } from './chronicle';
 import { playHit, setSfxOn, sfxOn } from './sfx';
 
 export interface GameCtx {
+  recordKey:string;
   reward?: import('./crossroads').Reward;
   save: SaveData;
   persist: () => void;
@@ -114,6 +119,7 @@ export class GameScreen {
   private timer = 0;
   private cinema: Cinema;
   private answered: { q: DrawnQuestion; choice: number | null; correct: boolean; silver: number; mult: number; lostStreak: number } | null = null;
+  private readonly quality = new AutoQuality();
   private view: BattleView | null = null;
   private spinning = false;
   /** 連環篇正在落下新格。 */
@@ -222,7 +228,7 @@ export class GameScreen {
     const stage = h('div', { class: 'stage' }, left, h('div', { class: 'right' }, field, army));
     this.el.replaceChildren(hud, stage);
     this.fitField();
-    if (r.phase === 'quiz') this.el.append(this.settlement ? this.settlementOverlay() : !this.bountySeen && r.wave === 0 && !r.answers.length ? this.bountyOverlay() : this.quizOverlay());
+    if (r.phase === 'quiz') this.el.append(this.settlement ? this.settlementOverlay() : !r.endless && !this.bountySeen && r.wave === 0 && !r.answers.length ? this.bountyOverlay() : this.quizOverlay());
     if (r.phase === 'won' || r.phase === 'lost') this.el.append(this.resultOverlay());
     if (r.phase === 'battle') this.startBattleView(previousView);
     else if (r.phase === 'prep') this.startDeployView();
@@ -237,7 +243,7 @@ export class GameScreen {
     this.parts.left.replaceWith(next.left);
     this.parts.army.replaceWith(next.army);
     this.parts = next;
-    if(this.run.phase==='battle')this.cinema.refresh();
+    if(this.run.phase==='battle')this.cinema.refresh(this.view?.showingUlt);
     this.fitField();
     this.el.querySelector('.field .lh-slot')?.replaceWith(this.floatHints());
   }
@@ -264,7 +270,11 @@ export class GameScreen {
   private hud() {
     const r = this.run;
     const dots = h('div', { class: 'wave-dots', 'aria-label': `第 ${r.wave + 1} / ${C.wavesPerVolume} 波` });
-    for (let i = 0; i < C.wavesPerVolume; i++) {
+    if(r.endless){
+      const label='第 '+(r.wave+1)+' 波 ・ '+(r.isBossWave?'魔王':r.siege?.mid?'中頭目':'守寨');
+      dots.append(h('b',{class:'siege-wave'},label));
+      dots.setAttribute('aria-label',label);
+    }else for (let i = 0; i < C.wavesPerVolume; i++) {
       const kind = i === C.wavesPerVolume - 1 ? '魔王' : i === C.judgment.wave ? '審判' : i === C.midBossWave ? '頭目' : '';
       dots.append(h('span', {
         class: `dot${i < r.wave ? ' done' : ''}${i === r.wave ? ' now' : ''}${kind === '魔王' ? ' boss' : kind === '審判' ? ' judge' : ''}`,
@@ -313,8 +323,8 @@ export class GameScreen {
     if (this.run.phase === 'won' || this.run.phase === 'lost') return this.ctx.exit();
     const close = modal(
       h('div', null,
-        h('h3', null, '離開這一卷？'),
-        h('p', null, '這一卷的進度不會保留，下次要從第 1 波重新開始。'),
+        h('h3', null, this.run.endless?'結束本次死守梁山？':'離開這一卷？'),
+        h('p', null, this.run.endless?'保留已結算的最佳紀錄，下次從第 1 波開始。':'這一卷的進度不會保留，下次要從第 1 波重新開始。'),
         h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => close() }, '繼續玩'), h('button', { class: 'btn danger', onclick: () => { close(); this.ctx.exit(); } }, '離開')),
       ),
     );
@@ -775,7 +785,7 @@ export class GameScreen {
       ['軍令與單挑','battle',[
         ['軍令當波用完','答對 1 題得 20 點，每次下令花 40 點。突擊加快攻速，固守減傷，各持續 5 秒。擂鼓回復存活友軍 20% 體力。'],
         ['突發事件','每波最多 1 次。留意火區、濃霧、側翼援軍或好漢相助。看到糧草車時點 3 次，可得 20 兩。'],
-        ['武將單挑','頭目登場時若有武將存活，第 3 波中頭目有 50% 機率叫陣，第 6 波魔王必定叫陣。體力最高的武將迎戰，每題 30 秒，答對 2 題可讓敵將暈眩 3 秒。單挑另計，答錯會記入錯題本。']]]
+        ['武將單挑','頭目登場時若有武將存活，中頭目有 50% 機率叫陣，魔王必定叫陣。體力最高的武將迎戰，每題 30 秒，答對 2 題可讓敵將暈眩 3 秒。單挑另計，答錯會記入錯題本。']]]
     ]);
   }
 
@@ -830,8 +840,8 @@ export class GameScreen {
       h('button', { class: `dock-btn${off ? ' off' : ''}`, onclick: () => this.openDock(kind), 'aria-label': label },
         h('span', { class: 'dock-emoji' }, emoji), h('span', { class: 'dock-label' }, label), badge ? h('span', { class: 'dock-badge' }, String(badge)) : null);
     const fieldN = r.battle?.generalCount ?? Math.min(r.army.size, r.generalCap);
-    const wave = this.volume.waves[r.wave];
-    const foe = r.isBossWave ? this.volume.boss : wave?.[0]?.enemy;
+    const wave = r.spawns;
+    const foe = r.isBossWave ? r.boss.id : wave?.[0]?.enemy;
     return h('section', { class: 'dock' },
       r.isJudgmentWave ? h('p', { class: 'boss-warn judge' }, `⚖ 審判波：大軍壓境（軍團波）：敵兵 10 人以上，單兵較弱，小心被包圍。守住獎勵：💰+${C.judgment.reward.silver}、重轉令 +${C.judgment.reward.reroll}`) : null,
       r.isBossWave ? h('p', { class: 'boss-warn' }, `👹 魔王「${r.boss.name}」：${r.boss.skills.map((s) => s.name).join('、')}。` + (r.weaknessRevealed ? `弱點：${FACTIONS[r.boss.weakness].name}（傷害 +30%）` : '弱點未揭露')) : null,
@@ -928,8 +938,8 @@ export class GameScreen {
   private wavePreview(): string {
     const counts = new Map<string, number>();
     const mult = this.run.isJudgmentWave ? C.judgment.countMult : 1;
-    for (const g of this.volume.waves[this.run.wave]) counts.set(g.enemy, (counts.get(g.enemy) ?? 0) + Math.round(g.count * mult));
-    return `第 ${this.run.wave + 1} 波：` + [...counts].map(([id, n]) => `${this.volume.troopNames?.[id] ?? enemyName(id)}×${n}`).join('、');
+    for (const g of this.run.spawns) counts.set(g.enemy, (counts.get(g.enemy) ?? 0) + Math.round(g.count * mult));
+    return `第 ${this.run.wave + 1} 波：` + [...counts].map(([id, n]) => `${this.run.enemyArmy.troopNames?.[id] ?? enemyName(id)}×${n}`).join('、');
   }
 
   /** 布陣：戰場畫面可拖曳我方單位。 */
@@ -937,7 +947,7 @@ export class GameScreen {
     const canvas = this.el.querySelector('canvas') as HTMLCanvasElement | null;
     const r = this.run;
     if (!canvas || !r.battle) return;
-    this.view = new BattleView(canvas, r.battle, this.volume.background, () => {});
+    this.view = new BattleView(canvas, r.battle, this.volume.background, () => {}, this.quality);
     this.view.preview = '上下兩列布陣，近戰在前、遠程在後';
     this.view.setDeploy((uid, x, y) => r.moveUnit(uid, x, y));
     this.view.idle();
@@ -950,7 +960,7 @@ export class GameScreen {
     const preview = new Battle({ collection:r.collection, generals: r.army.list(), spawns: [], scale: 1, buffs: emptyBuffs(), gateHp: r.gate, weaknessRevealed: false, weather: r.weather }, new Rng(1));
     for (let i = 0; i < 60; i++) preview.step(); // 讓武將走到待命線
     preview.events.length = 0;
-    this.view = new BattleView(canvas, preview, this.volume.background, () => {});
+    this.view = new BattleView(canvas, preview, this.volume.background, () => {}, this.quality);
     this.view.preview = r.phase === 'won' || r.phase === 'lost' ? null : this.wavePreview();
     this.view.idle();
   }
@@ -961,7 +971,7 @@ export class GameScreen {
     const q = this.answered ? this.answered.q : r.currentQuestion;
     const box = h('div', { class: 'quiz briefing' });
     const overlay = h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '整備答題' },
-      h('div', { class: 'quiz-banner' }, h('b', null, `第 ${r.wave + 1} 波・整備答題`),
+      h('div', { class: 'quiz-banner' }, h('b', null, `${r.endless?"死守梁山 ・ ":""}第 ${r.wave + 1} 波・整備答題`),
         h('span', null, `全軍攻擊力｜答對 3 題 ×1、4 題 ×${C.battleReadiness[4]}、全對 ×${C.battleReadiness[5]}`)),
       box,
     );
@@ -1177,25 +1187,28 @@ export class GameScreen {
   /** 每波守住後的結算畫面。 */
   private settlementOverlay(): HTMLElement {
     const st = this.settlement!, r = this.run;
-    const go = () => { this.settlement = null; this.render(); };
+    const go = () => { if(!r.boonPending){this.settlement = null; this.render()} };
+    const retry=r.retryBoss;
     return h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '戰後結算' },
-      h('div', { class: 'quiz-banner' }, h('b', null, `第 ${st.wave} 波・戰後結算`), h('span', null, `下一波備戰 · ${st.total} 兩`)),
+      h('div', { class: 'quiz-banner' }, h('b', null, `第 ${st.wave} 波・戰後結算`), h('span', null, `${retry?"重整隊伍":"下一波備戰"} · ${st.total} 兩`)),
       h('div', { class: 'quiz wave-result' },
-      h('h2', null, st.wiped ? `${st.judgment ? '⚖ 審判波' : `第 ${st.wave} 波`}全軍覆沒……城防 −${C.wipePenalty}` : st.judgment ? `⚖ 審判波守住了！` : `第 ${st.wave} 波守住了！`),
+      h('h2', null, retry ? `魔王未倒，城防 −${st.lost}，重挑第 ${st.wave} 波` : st.wiped ? `${st.judgment ? '⚖ 審判波' : `第 ${st.wave} 波`}全軍覆沒……城防 −${C.wipePenalty}` : st.judgment ? `⚖ 審判波守住了！` : `第 ${st.wave} 波守住了！`),
       h('div', { class: 'wr-stats' },
         h('span', null, h('b', null, '🏯 城防'), ` ${st.gate}${st.lost ? `（−${st.lost}）` : '（無損）'}`),
         h('span', null, h('b', null, '⚔ 擊倒'), ` ${st.slain + st.elite} 名${st.elite ? `（精英 ${st.elite}）` : ''}`),
         st.mvp ? h('span', null, h('b', null, '⭐ MVP'), ` ${st.mvp.name}（擊倒 ${st.mvp.kills}）`) : null),
-      sceneCard(CHAPTERS[this.volume.id].pages[r.wave], `第 ${r.wave + 1} 波前情`),
+      r.boonPending?chooseUpgrade(r,go):null,
+      r.endless?siegeSummary(r,this.ctx.save.siegeRecords?.[this.ctx.recordKey]):sceneCard(CHAPTERS[this.volume.id].pages[r.wave], `第 ${r.wave + 1} 波前情`),
       h('table', { class: 'wr-table' },
         h('tr', null, h('td', null, '上一波沒花完的銀兩'), h('td', null, `💰${st.leftover}`)),
         ...st.rows.map(([k, v]) => h('tr', null, h('td', null, k), h('td', { class: 'plus' }, `+${v}`))),
         st.reroll ? h('tr', null, h('td', null, '審判波獎勵：重轉令'), h('td', { class: 'plus' }, `+${st.reroll} 張`)) : null,
-        h('tr', { class: 'sum' }, h('td', null, '帶進下一波'), h('td', null, `💰${st.total}`))),
-      h('h3', null, `下一波：第 ${r.wave + 1} 波${r.isJudgmentWave ? '（⚖ 審判波）' : r.isBossWave ? `（👹 魔王${r.boss.name}）` : ''}`),
+        h('tr', { class: 'sum' }, h('td', null, retry?'帶回本波':'帶進下一波'), h('td', null, `💰${st.total}`))),
+      h('h3', null, `${retry?"重新答題":"下一波"}：第 ${r.wave + 1} 波${r.isJudgmentWave ? '（⚖ 審判波）' : r.isBossWave ? `（👹 魔王${r.boss.name}）` : ''}`),
       h('p', { class: 'note' }, this.wavePreview()),
       this.fieldPanel(),
-      h('button', { class: 'btn primary big', onclick: go }, '繼續：前往答題 →')));
+      r.boonPending?null:h('button', { class: 'btn primary big', onclick: go }, retry?'重新答 5 題 →':'繼續：前往答題 →'),
+      r.endless?h('button',{class:'btn',onclick:()=>this.confirmExit()},'結束挑戰'):null));
   }
 
   private quizSummary(): HTMLElement {
@@ -1205,8 +1218,9 @@ export class GameScreen {
       h('h2', null, `答對 ${r.waveCorrect} / ${r.questions.length} 題`),
       h('p', { class: `quiz-readiness${readiness < 100 ? ' readiness-low' : ''}` }, `本波軍心：全軍攻擊力 ${readiness}%`,
         h('small', null, `本波攻擊 ×${r.waveAttackMultiplier}，軍令 ${r.waveCorrect * 20} 點（每次 40 點），下一波重新計算。`)),
+      r.boons.attack?h('p',{class:'note'},'振奮軍心另加 '+r.boons.attack*15+'% 基礎攻擊，本波合計 ×'+Number((r.waveAttackMultiplier*(1+.15*r.boons.attack)).toFixed(3))):null,
       h('p', { class: 'big-number' }, `這一波賺了 💰${r.earnedThisWave}，共有 💰${r.silver} 兩`),
-      h('p', { class: 'note' }, `（保底 ${C.economy.basePerWave} 兩＋答題收入＋上一波沒花完的）`),
+      h('p', { class: 'note' }, `（保底 ${C.economy.basePerWave+r.boons.income*8+(r.has("naliang")?10:0)} 兩＋答題收入＋上一波沒花完的）`),
       r.isBossWave ? h('p', { class: 'boss-warn' }, r.weaknessRevealed ? `魔王「${r.boss.name}」來襲！弱點：${FACTIONS[r.boss.weakness].name}（${r.boss.weaknessReason}），傷害 +30%` : `魔王「${r.boss.name}」來襲！弱點還沒揭露。`) : null,
       r.isJudgmentWave ? h('p', { class: 'boss-warn judge' }, `審判波：大軍壓境（軍團波）：敵兵 10 人以上，單兵較弱，小心被包圍。守住獎勵：💰+${C.judgment.reward.silver}、重轉令 +${C.judgment.reward.reroll}`) : null,
       this.fieldPanel(),
@@ -1335,7 +1349,7 @@ export class GameScreen {
    */
   private showBondUps(ups: { bond: Bond; tier: number }[], ults: string[] = [], waited = 0) {
     // 有對話框（選招式、吸收武將、天書）開著就先等，關掉後再跳，避免蓋住
-    if (document.querySelector('.modal-back, .bell-report:not([hidden])') && waited < 60000) {
+    if (document.querySelector('.modal-back, .bell-report:not([hidden]), .showing-ult') && waited < 60000) {
       setTimeout(() => this.showBondUps(ups, ults, waited + 300), 300);
       return;
     }
@@ -1410,7 +1424,7 @@ export class GameScreen {
     const view: BattleView = new BattleView(canvas, r.battle!, this.volume.background, () => {
       if (this.view !== view || !r.battle) return; // 已被新的戰場畫面取代
       const b = r.battle;
-      const lost = b.breaches;
+      const attempted=r.wave+1;
       const leftover = r.silver;
       const wasJudgment = r.isJudgmentWave;
       // 本波 MVP：擊倒最多的武將
@@ -1419,8 +1433,18 @@ export class GameScreen {
       const lateBell = r.grid && !r.collected ? collectEmergency(r) : null;
       const bellSilver = r.silver - leftover;
       r.endBattle();
+      const lost=b.breaches;
+      if(r.endless){
+        const records=this.ctx.save.siegeRecords??={};
+        const score=siegeScore(r.log);
+        if(beatsBest(score,records[this.ctx.recordKey]))records[this.ctx.recordKey]=score;
+        recordWrong(this.ctx.save,r.wrongIds.splice(0));
+        this.ctx.persist();
+      }
       this.view = null;
-      if (r.phase === 'won' || r.phase === 'lost') this.finishVolume();
+      if (r.phase === 'won' || r.phase === 'lost') {
+        if(!r.endless)this.finishVolume();
+      }
       else {
         // 守住了：先看結算畫面，按繼續才進入下一波答題
         const wr = r.waveReward!;
@@ -1435,33 +1459,33 @@ export class GameScreen {
         const listed = rows.reduce((a, [, v]) => a + v, 0);
         const other = r.silver - leftover - base - listed;
         if (other > 0) rows.push(['武將技能、聚義來歷', other]);
-        rows.push([`下一波保底收入`, base]);
+        rows.push([r.retryBoss?'重挑保底收入':'下一波保底收入', base]);
         this.settlement = {
-          wave: r.wave, lost, gate: r.gate, slain: wr.slain, elite: wr.elite, wiped: b.wiped, rows,
+          wave: attempted, lost, gate: r.gate, slain: wr.slain, elite: wr.elite, wiped: b.wiped, rows,
           reroll: wasJudgment && r.judgmentReward ? r.judgmentReward.reroll : 0, judgment: wasJudgment, leftover, total: r.silver, mvp,
         };
       }
       this.render();
       if (lateBell) toast('緊急敲鐘　'+lateBell.detail,3500);
-    });
+    }, this.quality);
     if (previous) view.inheritFormation(previous);
     this.view = view;
     if (r.isBossWave && r.weaknessRevealed) view.bossBanner = `弱點：${FACTIONS[r.boss.weakness].name}傷害 +30%`;
     {
       // 開戰卷軸：第幾波＋這波的看點（魔王、頭目、審判波）
-      const mid = this.volume.waves[r.wave].map((g) => BOSSES[g.enemy]).find((b) => b?.mid);
+      const mid = r.spawns.map((g) => BOSSES[g.enemy]).find((b) => b?.mid);
       const sub = r.isBossWave ? `魔王 ${r.boss.name} 親自出陣！`
         : mid ? `${r.isJudgmentWave ? '審判波・' : ''}頭目 ${mid.name} 來襲！`
         : r.isJudgmentWave ? '審判波：敵兵更多更兇，別被打得全軍覆沒！' : '擊退來犯的官兵！';
-      view.intro = { title: r.isBossWave ? '最終決戰' : `第 ${r.wave + 1} 波`, sub, tone: r.isBossWave ? 'boss' : r.isJudgmentWave || mid ? 'judge' : 'normal' };
+      view.intro = { title: r.isBossWave && !r.endless ? '最終決戰' : `第 ${r.wave + 1} 波`, sub, tone: r.isBossWave ? 'boss' : r.isJudgmentWave || mid ? 'judge' : 'normal' };
     }
     view.onTick = () => {
       this.tickHud();
       this.refreshOrders?.();
-      this.cinema.refresh();
-      if (view.duelReady && !this.closeDuel) {
+      this.cinema.refresh(view.showingUlt);
+      if ((view.duelReady || r.battle?.challenge) && !this.closeDuel && r.collected && !r.needsMerge && !r.pendingBranch.length) {
         view.paused = true;
-        this.closeDuel = openDuel(r, () => {
+        this.closeDuel = (r.battle?.challenge ? openChallenge : openDuel)(r, () => {
           this.closeDuel = undefined;
           view.paused = false;
         });
@@ -1521,7 +1545,7 @@ export class GameScreen {
   // ── 結算 ──
   private finishVolume() {
     const r = this.run;
-    this.discoveries.push(...r.awardClear());
+    this.discoveries.push(...r.awardClear(), ...recordGrade(this.ctx.save,r));
     recordWrong(this.ctx.save, r.wrongIds);
     if (r.phase === 'won') this.newUnlocks = recordClear(this.ctx.save, this.volume.id, this.volume.unlocks);
     this.meritGain = meritPoints(r.phase === 'won', r.correct);
@@ -1531,10 +1555,16 @@ export class GameScreen {
 
   private resultOverlay(): HTMLElement {
     const r = this.run;
+    if(r.endless)return siegeResult(r,this.ctx);
     const won = r.phase === 'won';
+    const report=grade(r);
+    const [rank,title]=grades[report.rank];
     const pct = Math.round(r.accuracy * 100);
     return h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '全卷結算' }, h('div', { class: `result frame ${won ? 'won' : 'lost'}` },
       h('h2', null, won ? `${this.volume.name}〈${this.volume.title}〉過關！` : r.gate <= 0 ? '城防歸零，梁山失守……' : `沒能打倒${r.boss.name}……`),
+      h('div',{class:'rank-card'},h('strong',null,won?rank+'　'+title:'C　再接再厲'),
+        h('div',null,'整備 '+report.correct+' / '+report.questions+'　城防損失 '+report.loss+'　單挑 '+(r.duels?r.victories+' 勝 / '+r.duels+' 場':'未觸發')),
+        report.earned.length?h('small',null,report.earned.map(id=>feats[id]).join('　◆　')):null),
       won ? sceneCard(CHAPTERS[this.volume.id].ending, this.volume.name + '・卷末') : null,
       won && this.volume.id === VOLUMES.at(-1)?.id ? epilogue() : null,
       h('dl', { class: 'campaign-stats' },

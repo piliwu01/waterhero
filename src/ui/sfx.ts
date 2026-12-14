@@ -105,3 +105,22 @@ export function playHit(kind: HitSound) {
       break;
   }
 }
+
+/** 和一般打擊聲共用靜音設定，依絕技使用不同音色、音高與節奏。 */
+export function playSignature(notes:readonly number[], motif:import('../data/ultimateScenes').Motif) {
+  if(!sfxOn()) return;
+  const a=ctx();
+  if(!a)return;
+  const t=a.currentTime;
+  const heavy=['quake','tiger','bolt','fire','slash','whirl'].includes(motif);
+  const bright=['stars','coin','heal','snow'].includes(motif);
+  const step=heavy?.105:bright?.14:.085;
+  noise(a,t,heavy?.35:.21,.11,heavy?'lowpass':'bandpass',heavy?700:2100);
+  notes.forEach((freq,i)=>{
+    const at=t+i*step;
+    tone(a,at,bright?'sine':'triangle',freq*(heavy?1.6:1),freq,bright?.49:.28,.135);
+    if(bright)tone(a,at,'sine',freq*2,freq*2,.2,.04);
+    if(heavy)tone(a,at,'sine',130,48,.16,.18);
+  });
+  if(motif==='tiger')for(let i=0;i<5;i++)noise(a,t+.28+i*.09,.09,.29,'lowpass',1100+i*120);
+}

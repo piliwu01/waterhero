@@ -1,0 +1,26 @@
+.atlas-dock .siege-open{background:linear-gradient(#973c25,#582018);color:#ffe7ae}
+.atlas-dock button{min-width:0}
+.siege-entry .waypoint p{line-height:1.5}
+.siege-path,.boon-choice>div{display:grid;grid-template-columns:repeat(4,1fr);gap:.45em}
+.siege-path div,.siege-best,.siege-wave{background:#16373d;color:#ffedbd;text-align:center;padding:.5em;border:1px solid #bc9152;border-radius:6px}
+.siege-path small,.siege-path b{display:block}
+.siege-path div:nth-child(even){background:#762c22}
+.siege-best{margin:.65em 0;font-weight:bold;line-height:1.6}
+.siege-best small{color:#d5f1e9}
+.siege-wave{white-space:nowrap;padding:.22em .55em}
+.boon-choice{margin:1em auto;padding:12px;background:#122836;color:#fff0bf;border:2px solid #cc9447;border-radius:8px}
+.boon-choice h3,.boon-choice p{color:#fff0bf;text-align:center;margin:4px auto 10px}
+.boon-choice>div{grid-template-columns:repeat(3,1fr)}
+.boon-choice button{background:linear-gradient(#993e21,#512119);color:#fff3d2;border:2px solid #edb85b;display:grid;justify-items:center;align-content:start;gap:6px;padding:12px 6px;cursor:pointer;font:inherit;border-radius:6px;white-space:normal}
+.boon-choice button:hover,.boon-choice button:focus-visible{background:#aa481d;outline:2px solid #ffeb8a}
+.boon-choice button .ic{height:40px}
+.boon-choice button b{color:#ffdf85;font-size:1.16em}
+@media(max-width:679px){
+ .atlas-dock{display:grid;grid-template-columns:repeat(4,1fr)}
+ .atlas-dock button{font-size:14px;flex-direction:row;min-height:42px;padding:2px}
+ .atlas-dock .ic,.atlas-dock small{display:none}
+ .boon-choice>div{grid-template-columns:1fr}
+ .boon-choice button{grid-template-columns:32px 1fr 2fr;align-items:center}
+ .siege-path{grid-template-columns:repeat(2,1fr)}
+}
+@media(min-width:680px) and (max-width:960px){.atlas-lobby .atlas-dock button{font-size:17px;white-space:nowrap}}

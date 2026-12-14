@@ -33,3 +33,16 @@
 @media(max-width:679px){.atlas-dock:has(.bank-open) button{min-width:72px;flex-direction:column;padding-inline:2px}}
 @media(max-width:520px){.multipliers{grid-template-columns:repeat(3,1fr)}.school nav button{font-size:15px}.school nav{gap:4px;padding:6px}.school header,.school footer{padding:5px 10px}}
 @media(max-height:500px){.school nav{display:flex;overflow:auto;padding:4px}.school nav button{flex:1;white-space:nowrap;padding:4px 8px}.school header,.school footer{padding:3px 10px}.school button{min-height:38px}}
+
+.records{margin:10px auto;text-align:left;max-width:50em}
+.records summary{background:#402821;color:#ffeaac;padding:.65em 1em;cursor:pointer;font-weight:bold;border:2px solid #b68948}
+.records>div{display:grid;grid-template-columns:1fr 1fr;gap:.3em;padding:.65em;border-bottom:1px solid #a5804a;background:#fff1d1;color:#442710}
+.records small{grid-column:1/-1;font-size:.95em}
+.rank-card{border:2px solid #ebaf54;background:linear-gradient(105deg,#2d1821,#7f271b,#2d1821);padding:10px;color:white;text-align:center;line-height:1.6}
+.rank-card strong{color:#ffe798;font-size:1.6em}
+.rank-card small{color:#fff0ae;font-weight:bold}
+.revenge{width:min(720px,75vw);font-size:clamp(18px,2.3vw,26px);line-height:1.55;padding-bottom:.6em}
+.revenge>button:not(.btn){display:block;width:100%;text-align:left;color:#fff5d0;background:#243f47;white-space:normal;overflow-wrap:anywhere;padding:.5em .8em;margin:.35em 0;font:inherit;border:2px solid #b68948;cursor:pointer}
+.revenge>button:disabled{opacity:1}
+.revenge>button.right:disabled{background:#12623d}
+.revenge>button.miss:disabled{background:#962614}

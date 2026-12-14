@@ -64,6 +64,7 @@ export interface SpawnGroup {
 }
 
 export interface Volume {
+  endless?:boolean;
   id: number;
   name: string; // 卷一
   title: string; // 景陽岡打虎

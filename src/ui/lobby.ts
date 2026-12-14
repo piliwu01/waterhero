@@ -1,3 +1,7 @@
+import { showSiege } from './siege';
+import { grades, feats, reviewAnswer } from '../core/progress';
+import { Rng } from '../core/rng';
+import { COMBOS } from '../data/combos';
 import { howTo } from './guide';
 import { manageBank } from './bank';
 import { openRaid } from './raid';
@@ -17,6 +21,7 @@ import { heroToken } from './portrait';
 import { openChronicle } from './chronicle';
 
 export interface LobbyCtx {
+  recordKey:string;
   teacher:boolean;
   save: SaveData;
   questions: Question[];
@@ -31,7 +36,12 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   const { save } = ctx;
   const map = campaignMap(ctx, journey);
   const merit = h('small',null,String(save.merit));
-  const wrongCount = ctx.questions.filter(q=>save.wrongBook[q.id]).length;
+  const wrongCount = h('small');
+  const refresh=()=>{
+    merit.textContent=String(save.merit);
+    wrongCount.textContent=String(ctx.questions.filter(q=>save.wrongBook[q.id]).length);
+  };
+  refresh();
   root.replaceChildren(
     h(
       'div',
@@ -43,7 +53,8 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
         h('button', {onclick: () => openChronicle(save.cleared)}, icon('books'), '梁山紀事'),
         h('button', {onclick: () => gallery(save,ctx.persist)}, icon('gallery'), '好漢圖鑑', h('small',null,save.unlocked.length+' / '+HEROES.length)),
         h('button', {onclick: () => hall(save, ctx.persist, () => { merit.textContent = String(save.merit) })}, icon('gate'), '聚義廳', merit),
-        h('button', {onclick: () => wrongBook(save, ctx.questions)}, icon('wrongbook'), '錯題本', h('small',null,String(wrongCount))),
+        h('button', {onclick: () => wrongBook(save, ctx.questions,()=>{ctx.persist();refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
+        h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,()=>{merit.textContent=String(save.merit)})},icon('battle'),'全班討伐'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
         h('button', {onclick: () => howTo()}, icon('rules'), '玩法說明')),
@@ -62,6 +73,18 @@ function gallery(save: SaveData,persist:()=>void) {
     return [v ? `通過${v.name}〈${v.title}〉解鎖` : '', lead ? `${lead.name}主角，直接可用` : ''].filter(Boolean).join('；');
   };
   const body = h('div', { class: 'gallery' }, h('h2', null, '好漢圖鑑'), h('p', { class: 'note' }, '點選已收服的好漢，查看完整招式效果、來歷和各星級數值。'));
+  body.append(
+    h('details',{class:'records'},h('summary',null,'八卷戰績與成就'),
+      h('p',null,'每卷通關記錄最高評價。整備全對得吳用「文曲星」，城防無損得金城不破軍旗，單挑全勝得林沖「擂臺霸主」。'),
+      h('p',null,'三項同卷完成得 SSS。其餘按整備正確率（70 分）、城防（20 分，每損失 1 點扣 2 分）與單挑勝率（10 分）加總。SS、S、A、B 各需 90、80、65、50 分，未達為 C。'),
+      ...VOLUMES.map(v=>{
+        const card=save.records?.[v.id];
+        return h('div',null,h('b',null,v.name+'　'+v.title),
+          h('span',null,card?grades[card.best].join(' '):'尚無評價'),
+          h('small',null,card?.earned.map(f=>feats[f]).join(' ・ ')||''));
+      })),
+    h('details',{class:'records'},h('summary',null,'雙人組合技 ・ 每組每波自動發動一次'),
+      ...COMBOS.map(c=>h('div',null,h('b',null,c.name),h('span',null,c.pair.map(id=>HEROES.find(x=>x.id===id)!.name).join(' ＋ ')),h('small',null,c.effect)))));
   body.append(h('p',{class:'note'}, '專屬裝備 '+c.gear.length+' / '+HEROES.length+'　特殊造型 '+Object.values(c.owned).flat().length+'　'+(c.banner?'已獲金城不破軍旗':'無損城防通關可得軍旗')),
     h('details',null,h('summary',null,'收藏條件與機率'),h('p',null,'每次召喚有 95% 原色、4.5% 異色、0.5% 天罡覺醒。卷一整備 30 題全對通關得醉武松，魯智深單挑勝利得花和尚覺醒。造型不影響戰力。升到 2 星永久取得專屬裝備。')));
   for (const f of FACTION_IDS) {
@@ -125,20 +148,25 @@ function hall(save: SaveData, persist: () => void, refreshLobby: () => void) {
   const close = modal(h('div', null, body, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')), { closable: true });
 }
 
-function wrongBook(save: SaveData, questions: Question[]) {
+function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const items = Object.entries(save.wrongBook)
     .filter(([id]) => byId.has(id))
     .sort((a, b) => b[1] - a[1]);
   const body = h('div', { class: 'wrongbook' }, h('h2', null, '錯題本'));
   if (!items.length) body.append(h('p', null, '目前沒有錯題，太厲害了！'));
+  if(items.length)body.append(h('button',{class:'btn primary',onclick:()=>{
+    close();
+    revenge(save,new Rng().shuffle(items.map(([id])=>byId.get(id)!)).slice(0,5),persist,()=>wrongBook(save,questions,persist));
+  }},'錯題復仇 ・ '+Math.min(items.length,5)+' 題'),
+    h('p',null,'同一題連續訂正 2 次就移出錯題本。每題首次訂正得 1 點聚義點，重複收錄也不會再給點。'));
   for (const [id, n] of items) {
     const q = byId.get(id)!;
     body.append(
       h(
         'details',
         { class: 'wrong-item' },
-        h('summary', null, h('span', { class: 'count' }, `錯 ${n} 次`), q.text.length > 60 ? q.text.slice(0, 60) + '…' : q.text),
+        h('summary', null, h('span', { class: 'count' }, `錯 ${n} 次`+(save.reviewStreaks?.[id]?' ・ 已答對 1 次':'')), q.text.length > 60 ? q.text.slice(0, 60) + '…' : q.text),
         h('p', null, q.text),
         q.image && h('img',{class:'bank-image',src:asset(q.image),alt:'題目附圖'}),
         h('ol', { type: 'A' }, ...q.options.map((o, i) => h('li', { class: i === q.answer ? 'correct' : '' }, o))),
@@ -147,4 +175,47 @@ function wrongBook(save: SaveData, questions: Question[]) {
     );
   }
   const close = modal(h('div', null, body, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')), { closable: true });
+}
+
+function revenge(save:SaveData,questions:Question[],persist:()=>void,back:()=>void) {
+  let index=0, correct=0, bonus=0, removed=0;
+  const body=h('div',{class:'revenge'});
+  const close=modal(h('div',null,body,h('button',{class:'btn',onclick:()=>{close();back()}},'回錯題本')));
+  function ask(){
+    const q=questions[index];
+    if(!q){
+      body.replaceChildren(h('h2',null,'復仇戰報'),h('p',null,'答對 '+correct+' / '+questions.length+' 題　移除 '+removed+' 題'),
+        h('strong',null,'聚義點 +'+bonus+'　現有 '+save.merit+' 點'));
+      return;
+    }
+    const title=h('h2',null,'錯題復仇　'+(index+1)+' / '+questions.length);
+    const feedback=h('p',{'aria-live':'polite'});
+    let locked=false;
+    const buttons=q.options.map((option,i)=>h('button',{onclick:()=>{
+      if(locked)return;
+      locked=true;
+      const ok=i===q.answer;
+      const result=reviewAnswer(save,q.id,ok);
+      persist();
+      if(ok)correct++;
+      if(result.removed)removed++;
+      bonus+=result.bonus;
+      buttons.forEach((b,j)=>{
+        b.disabled=true;
+        if(j===q.answer)b.className='right';
+        else if(i===j)b.className='miss';
+      });
+      feedback.textContent=(ok?(result.removed?'已移出錯題本！':'答對了，再答對一次即可移除。'):'正解是 '+ 'ABCD'[q.answer]+'，下次再試！')+
+        (result.bonus?' 聚義點 +1':'')+' '+(q.explanation??'');
+      index++;
+      const next=h('button',{class:'btn primary',onclick:ask},index===questions.length?'查看戰報':'下一題');
+      body.append(next);
+      next.focus();
+    }},'ABCD'[i]+'　'+option));
+    body.replaceChildren(title,h('p',null,q.text));
+    if(q.image)body.append(h('img',{src:asset(q.image),class:'bank-image',alt:'題目附圖'}));
+    body.append(...buttons,feedback);
+    body.closest('.modal')?.scrollTo(0,0);
+  }
+  ask();
 }

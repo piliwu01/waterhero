@@ -57,6 +57,7 @@ const DEFS: Def[] = [
   ['gongsunsheng', 'mangdangShan', '芒碭山降魔', '公孫勝在芒碭山用法術破了樊瑞的妖法，收服混世魔王。', '全場落下 3 道雷，每道 200%', 'sky', 'thunder', { power: 2, targets: 3 }],
   ['huarong', 'qingfengFort', '大鬧清風寨', '花榮在清風寨門口一箭射中門神的骨朵頭，嚇退劉高的兵。', '對最強的 5 名敵人各射一箭 200%', 'volley', 'arrows', { power: 2, targets: 5 }],
   ['yanqing', 'arrowRescue', '冷箭救主', '盧俊義被押解途中差點被害，燕青從林中放冷箭射倒兩個公差。', '血量最低的隊友回滿血，再狙擊 2 名敵人 200%', 'heal', 'rescue', { power: 2, targets: 2 }],
+  ['daizong', 'swiftJourney', '神行八百里', '戴宗將甲馬縛在腿上，施展神行法，為梁山傳送急信。', '8 秒內全隊攻速 +40%', 'rally', 'teamSpeed', { secs: 8, bonus: 0.4 }],
   ['shiqian', 'stealRooster', '祝家店偷雞', '時遷在祝家店偷了報曉公雞來吃，引發三打祝家莊。', '本波額外 +15 兩銀子', 'trick', 'silver', { bonus: 15 }],
   ['andaoquan', 'cureSongjiang', '神醫救宋江', '宋江背上長了毒瘡，張順請來安道全，才救回性命。', '全隊回復 50% 血量', 'heal', 'teamHeal', { bonus: 0.5 }],
 ];

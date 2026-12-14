@@ -3,6 +3,8 @@ import { HERO_BY_ID } from '../data/heroes';
 import type { SaveData } from '../save/save';
 
 export const looks = {
+  champion: ['擂臺霸主','saturate(2) hue-rotate(318deg) drop-shadow(0 0 5px #ff672d)'],
+  scholar: ['文曲星','hue-rotate(100deg) brightness(1.3) drop-shadow(0 0 5px #77eaff)'],
   plain: ['原色','none'],
   rare: ['異色','hue-rotate(145deg) saturate(1.7) drop-shadow(0 0 3px #68ffea)'],
   heaven: ['天罡覺醒','sepia(.8) saturate(3) brightness(1.2) drop-shadow(0 0 5px #ffcb54)'],
@@ -40,6 +42,7 @@ export const gear: Record<string,[string,Effect]> = {
   suochao:['急先鋒令','swift'],dongping:['雙槍將印','repeat'],ruanxiaoer:['石碣村藤甲','guard'],
   ruanxiaowu:['赤鯉玉佩','rage'],ruanxiaoqi:['閻羅令','pursuit'],zhangshun:['浪裏白條帶','swift'],
   lijun:['混江龍旗','force'],zhangheng:['船火符','force'],songjiang:['及時雨錦囊','recover'],
+  daizong:['神行甲馬','swift'],
   gongsunsheng:['松紋道符','strategy'],yanqing:['浪子護指','swift'],shiqian:['飛簷靴','swift'],andaoquan:['神醫藥囊','strategy'],
 };
 export const effects:Record<Effect,string> = {

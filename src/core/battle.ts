@@ -1,3 +1,4 @@
+import { COMBOS, type Combo } from '../data/combos';
 import { gear, type Collection } from './collection';
 import { C } from '../data/constants';
 import { BOSSES, ENEMIES } from '../data/enemies';
@@ -46,6 +47,7 @@ export interface BattleSetup {
   scale: number;
   /** 魔王、中頭目的數值倍率（預設 1） */
   bossScale?: number;
+  finalChallenge?: boolean;
   /** 分階段出兵時，最後一批小兵倒下後再等幾秒讓頭目進場。 */
   bossAfterClearSeconds?: number;
   buffs: WaveBuffs; // 同一個物件，戰鬥中使用兵書會即時生效
@@ -197,7 +199,7 @@ export class Battle {
   }
 
   canOrder(order: Order) {
-    if (this.done || this.duel || this.orders < 40 || !this.aliveCount) return false;
+    if (this.done || this.duel || this.challenge || this.orders < 40 || !this.aliveCount) return false;
     if (order === 'heal') return this.heroes.some(h => h.alive && h.hp < h.maxHp);
     return this.time >= (order === 'assault' ? this.assaultUntil : this.guardUntil);
   }
@@ -216,6 +218,53 @@ export class Battle {
     if (++this.cartHits === 3) this.cartSilver = 20;
   }
 
+  private readonly usedPairs = new Set<string>();
+  combo?: Combo;
+  private windUntil = 0;
+  private nextPair = 2;
+  challenge?: EnemyUnit;
+  enraged?: EnemyUnit;
+  duels = 0;
+  victories = 0;
+
+  private triggerPair() {
+    if (this.time < this.nextPair || !this.setup.incidents) return;
+    const live = this.enemies.filter(e=>e.alive).sort((a,b)=>a.x-b.x);
+    if (!live.length) return;
+    for (const combo of COMBOS) {
+      if (this.usedPairs.has(combo.id)) continue;
+      const [a,b] = combo.pair.map(id=>this.heroes.find(h=>h.heroId===id && h.alive));
+      if (!a || !b) continue;
+      const target = live.find(e=>e.boss) ?? live[0];
+      if (combo.id==='aim' && !target.boss && this.queue.some(g=>BOSSES[g.id])) continue;
+      if (combo.id==='rush' && live[0].x-Math.max(a.x,b.x)>20) continue;
+      this.usedPairs.add(combo.id);
+      this.nextPair = this.time+3;
+      this.combo = combo;
+      if (combo.id==='plan') this.orders+=40;
+      else if (combo.id==='wind') this.windUntil=this.time+6;
+      else {
+        const foes = combo.id==='storm'?live:combo.id==='aim'?[target]:live.filter(e=>e.x-live[0].x<10);
+        for (const h of [a,b]) {
+          if (combo.id==='rush') h.x=Math.max(h.x,Math.min(h.x+7,live[0].x-B.frontGap));
+          for (const e of foes) if(e.alive)
+            this.damageEnemy(e,this.heroDamage(h,e).dmg*(combo.id==='storm'?1.2:combo.id==='aim'?2.5:1.5),h,true);
+        }
+        if(combo.id==='rush') for(const e of foes) e.x=Math.min(B.spawnX,e.x+(e.boss?2:7));
+      }
+      break;
+    }
+  }
+
+  answerChallenge(ok:boolean) {
+    const boss=this.challenge;
+    if (!boss) return;
+    this.challenge=undefined;
+    if (ok) boss.stunUntil=Math.max(boss.stunUntil,this.time+3);
+    else for (const h of this.heroes) if(h.alive) this.damageHero(h,boss.atk*.85,boss);
+    this.checkEnd();
+  }
+
   duelAnswer(ok: boolean) {
     const d = this.duel;
     if (!d) return;
@@ -227,6 +276,8 @@ export class Battle {
       d.boss.hp = Math.max(1, d.boss.hp - d.boss.maxHp * fraction);
     } else d.hero.hp = Math.max(1, d.hero.hp - d.hero.maxHp * .15);
     if (d.count === 3) {
+      this.duels++;
+      if (d.wins>=2) this.victories++;
       if (d.wins >= 2) d.boss.stunUntil = this.time + 3;
       this.duel = undefined;
     }
@@ -615,6 +666,9 @@ export class Battle {
   private damageEnemy(e: EnemyUnit, dmg: number, h: HeroUnit, crit = false) {
     if (!e.alive) return;
     dmg *= this.setup.allyAttackMultiplier ?? 1;
+    if (this.setup.finalChallenge && !this.enraged && e.boss && !e.boss.mid) {
+      dmg=Math.min(dmg,Math.max(0,e.hp-e.maxHp*.5));
+    }
     e.hp -= dmg;
     this.events.push({ t: 'hit', from: 'hero', fromUid: h.uid, toUid: e.uid, dmg, crit });
     const vamp = this.sigil(h, 'vamp');
@@ -667,6 +721,7 @@ export class Battle {
     const item = this.equipment(h);
     if (item === 'swift') m *= 1.12;
     if (item === 'pursuit') m *= 1 + Math.min(4,h.kills)*.08;
+    if(this.time<this.windUntil) m*=1.6;
     return this.time < this.assaultUntil ? m * 1.4 : m;
   }
 
@@ -1135,7 +1190,7 @@ export class Battle {
   get timedOut() { return this.endReason === 'timeout'; }
 
   step(dt = B.dt) {
-    if (this.done || this.duel) return;
+    if (this.done || this.duel || this.challenge) return;
     this.time += dt;
     // 開戰時：光環型招式（及時雨、智多星、立地太歲…）播一次特效
     if (!this.aurasShown) {
@@ -1158,6 +1213,7 @@ export class Battle {
 
     this.incidentTick();
     if (this.duel) return;
+    this.triggerPair();
     this.burnZone();
     this.moveSupport(dt);
     // 敵兵：面前有我方就停下攻擊，否則前進
@@ -1199,6 +1255,10 @@ export class Battle {
       if (t) {
         if (e.cd <= 0) {
           this.damageHero(t, e.atk, e);
+          if(e===this.enraged) {
+            const second=this.heroes.find(h=>h.alive && h!==t);
+            if(second) this.damageHero(second,e.atk*.35,e);
+          }
           e.cd = e.def.interval;
           e.lastAttack = this.time;
         }
@@ -1242,6 +1302,10 @@ export class Battle {
     if (this.heroes.length > 80) this.heroes = this.heroes.filter((h) => h.alive || h.heroId);
     if (this.enemies.length > 80) this.enemies = this.enemies.filter((e) => e.alive);
 
+    if(this.setup.finalChallenge && !this.enraged && this.aliveCount && this.time<B.maxSeconds) {
+      const boss=this.enemies.find(e=>e.alive && e.boss && !e.boss.mid && e.hp<=e.maxHp*.5);
+      if(boss) this.challenge=this.enraged=boss;
+    }
     this.checkEnd();
   }
 
@@ -1288,7 +1352,8 @@ export class Battle {
 
   runToEnd(): void {
     while (!this.done) {
-      if (this.duel) this.duelAnswer(false);
+      if (this.challenge) this.answerChallenge(false);
+      else if (this.duel) this.duelAnswer(false);
       else this.step();
       this.events.length = 0;
     }

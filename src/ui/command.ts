@@ -152,3 +152,46 @@ export function openDuel(run: Run, resume: () => void) {
     h('p',null,'每題 30 秒。連續答對可使出連擊、必殺技。答錯或逾時會遭反擊。'),h('button',{onclick:ask},'迎戰'));
   return close;
 }
+
+import { ROARS } from '../data/combos';
+
+export function openChallenge(run:Run,resume:()=>void) {
+  const battle=run.battle!, boss=battle.challenge!.def;
+  const q=run.drawDuelQuestions(1)[0];
+  const clock=h('b',null,'30 秒');
+  const line=h('strong',null,boss.name+'「'+ROARS[boss.id]+'」');
+  const body=h('div',{class:'duel-body'});
+  const dialog=h('dialog',{class:'duel fury','aria-label':'魔王狂暴',oncancel:e=>e.preventDefault()},
+    h('header',null,'魔王狂暴 ・ 答對打斷全軍重擊',clock),
+    h('div',{class:'duel-stage'},line,h('div',null,h('img',{src:asset(enemyArt(boss.id)),alt:boss.name}))),body);
+  const buttons=q.options.map((option,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+option));
+  body.append(h('p',null,q.text));
+  if(q.image) body.append(h('img',{class:'duel-picture',src:q.image.startsWith('https://')?q.image:asset(q.image),alt:'題目附圖'}));
+  body.append(...buttons);
+  document.body.append(dialog);
+  dialog.showModal();
+  playHit('crit');
+  let locked=false;
+  const deadline=performance.now()+30000;
+  const timer=window.setInterval(()=>{
+    const left=Math.ceil((deadline-performance.now())/1000);
+    if(left<=0) answer(-1);
+    else clock.textContent=left+' 秒';
+  },150);
+  function close(){clearInterval(timer);dialog.close();dialog.remove()}
+  function answer(i:number){
+    if(locked)return;
+    locked=true;
+    clearInterval(timer);
+    if(performance.now()>=deadline)i=-1;
+    const correct=i===q.answer;
+    if(!correct)run.wrongIds.push(q.id);
+    clock.textContent=correct?'打斷成功':i<0?'逾時':'打斷失敗';
+    line.textContent=(correct?'敵將暈眩 3 秒！':'全軍將承受重擊！')+' 狂暴後普攻會波及另一名隊友。';
+    body.replaceChildren(h('p',null,'正解 '+ 'ABCD'[q.answer]+'　'+q.options[q.answer]),
+      h('p',null,q.explanation??''),h('button',{onclick:()=>{close();battle.answerChallenge(correct);resume()}},'返回戰場'));
+    dialog.scrollTop=0;
+    body.querySelector('button')?.focus();
+  }
+  return close;
+}

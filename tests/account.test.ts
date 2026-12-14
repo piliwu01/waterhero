@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import worker from '../server/worker';
 
-function request(user?:object,path='/api/play'){
+function request(user?:object,path='/api/play',body='{}'){
   const origin='https://waterhero.test';
   const req=new Request(origin+path,path.startsWith('/api/')?{
-    method:'POST',headers:{origin,'X-WaterHero':'1','Content-Type':'application/json'},body:'{}'
+    method:'POST',headers:{origin,'X-WaterHero':'1','Content-Type':'application/json'},body
   }:{});
   return worker.fetch(req,{
     ACCOUNTS:{fetch:async()=>Response.json({user})},
@@ -24,9 +24,20 @@ describe('首頁登入限制',()=>{
     const res=await request({id:'test',role,mustChange:false});
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    const data=await res.json() as {questions:unknown[]};
-    expect(Object.keys(data)).toEqual(['questions','version','teacher']);
+    const data=await res.json() as {questions:unknown[];recordKey:string};
+    expect(Object.keys(data)).toEqual(['questions','version','teacher','recordKey']);
+    expect(data.recordKey).toMatch(/^[a-f0-9]{64}$/);
     expect(data.questions.length).toBeGreaterThan(0);
+  });
+  it('無盡紀錄依帳號區分，重新驗證題庫時維持相同代號',async()=>{
+    async function key(id:string,version?:string){
+      const response=await request({id,role:'student'},'/api/play',JSON.stringify({version}));
+      const data=await response.json() as {recordKey:string};
+      return data.recordKey;
+    }
+    const first=await key('sample-one');
+    expect(await key('sample-one','builtin')).toBe(first);
+    expect(await key('sample-two')).not.toBe(first);
   });
   it('學生和未完成改密碼的老師不能操作全校題庫',async()=>{
     for(const user of [undefined,{id:'test',role:'student'},{id:'test',role:'teacher',mustChange:true}]){

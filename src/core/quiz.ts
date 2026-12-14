@@ -52,6 +52,7 @@ export class QuizDeck {
     this.general = [];
     this.lore = [];
     for (const q of questions) {
+      if(volume.endless){(isLore(q)?this.lore:this.general).push(q);continue}
       const vid = questionVolume(q);
       if (isLore(q)) {
         if (vid === volume.id) this.lore.push(q);
@@ -96,12 +97,11 @@ export class QuizDeck {
   }
 
   /** 抽出第 wave 波（0 起算）的題目。 */
-  drawWave(wave: number): DrawnQuestion[] {
+  drawWave(wave: number, isBossWave=wave===C.wavesPerVolume-1, boss?:string): DrawnQuestion[] {
     const out: DrawnQuestion[] = [];
     const thisWave = new Set<string>();
-    const isBossWave = wave === C.wavesPerVolume - 1;
     if (isBossWave) {
-      const lore = this.takeFrom(this.lore);
+      const lore = this.takeFrom(boss?this.lore.filter(q=>norm(q.unit)===BOSSES[boss].name):this.lore);
       const q = lore ?? this.takeAny('中', thisWave);
       thisWave.add(q.id);
       out.push({ ...q, revealsWeakness: true });

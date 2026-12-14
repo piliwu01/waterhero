@@ -104,3 +104,39 @@ body:has(.bell-report:not([hidden])) .bond-scroll{visibility:hidden}
     100%{opacity:0;translate:0 -10px}
   }
 }
+
+.pair-cut:not([hidden]){
+  position:absolute;z-index:9;top:24%;left:0;right:0;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(100deg,transparent,#160f1feF 19%,#622218f5 50%,#170e1ff2 81%,transparent);
+  color:#fff7db;text-align:center;pointer-events:none;font-weight:700;line-height:1.4;
+  border-block:2px solid #efbb63;font-size:clamp(14px,1.8vw,22px);padding:5px 0;
+}
+.pair-cut div{max-width:56%}
+.pair-cut strong{display:block;color:#ffe088;font-size:1.65em;letter-spacing:.13em;text-shadow:0 3px #59160e}
+.pair-cut img{width:min(20%,19vh);image-rendering:pixelated;filter:drop-shadow(0 0 6px #ffad32)}
+.pair-cut img:last-child{scale:-1 1}
+.fury .duel-stage{background:radial-gradient(ellipse at 80% 60%,#fa661f,#6b150f 40%,#241016);gap:1em}
+.fury .duel-stage img{filter:drop-shadow(0 0 8px #ffa036)}
+.fury .duel-picture{max-height:28vh;object-fit:contain}
+@media(prefers-reduced-motion:no-preference){
+  .pair-cut:not([hidden]) img{animation:pair-entry .35s ease-out}
+  @keyframes pair-entry{from{translate:-70%;opacity:0}}
+  .fury[open]{animation:fury-impact .46s ease-out}
+  .fury[open]::backdrop{animation:fury-dark .5s}
+  @keyframes fury-impact{0%{transform:scale(.9)}25%,65%{transform:translateX(6px)}45%,80%{transform:translateX(-5px)}}
+  @keyframes fury-dark{from{background:#b41f1733}to{background:#070e16dc}}
+}
+
+.ultimate-preview{background:#201d2b;width:min(94vw,143vh,1120px);max-width:96vw;padding:0;border:2px solid #d3a55d;box-shadow:0 10px 56px #0009}
+.ultimate-preview::backdrop{background:#070913cf}
+.ultimate-preview canvas{display:block;width:100%;height:auto}
+.ultimate-preview footer{display:flex;gap:20px;justify-content:center;padding:8px 12px 16px}
+.ultimate-preview button{min-height:44px;font-size:clamp(17px,2vw,23px);cursor:pointer}
+
+body:has(.game.showing-ult) .bond-scroll{visibility:hidden}
+.game.showing-ult .battle-box .incident{top:auto;bottom:21%}
+.game.showing-ult .battle-box .supply{top:auto;bottom:14%}
+@media(max-height:520px){
+  .game.showing-ult .battle-box .incident{visibility:hidden}
+  .game.showing-ult .battle-box .supply{bottom:20%}
+}

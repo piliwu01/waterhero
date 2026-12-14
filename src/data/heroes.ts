@@ -39,6 +39,7 @@ const DEFS: Def[] = [
   ['gongsunsheng', '公孫勝', 'jun', 'legend', 'windRain', '呼風喚雨', '每 5 秒施放範圍法術'],
   ['huarong', '花榮', 'jun', 'elite', 'hundredPaces', '百步穿楊', '優先射擊精英與魔王', { range: 60 }],
   ['yanqing', '燕青', 'jun', 'elite', 'repeatingBow', '連珠弩', '攻速快，優先攻擊遠程敵兵', { interval: 0.7, atk: 6 }],
+  ['daizong', '戴宗', 'jun', 'common', 'vanguard', '神行太保', '入場前 5 秒攻速 +50%'],
   ['shiqian', '時遷', 'jun', 'common', 'fleaOnDrum', '鼓上蚤', '每波 +6 兩銀子'],
   ['andaoquan', '安道全', 'jun', 'elite', 'divineDoctor', '神醫', '每 4 秒治療血量最低的我方單位（回復 30% 血量）', { atk: 3 }],
 ];
@@ -69,6 +70,7 @@ const ALT: Record<string, [string, string, string, string]> = {
   gongsunsheng: ['breakSorcery', '破高廉妖法', '全場敵人移速 −10%', 'riverDragon'],
   huarong: ['shootGeese', '射雁', '25% 機率暴擊，傷害 ×2', 'heirloomBlade'],
   yanqing: ['wrestling', '泰山相撲', '命中時 20% 機率暈眩敵人 1 秒', 'shortLife'],
+  daizong: ['express', '千里送信', '每波 +6 兩銀子', 'fleaOnDrum'],
   shiqian: ['stealArmor', '盜甲', '命中使敵人減速 30%（2 秒）', 'whiteStreak'],
   andaoquan: ['miracleHands', '妙手回春', '每波開戰時寨門回復 1 點，全隊血量 +10%', 'timelyRain'],
 };
