@@ -43,12 +43,13 @@ describe('遊戲資料', () => {
     expect(seen.size).toBe(25); // 每位好漢至少在一卷登場
   });
 
-  it('每卷 10 波，只有第 10 波有魔王，敵兵都存在', () => {
+  it('每卷 6 波，第 3 波是中頭目、最後一波是魔王，敵兵都存在', () => {
     for (const v of VOLUMES) {
-      expect(v.waves).toHaveLength(10);
+      expect(v.waves).toHaveLength(6);
       v.waves.forEach((wave, i) => {
         const hasBoss = wave.some((s) => s.enemy === v.boss);
-        expect(hasBoss).toBe(i === 9);
+        expect(hasBoss).toBe(i === 5);
+        expect(wave.some(s => BOSSES[s.enemy]?.mid)).toBe(i === 2);
         for (const s of wave) expect(ENEMIES[s.enemy] ?? BOSSES[s.enemy]).toBeDefined();
       });
     }

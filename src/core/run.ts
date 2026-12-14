@@ -1,3 +1,4 @@
+import { discover, acquire, type Collection } from './collection';
 import { rosterPool } from '../data/volumes';
 import { BOOK_BY_ID, BOOKS } from '../data/books';
 import { BONDS, bondTiers, bondValue, type Bond } from '../data/bonds';
@@ -7,10 +8,11 @@ import { BOSSES } from '../data/enemies';
 import { HERO_BY_ID } from '../data/heroes';
 import { hallEffects, type HallLevels } from '../data/hall';
 import { SIGILS, type SigilId } from '../data/sigils';
+import { SOLDIER_JOBS, type SoldierJob } from '../data/soldierJobs';
 import { combineMods, DEFAULT_WEATHER, TERRAIN, WEATHER, WEATHER_IDS, type WeatherId } from '../data/terrain';
 import { TIANSHU, tianshuFactionAtk } from '../data/tianshu';
 import type { FactionId, Volume } from '../data/types';
-import { Battle, emptyBuffs, type WaveBuffs } from './battle';
+import { Battle, emptyBuffs, type SoldierPosition, type WaveBuffs } from './battle';
 import { QuizDeck, scoreAnswer, type DrawnQuestion, type Question } from './quiz';
 import type { Rng } from './rng';
 import { Army, starOf } from './roster';
@@ -94,7 +96,8 @@ export class Run {
   /** 武將上一波的站位，下一波沿用。 */
   positions = new Map<string, { x: number; y: number }>();
   /** 留在隊伍裡的小兵（2026-12-12 老師要求：小兵不再每波消失，每波結束補滿血、回崗位）。 */
-  troops: { faction: FactionId; x: number; y: number }[] = [];
+  troops: SoldierPosition[] = [];
+  private trainedFactions = new Set<FactionId>();
   /** 升到 ★★ 後改學典故招式的武將；branchDecided＝已經做過二選一的武將 */
   altSkill = new Set<string>();
   /** ★★★ 絕技要玩家手動按（遊戲畫面設 true；模擬維持自動）。 */
@@ -116,8 +119,6 @@ export class Run {
   newSigils: { heroId: string; id: SigilId }[] = [];
   /** 鎖定的主力武將，不會被拿去吸收。 */
   locked = new Set<string>();
-  /** 武將超過上限是在第幾波發生的（超限出戰只能撐這一波）。 */
-  private overcapWave: number | null = null;
   /** 這一波的天氣（每波答題前決定，答題時就能先看到）。 */
   weather: WeatherId = 'sunny';
   /** 本波已經用過招安令。 */
@@ -165,34 +166,35 @@ export class Run {
     return this.wave === C.wavesPerVolume - 1;
   }
 
+  get waveCorrect() {
+    return this.answers.filter((answer, i) => answer === this.questions[i].answer).length;
+  }
+
+  get waveAttackMultiplier() {
+    return this.questions.length ? C.battleReadiness[this.waveCorrect] : 1;
+  }
+
   has(tianshuId: string) {
     return this.tianshu.includes(tianshuId);
   }
 
-  /** 場上單位上限（聚義篇 +1、聚義廳 +1）。 */
-  get fieldCap() {
-    return C.army.fieldCap + (this.has('juyi') ? 1 : 0) + this.meta.fieldCap;
+  /** 聚義方面的加成只增加武將名額。 */
+  get generalCap() {
+    return C.army.generalCap + (this.has('juyi') ? 1 : 0) + this.meta.fieldCap;
   }
+
+  readonly soldierCap = C.army.soldierCap;
+
+  get fieldCap() { return this.generalCap + this.soldierCap; }
 
   /** 寨門城防上限（聚義廳「寨牆」提高）。 */
   get gateMax() {
     return C.gateHp + this.meta.gateBonus;
   }
 
-  /** 武將超過上限，但這一波可以先帶著超額的兵將出戰（下一波布陣一定要吸收）。 */
-  get canOvercap() {
-    return this.needsMerge && this.overcapWave === this.wave;
-  }
-
-  /** 武將超過上限時記下發生的波次。 */
-  private trackOvercap() {
-    if (!this.needsMerge) this.overcapWave = null;
-    else if (this.overcapWave === null) this.overcapWave = this.wave;
-  }
-
   /** 武將超過上限，要先選一位被吸收。 */
   get needsMerge() {
-    return this.army.size > this.fieldCap;
+    return this.army.size > this.generalCap;
   }
 
   private get rollOpts(): RollOpts {
@@ -293,6 +295,10 @@ export class Run {
       this.gate = this.gateMax;
       if (this.battle && !this.battle.done) this.battle.repairGate(this.gateMax);
     } else this.tianshu.push(id);
+    if (id === 'juyi' && this.battle) {
+      this.battle.setup.generalCap = this.generalCap;
+      this.fillGeneralSlots(this.battle);
+    }
     if (id === 'qiankun') this.rotatesLeft = 1;
     if (id === 'nuoyi') this.nudgesLeft++;
   }
@@ -344,6 +350,15 @@ export class Run {
   }
 
   /** 答完題進入布陣：武將站回上一波的位置，可以花錢拉霸、拖曳站位。 */
+  drawDuelQuestions() {
+    const avoid = this.questions.map(q => q.id);
+    return Array.from({ length: 3 }, () => {
+      const q = this.deck.drawExtra(avoid);
+      avoid.push(q.id);
+      return q;
+    });
+  }
+
   finishQuiz(): Battle {
     if (this.tianshuOffers.length) throw new Error('請先選天書');
     if (this.phase !== 'quiz' || this.currentQuestion) throw new Error('題目還沒答完');
@@ -352,16 +367,22 @@ export class Run {
       {
         generals: this.army.list().map((g) => ({ ...g, ...this.positions.get(g.heroId) })),
         soldiers: this.troops,
+        troopNames: this.volume.troopNames,
         spawns: this.isJudgmentWave
           ? this.volume.waves[this.wave].map((g) => (BOSSES[g.enemy] ? g : { ...g, count: Math.round(g.count * C.judgment.countMult), gap: g.gap * C.judgment.gapMult })) // 頭目不加倍
           : this.volume.waves[this.wave],
         judgment: this.isJudgmentWave,
         scale: this.volume.scale * (C.waveRamp.base + C.waveRamp.perWave * this.wave),
+        bossAfterClearSeconds: this.isBossWave ? 0.65 : undefined,
         bossScale: this.volume.bossScale ?? 1,
         buffs: this.buffs,
         gateHp: this.gate,
         weaknessRevealed: this.weaknessRevealed,
-        fieldCap: this.fieldCap,
+        collection: this.collection,
+        incidents: true, correct: this.waveCorrect,
+        allyAttackMultiplier: this.waveAttackMultiplier,
+        generalCap: this.generalCap,
+        soldierCap: this.soldierCap,
         starMult: this.has('xingxiu') ? 1.8 : C.army.starMult,
         factionAtk: tianshuFactionAtk(this.tianshu),
         soldierLv: this.barracks,
@@ -371,6 +392,7 @@ export class Run {
         gateMax: this.gateMax,
         soldierBase: this.meta.soldierBase,
         field: combineMods(this.terrain.mods, this.weatherInfo.mods),
+        terrain: this.terrain.id,
         weather: this.weather,
       },
       this.rng,
@@ -382,7 +404,7 @@ export class Run {
   startBattle(): Battle {
     if (this.phase !== 'prep' || !this.battle) throw new Error('目前不能開戰');
     if (this.grid && !this.collected) this.collect();
-    if (this.needsMerge && !this.canOvercap) throw new Error('武將超過上限，請先選一位被吸收');
+    if (this.needsMerge) throw new Error('武將超過上限，請先選一位被吸收');
     if (this.pendingBranch.length) throw new Error('有武將升到 ★★，請先選招式');
     if (this.tianshuOffers.length) throw new Error('請先選天書');
     this.cascadeReady = false;
@@ -399,9 +421,9 @@ export class Run {
 
   private savePositions() {
     if (!this.battle) return;
-    for (const h of this.battle.heroes) if (h.heroId) this.positions.set(h.heroId, { x: h.homeX, y: h.homeY });
-    // 小兵：陣亡的也留著（下一波復活）；讓位給武將而移除的就不在了
-    this.troops = this.battle.heroes.filter((h) => !h.heroId).map((h) => ({ faction: h.faction, x: h.homeX, y: h.homeY }));
+    for (const h of this.battle.heroes) if (h.heroId && h !== this.battle.guest) this.positions.set(h.heroId, { x: h.homeX, y: h.homeY });
+    this.troops = this.battle.heroes.filter((h) => !h.heroId)
+      .map((h) => ({ faction: h.faction, x: h.homeX, y: h.homeY, job: h.soldierJob }));
   }
 
   // ── ② 布陣：花銀兩拉霸 ──
@@ -512,8 +534,8 @@ export class Run {
   }
 
   /**
-   * 結算這一轉：連線出武將（重複就吸收升星；場上滿了先讓小兵退場），
-   * 兵符在場上有空位時出小兵（滿員就不出），另加銀兩與兵書。
+   * 結算這一轉：連線出武將（重複就吸收升星），
+   * 小兵名額有空位時兵符出小兵，另加銀兩與兵書。
    */
   collect(): SpinOutcome {
     if (!this.grid || this.collected) throw new Error('沒有可結算的盤面');
@@ -553,32 +575,61 @@ export class Run {
     this.overflowTroops = 0;
     for (const sf of out.soldiers) {
       const f = sf ?? this.rng.pick(FACTION_IDS);
-      if (b && b.aliveCount < this.fieldCap) b.summonSoldier(f);
-      else this.overflowTroops++;
+      if (!b?.summonSoldier(f)) this.overflowTroops++;
     }
     this.silver += this.overflowTroops * C.slot.overflowSilver;
     // 連環篇：每轉第一次連線後，可以再落一次
     this.cascadeReady = this.has('lianhuan') && !this.cascadeUsed && out.lines.length > 0 && this.phase === 'prep';
-    this.trackOvercap();
     // 戰鬥中（緊急敲鐘）不跳天書，留到下一波
     if (this.phase !== 'battle') this.checkTianshu();
     return out;
   }
 
-  /** 召喚一位武將：新武將加入（場上滿了先讓小兵退場），重複的吸收升星並可能得到印記。 */
-  private summonHero(heroId: string): Summon {
-    const b = this.battle && !this.battle.done ? this.battle : null;
-    const isNew = !this.army.has(heroId);
-    if (isNew && b && b.aliveCount >= this.fieldCap) {
-      // 小兵讓位給武將（最後出的先走）
-      const soldier = [...b.heroes].reverse().find((h) => h.alive && !h.heroId);
-      if (soldier) b.removeUnit(soldier.uid);
+  /** 武將進入名冊，有武將空位才上陣。同一位武將會吸收升星。 */
+  collection?: Collection;
+  onDiscovery?: (items:string[]) => void;
+  private collectHero(id:string,copies:number,draw:boolean) {
+    if (!this.collection) return;
+    const items = acquire(this.collection,id,copies,draw ? this.rng.next() : undefined);
+    if (items.length) this.onDiscovery?.(items);
+  }
+
+  recordDuelVictory(id:string) {
+    if (this.collection && id==='luzhishen' && discover(this.collection,id,'monk')) this.onDiscovery?.(['花和尚覺醒']);
+  }
+
+  awardClear() {
+    const c = this.collection;
+    const news:string[] = [];
+    if (!c || this.phase !== 'won' || this.log.length !== this.volume.waves.length) return news;
+    if (this.volume.id===1 && this.log.every(w=>w.correct===C.questionsPerWave) && discover(c,'wusong','drunk')) news.push('醉武松');
+    if (!c.banner && this.log.every(w=>w.gateLost===0)) {
+      c.banner = true;
+      news.push('金城不破軍旗');
     }
+    return news;
+  }
+
+  recruitAtInn(id:string) {
+    if (this.wave !== 0 || this.phase !== 'quiz' || this.army.size || !this.unlocked.includes(id)) return;
+    this.summonHero(id);
+  }
+
+  private summonHero(heroId: string): Summon {
+    const isNew = !this.army.has(heroId);
     const copies = this.army.absorb(heroId);
+    this.collectHero(heroId,copies,true);
     if (starOf(copies) >= 3 && starOf(copies - 1) < 3) this.ultUps.push(heroId);
     if (!isNew) this.rollSigil(heroId);
-    b?.summonGeneral(heroId, copies);
+    if (this.battle && !this.battle.done) this.battle.summonGeneral(heroId, copies);
     return { heroId, copies, isNew };
+  }
+
+  private fillGeneralSlots(battle: Battle) {
+    for (const { heroId, copies } of this.army.list()) {
+      if (battle.generalCount >= this.generalCap) break;
+      if (!battle.heroes.some(h => h.heroId === heroId)) battle.summonGeneral(heroId, copies);
+    }
   }
 
   /** 吸收時有機率烙上一個印記。 */
@@ -614,7 +665,6 @@ export class Run {
     this.recruitUsed = true;
     this.newSigils = [];
     const s = this.summonHero(heroId);
-    this.trackOvercap();
     return s;
   }
 
@@ -624,6 +674,7 @@ export class Run {
     if (this.locked.has(from)) throw new Error('鎖定的武將不能被吸收');
     const starBefore = starOf(this.army.copies.get(into) ?? 0);
     const copies = this.army.merge(from, into);
+    this.collectHero(into,copies,false);
     if (starOf(copies) >= 3 && starBefore < 3) this.ultUps.push(into);
     // 被吸收的武將身上的印記轉給吸收者，另外再擲一次新印記
     const moved = [...(this.sigils.get(into) ?? []), ...(this.sigils.get(from) ?? [])].slice(0, C.sigil.maxPerHero);
@@ -632,7 +683,6 @@ export class Run {
     this.locked.delete(from);
     this.newSigils = [];
     this.rollSigil(into);
-    this.trackOvercap();
     this.positions.delete(from);
     this.altSkill.delete(from);
     this.branchDecided.delete(from);
@@ -640,6 +690,7 @@ export class Run {
     const u = b?.heroes.find((h) => h.heroId === from);
     if (u) b!.removeUnit(u.uid);
     b?.summonGeneral(into, copies);
+    if (b) this.fillGeneralSlots(b);
     return copies;
   }
 
@@ -702,6 +753,20 @@ export class Run {
     this.battle?.applyDrill(f, before, this.battle.drillMult(f));
   }
 
+  get eligibleSoldiers() {
+    if (this.phase !== 'prep') return [];
+    return this.battle?.heroes.filter(h => h.alive && !h.heroId && !h.soldierJob
+      && !this.trainedFactions.has(h.faction) && this.drillPrice(h.faction) === null) ?? [];
+  }
+
+  promoteSoldier(uid: number, job: SoldierJob) {
+    const soldier = this.eligibleSoldiers.find(h => h.uid === uid);
+    if (!soldier || SOLDIER_JOBS[job]?.faction !== soldier.faction || !this.battle?.assignSoldierJob(soldier, job)) {
+      throw new Error('請選擇尚未轉職的滿級小兵及其兵種職業');
+    }
+    this.trainedFactions.add(soldier.faction);
+  }
+
   /** 武將戰力估計（激將法的對象、吸收時的建議）。 */
   generalValue(heroId: string) {
     const copies = this.army.copies.get(heroId) ?? 0;
@@ -759,8 +824,7 @@ export class Run {
     const interest = this.has('qiandai') ? Math.min(P.max, Math.floor(this.silver / P.per) * P.gain) : 0;
     const before = b.setup.gateHp;
     this.gate = b.gateHp;
-    const waveAnswers = this.answers.filter((a, i) => a === this.questions[i].answer).length;
-    this.log.push({ wave: this.wave, correct: waveAnswers, asked: this.questions.length, gateLost: b.breaches, gateRepaired: this.gate + b.breaches - before, wiped: b.wiped });
+    this.log.push({ wave: this.wave, correct: this.waveCorrect, asked: this.questions.length, gateLost: b.breaches, gateRepaired: this.gate + b.breaches - before, wiped: b.wiped });
     this.savePositions(); // 也記下這一波新召喚、陣亡的小兵（下一波全員補滿血回崗位）
     this.battle = null;
     if (this.gate <= 0) {
@@ -771,6 +835,7 @@ export class Run {
     for (const g of this.army.list()) if (this.skillOf(g.heroId).mech === 'fleaOnDrum') this.silver += 6;
     this.silver += this.bondSilver;
     this.tokens.reroll += this.bondReroll;
+    this.silver += b.cartSilver;
     this.silver += b.ultSilver; // 時遷絕技「祝家店偷雞」
     // 守城獎金＋戰功
     const R = C.waveReward;

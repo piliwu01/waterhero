@@ -1,7 +1,10 @@
+import { looks } from '../core/collection';
+import { LANES, laneOf } from '../core/battle';
 import type { Battle, BattleEvent, EnemyUnit, HeroUnit } from '../core/battle';
 import { C } from '../data/constants';
 import { FACTIONS } from '../data/factions';
 import { SIGILS } from '../data/sigils';
+import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
 import { enemyArt, heroArt, loadImage } from '../ui/portrait';
 import { playHit } from '../ui/sfx';
@@ -103,6 +106,8 @@ function glowOf(img: HTMLImageElement) {
  * 本身不計算任何規則，只讀模擬狀態繪製。
  */
 export class BattleView {
+  paused = false;
+  get duelReady() { return !this.entrance && !!this.battle.duel; }
   private ctx: CanvasRenderingContext2D;
   private floaters: Floater[] = [];
   private flash = new Map<number, number>();
@@ -117,10 +122,14 @@ export class BattleView {
   /** 每位武將上次播招式特效的時間（被動招式節流，避免每一刀都跳）。 */
   private lastProc = new Map<number, number>();
   /** ★★★ 絕技發動的大字橫幅 */
-  private ultBanners: { hero: string; name: string; born: number }[] = [];
+  private ultBanners: { heroId: string; name: string; born: number }[] = [];
+  private arrivals = new Map<number, number>();
+  private finaleAt: number | null = null;
+  private finish: { target: EnemyUnit; start: number; impact: number | null; duration: number } | null = null;
   private fxPreloaded = false;
   private ro: ResizeObserver | null = null;
   private freezeUntil = 0;
+  private entrance: { uid: number; progress: number } | null = null;
   private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private raf = 0;
   private last = 0;
@@ -183,11 +192,8 @@ export class BattleView {
     const units: (HeroUnit | EnemyUnit)[] = [...this.battle.heroes, ...this.battle.enemies];
     for (const t of units) {
       if (!t.alive) continue;
-      const size = this.sizeOf(t);
-      const x = this.sxOf(t), y = this.syOf(t);
-      if (Math.abs(sx - x) <= size * 0.4 && sy <= y + this.unit * 3 && sy >= y - size) {
-        if (!best || t.y > best.y) best = { uid: t.uid, y: t.y };
-      }
+      const y = this.syOf(t);
+      if (this.hitsSprite(t, sx, sy, y) && (!best || y > best.y)) best = { uid: t.uid, y };
     }
     return best?.uid ?? null;
   }
@@ -209,26 +215,51 @@ export class BattleView {
   /** 開戰：開始逐格模擬並繪製。 */
   start() {
     this.last = performance.now();
+    this.finaleAt = null;
+    this.finish = null;
+    this.arrivals.clear();
+    for (const hero of this.battle.heroes) {
+      if (hero.alive && hero.heroId) this.arrivals.set(hero.uid, this.last);
+    }
     const loop = (now: number) => {
       const elapsed = Math.min(0.1, (now - this.last) / 1000);
       if (elapsed >= 1 / 31) {
         this.last = now;
-        // 頓幀：重擊的瞬間戰場停一下下，手感才「打得到」
-        if (now >= this.freezeUntil) {
-          this.acc += elapsed * this.speed;
-          while (this.acc >= C.battle.dt && !this.battle.done) {
-            this.battle.step();
-            this.acc -= C.battle.dt;
-          }
-        }
-        this.consume(this.battle.drainEvents(), now);
-        this.draw(now);
-        this.onTick?.();
-        if (this.battle.done && now >= this.freezeUntil) {
-          this.stop();
-          setTimeout(this.onDone, 600);
+        if (this.paused) {
+          this.raf = requestAnimationFrame(loop);
           return;
         }
+        // 頓幀：重擊的瞬間戰場停一下下，手感才「打得到」
+        if (this.entrance) {
+          const entry = this.entrance;
+          entry.progress = Math.min(1, entry.progress + Math.min(elapsed, 0.05) * this.speed / 0.95);
+          if (entry.progress === 1) this.entrance = null;
+        } else if (now >= this.freezeUntil) {
+          this.acc += elapsed * this.speed;
+          while (this.acc >= C.battle.dt && !this.battle.done) {
+            const count = this.battle.enemies.length;
+            this.battle.step();
+            this.acc -= C.battle.dt;
+            if (this.battle.enemies.length > count && !this.calm) {
+              const boss = this.battle.enemies.slice(count).find(e => e.alive && e.boss);
+              if (boss) {
+                this.entrance = { uid: boss.uid, progress: 0 };
+                break;
+              }
+            }
+          }
+        }
+        if (!this.entrance) this.consume(this.battle.drainEvents(), now);
+        if (!this.entrance && this.battle.done && now >= this.freezeUntil && !this.finishing(now)) {
+          this.finaleAt ??= now;
+          if (now - this.finaleAt >= this.finaleDuration) {
+            this.stop();
+            this.onDone();
+            return;
+          }
+        }
+        this.draw(now);
+        this.onTick?.();
       }
       this.raf = requestAnimationFrame(loop);
     };
@@ -282,17 +313,21 @@ export class BattleView {
   }
 
   private hitUnit(sx: number, sy: number): HeroUnit | null {
-    const u = this.unit;
     let best: HeroUnit | null = null;
     for (const h of this.battle.heroes) {
       if (!h.alive) continue;
-      const size = u * (h.heroId ? SZ.hero : SZ.troop);
-      const x = this.sxOf(h), y = this.syOf(h);
-      if (Math.abs(sx - x) <= size * 0.4 && sy <= y + u * 4 && sy >= y - size) {
-        if (!best || h.y > best.y) best = h; // 前面（y 大）的優先
-      }
+      const y = this.syOf(h);
+      if (this.hitsSprite(h, sx, sy, y) && (!best || y > this.syOf(best))) best = h;
     }
     return best;
+  }
+
+  private hitsSprite(unit: HeroUnit | EnemyUnit, sx: number, sy: number, y: number) {
+    const size = this.sizeOf(unit);
+    if (Math.abs(sx - this.sxOf(unit)) > size * 0.4 || sy > y + this.unit * 3) return false;
+    const path = 'def' in unit ? enemyArt(unit.def.id) :
+      unit.heroId ? heroArt(unit.heroId) : `assets/soldiers/${unit.faction}.png`;
+    return sy >= y - size * (1 - artTop(loadImage(path))) - this.unit;
   }
 
   private onDown = (ev: PointerEvent) => {
@@ -335,6 +370,16 @@ export class BattleView {
   }
 
   private consume(events: BattleEvent[], now: number) {
+    // 清場才取最後一個死亡事件。援軍、頭目還在佇列中時不會開始特寫。
+    if (!this.calm && !this.finish && this.battle.endReason === 'cleared' && this.battle.gateHp > 0) {
+      for (let i = events.length - 1; i >= 0; i--) {
+        const ev = events[i];
+        if (ev.t !== 'death' || ev.side !== 'enemy') continue;
+        const target = this.battle.enemies.find(e => e.uid === ev.uid);
+        if (target) this.finish = { target, start: now, impact: null, duration: target.boss ? 1200 : 800 };
+        break;
+      }
+    }
     for (const ev of events) {
       if (ev.t === 'hit') {
         this.lunge.set(ev.fromUid, now);
@@ -350,7 +395,8 @@ export class BattleView {
           this.shots.push({ x0: from.x, y0: from.y, side: ev.from, born: now, dur: SWING.windup / this.swingRate, ev, killed: false, melee: true });
         } else this.impact(ev, now);
       } else if (ev.t === 'death') {
-        const pending = this.shots.find((s) => s.ev.toUid === ev.uid);
+        // 同一目標可能同時被數人擊中，死亡事件緊接在致命的那一擊之後。
+        const pending = this.shots.slice().reverse().find(s => s.ev.toUid === ev.uid);
         if (pending) pending.killed = true; // 等箭到了再倒
         else this.die(ev.side, ev.uid, now);
       } else if (ev.t === 'wipe') {
@@ -363,6 +409,7 @@ export class BattleView {
         this.floaters.push({ x: -1, y: 40, text: `寨門 −${ev.dmg}`, color: '#ff4d4d', born: now, big: true });
       } else if (ev.t === 'summon' && ev.general) {
         const u = this.battle.heroes.find((h) => h.uid === ev.uid);
+        if (u?.heroId && !ev.upgraded) this.arrivals.set(u.uid, now);
         if (u?.heroId) this.floaters.push({ x: u.x, y: u.y - 20, text: ev.upgraded ? `${HERO_BY_ID[u.heroId].name} 升${'★'.repeat(u.star)}` : `${HERO_BY_ID[u.heroId].name} 出陣！`, color: '#ffe08a', born: now, big: true });
       } else if (ev.t === 'proc') {
         this.onProc(ev, now);
@@ -396,7 +443,7 @@ export class BattleView {
   /** ★★★ 絕技：畫面稍微變暗、跳出大字橫幅，並在每個目標身上播特效。 */
   private onUlt(ev: Extract<BattleEvent, { t: 'ult' }>, now: number) {
     if (ev.raidPoint) this.raids.set(ev.uid, { ...ev.raidPoint, born: now });
-    this.ultBanners.push({ hero: HERO_BY_ID[ev.heroId]?.name ?? '', name: ev.name, born: now });
+    this.ultBanners.push({ heroId: ev.heroId, name: ev.name, born: now });
     if (this.ultBanners.length > 2) this.ultBanners.shift();
     playHit('crit');
     this.hitStop(90, now);
@@ -428,10 +475,6 @@ export class BattleView {
     const t = (now - b.born) / D;
     const a = t < 0.12 ? t / 0.12 : t > 0.8 ? (1 - t) / 0.2 : 1;
     ctx.save();
-    // 稍微壓暗，讓絕技跳出來
-    ctx.globalAlpha = 0.22 * a;
-    ctx.fillStyle = '#0b1018';
-    ctx.fillRect(0, 0, this.w, this.hgt);
     const bh = Math.max(40, this.hgt * 0.11), by = this.hgt * 0.16;
     const slide = this.calm ? 0 : (1 - Math.min(1, t / 0.15)) * this.w * 0.08;
     ctx.globalAlpha = 0.85 * a;
@@ -451,13 +494,19 @@ export class BattleView {
     const fs = Math.round(bh * 0.5);
     ctx.font = `900 ${Math.round(fs * 0.55)}px ${SANS}`;
     ctx.fillStyle = '#ffe9b0';
-    ctx.fillText(`${b.hero}・★★★ 絕技`, this.w / 2 + slide, by + bh * 0.24);
+    const portrait = loadImage(`assets/heroes/face/${b.heroId}.png`) ?? loadImage(heroArt(b.heroId));
+    const textX = this.w / 2 + slide + (portrait ? bh * 0.28 : 0);
+    if (portrait) {
+      const side = bh * 0.82;
+      ctx.drawImage(portrait, this.w * 0.18 + slide, by + (bh - side) / 2, side, side);
+    }
+    ctx.fillText(`${HERO_BY_ID[b.heroId]?.name ?? ''}・★★★ 絕技`, textX, by + bh * 0.24, this.w * .53);
     ctx.font = `900 ${fs}px ${SANS}`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#3a0d08';
-    ctx.strokeText(b.name, this.w / 2 + slide, by + bh * 0.64);
+    ctx.strokeText(b.name, textX, by + bh * 0.64, this.w * .53);
     ctx.fillStyle = '#fff4d6';
-    ctx.fillText(b.name, this.w / 2 + slide, by + bh * 0.64);
+    ctx.fillText(b.name, textX, by + bh * 0.64, this.w * .53);
     ctx.restore();
   }
 
@@ -496,9 +545,12 @@ export class BattleView {
     return ev.from === 'hero' ? this.battle.enemies.find((e) => e.uid === ev.toUid) : this.battle.heroes.find((h) => h.uid === ev.toUid);
   }
 
-  private sizeOf(u: HeroUnit | EnemyUnit) {
-    if ('def' in u) return this.unit * (u.boss ? (u.boss.mid ? SZ.midBoss : SZ.boss) : u.def.tags.includes('elite') ? SZ.elite : SZ.enemy);
-    return this.unit * (u.heroId ? SZ.hero : SZ.troop);
+  private formationScale = 1;
+
+  private sizeOf(u: HeroUnit | EnemyUnit, scale = this.formationScale) {
+    const unit = this.unit * scale;
+    if ('def' in u) return unit * (u.boss ? (u.boss.mid ? SZ.midBoss : SZ.boss) : u.def.tags.includes('elite') ? SZ.elite : SZ.enemy);
+    return unit * (u.heroId ? SZ.hero : SZ.troop);
   }
 
   private hitStop(ms: number, now: number) {
@@ -542,6 +594,7 @@ export class BattleView {
     const e = this.battle.enemies.find((x) => x.uid === uid);
     if (!e) return;
     const size = this.sizeOf(e), boss = !!e.boss;
+    if (this.finish?.target.uid === uid) this.finish.impact = now;
     this.corpses.push({ x: this.sxOf(e), y: this.syOf(e), size, art: loadImage(enemyArt(e.def.id)), color: '#6d4c41', label: e.def.name.slice(0, 1), born: now, boss });
     const cx = this.sxOf(e), cy = this.syOf(e) - size * 0.4;
     for (let i = 0; i < (boss ? 40 : 10) && this.sparks.length < 220; i++) {
@@ -572,7 +625,8 @@ export class BattleView {
       }
       if (s.melee) return true; // 近戰沒有飛行物，等揮到再結算
       const tSize = this.sizeOf(t);
-      const x0 = this.px(s.x0), y0 = this.py(s.y0) - u * 10;
+      const source = { uid: s.ev.fromUid, x: s.x0, y: s.y0 };
+      const x0 = this.sxOf(source), y0 = this.syOf(source) - u * 10;
       const x1 = this.sxOf(t), y1 = this.syOf(t) - tSize * 0.45;
       const arc = Math.min(40, Math.abs(x1 - x0) * 0.15);
       const at = (q: number) => ({ x: x0 + (x1 - x0) * q, y: y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * arc });
@@ -593,11 +647,14 @@ export class BattleView {
       const life = c.boss ? 900 : 450, t = (now - c.born) / life;
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - t);
-      const fx = c.x + (c.boss ? 6 : 16) * u * t, fy = c.y - Math.sin(Math.min(1, t * 1.4) * Math.PI) * u * (c.boss ? 4 : 10);
+      const travel = Math.min((c.boss ? 6 : 16) * u, Math.max(0, this.w - c.size * 0.45 - c.x));
+      const fx = c.x + travel * t, fy = c.y - Math.sin(Math.min(1, t * 1.4) * Math.PI) * u * (c.boss ? 4 : 10);
       ctx.translate(Math.round(fx), Math.round(fy - c.size / 2));
       ctx.rotate((c.boss ? 0.25 : 0.9) * t);
       ctx.scale(-1, 1);
-      if (c.art) ctx.drawImage(now - c.born < 90 ? whiteOf(c.art) : c.art, -c.size / 2, -c.size / 2, c.size, c.size);
+      // 命中閃白只留一瞬，避免慢放把敵人的外觀蓋住。
+      const flash = this.finish?.impact === c.born ? (c.boss ? 45 : 18) : 90;
+      if (c.art) ctx.drawImage(now - c.born < flash ? whiteOf(c.art) : c.art, -c.size / 2, -c.size / 2, c.size, c.size);
       else {
         ctx.fillStyle = c.color;
         ctx.fillRect(-c.size * 0.25, -c.size * 0.25, c.size * 0.5, c.size * 0.5);
@@ -749,14 +806,18 @@ export class BattleView {
       const fh = H * 0.46, fw = fh / 2;
       const fx = gx + gwi * 0.45, fy = bottom - gh * 0.55 - fh;
       const wave = Math.round(Math.sin(now / 300) * u);
+      const banner = this.battle.setup.collection?.banner;
+      ctx.save();
+      if (banner) ctx.filter='sepia(1) saturate(4) drop-shadow(0 0 4px gold)';
       ctx.drawImage(flagImg, Math.round(fx), Math.round(fy + wave), Math.round(fw), Math.round(fh));
+      ctx.restore();
       // 旗面空白區：x 32～174、y 60～112（以 192×384 計）
       const k = fw / 192;
       ctx.fillStyle = '#8f1d14';
       ctx.font = `bold ${Math.max(9, Math.round(52 * k * 0.62))}px ${SERIF}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('替天行道', fx + 103 * k, fy + wave + 86 * k);
+      ctx.fillText(banner ? '金城不破' : '替天行道', fx + 103 * k, fy + wave + 86 * k);
       ctx.textAlign = 'left';
       ctx.drawImage(gateImg, Math.round(gx), Math.round(bottom - gh), Math.round(gwi), Math.round(gh));
       return;
@@ -829,28 +890,122 @@ export class BattleView {
     ctx.restore();
   }
 
-  private draw(now: number) {
+  private drawChapterAir(now: number) {
+    if (this.calm) return;
+    const { ctx, w, hgt, background } = this;
+    const t = now / 1000;
+    ctx.save();
+    ctx.scale(w / 900, hgt / 600);
+    for (let i = 0; i < 18; i++) {
+      const phase = (i * .618 + t * (.075 + i % 4 * .012)) % 1;
+      const x = (i * 347 + 130 * phase) % 900;
+      ctx.globalAlpha = .68 * Math.sin(Math.PI * phase);
+      if (background === 'jingyang') {
+        ctx.save();
+        ctx.translate(x + 23 * Math.sin(t + i), phase * 530);
+        ctx.rotate(t * 2 + i);
+        ctx.fillStyle = i % 2 ? '#c84313' : '#ffad30';
+        ctx.fillRect(-4, -2, 8, 4);
+        ctx.fillRect(-2, -4, 3, 8);
+        ctx.restore();
+      } else if (background === 'zhujiazhuang') {
+        ctx.fillStyle = '#ffe39b';
+        ctx.fillRect(x, 360 - phase * 260, 4, 4);
+      } else if (background === 'plain') {
+        ctx.fillStyle = '#fff1bc';
+        ctx.fillRect(phase * 950 - 50, 363 + i * 53 % 213, 16 + i % 5 * 8, 2);
+      } else if (background === 'liangshan') {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(110 + x * .56, 299 + i * 17 % 49, 6 + i % 5 * 3, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  private finishing(now: number) {
+    const shot = this.finish;
+    return !!shot && (shot.impact === null || now < shot.impact + shot.duration);
+  }
+
+  /** 特寫只調整繪圖時鐘，命中之前照正常速度播放，拉回時恢復原速。 */
+  private sceneTime(now: number) {
+    const shot = this.finish;
+    if (!shot || shot.impact === null) return now;
+    const life = shot.target.boss ? 900 : 450;
+    const t = Math.min(1, Math.max(0, (now - shot.impact) / shot.duration));
+    return now - (shot.duration - life) * t * (2 - t);
+  }
+
+  private focusFinish(now: number) {
+    const shot = this.finish;
+    if (!shot) return;
+    const smooth = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+    const age = shot.impact === null ? 0 : (now - shot.impact) / shot.duration;
+    const amount = smooth((now - shot.start) / 240) * (1 - smooth((age - 0.55) / 0.45));
+    const e = shot.target;
+    const zoom = 1 + (e.boss ? 0.58 : 0.42) * amount;
+    // 平移範圍限於放大後多出的空間，靠近畫布邊緣也不會露出空白。
+    const offset = (point: number, extent: number) =>
+      -Math.max(0, Math.min(extent, extent / 2 + (point - extent / 2) * 2)) * (zoom - 1);
+    this.ctx.translate(offset(this.sxOf(e), this.w), offset(this.syOf(e) - this.sizeOf(e) * 0.45, this.hgt));
+    this.ctx.scale(zoom, zoom);
+  }
+
+  private draw(realNow: number) {
+    const now = this.sceneTime(realNow);
+    const closeUp = this.finishing(realNow);
     const { ctx } = this;
     // 整個畫面不晃動（老師覺得亂）：打擊感靠閃光、火花、擊退和頓幀
     ctx.save();
+    if (closeUp) this.focusFinish(realNow);
     this.drawScene(now);
+    this.drawChapterAir(now);
     if (this.judgment) this.drawJudgmentSky(now);
     this.drawGate(now);
     if (this.deploy) this.drawDeployZone();
     this.updateSpread();
+    const b = this.battle;
+    if (!b.done && b.incidentLeft) {
+      const height = this.hgt;
+      ctx.save();
+      if (b.incident === 'fire') {
+        const x = this.px(b.fireX - 15), w = this.px(b.fireX + 15) - x;
+        ctx.fillStyle = '#f654204d';
+        ctx.fillRect(x, height * .35, w, height * .52);
+        for (let i = 0; i < 26; i++) {
+          const p = x + (i % 13) * w / 13, y = height * (i < 13 ? .83 : .56);
+          const size = height * (.045 + .018 * Math.sin(i * 23 + (this.calm ? 0 : now / 100)));
+          ctx.fillStyle = '#dd4418';
+          ctx.fillRect(p, y - size, w / 16, size);
+          ctx.fillStyle = '#ffda4c';
+          ctx.fillRect(p + w / 60, y - size * .6, w / 32, size * .6);
+        }
+      } else if (b.incident === 'fog') {
+        ctx.fillStyle = '#e2f6ff77';
+        ctx.fillRect(0,0,this.w,height);
+        ctx.fillStyle = '#ffffff66';
+        for (let i = 0; i < 18; i++) ctx.fillRect(this.w * (((i * .37 + (this.calm ? 0 : now / 8500)) % 1.4) - .4), height * (.23 + i * .04), this.w * .4, height * .024);
+      }
+      ctx.restore();
+    }
     this.drawShadows(now);
+    this.drawArrivals(now);
+    const labels: (() => void)[] = [];
     const all: { y: number; draw: () => void }[] = [];
-    for (const e of this.battle.enemies) if (e.alive) all.push({ y: e.y, draw: () => this.drawEnemy(e, now) });
-    for (const h of this.battle.heroes) all.push({ y: h.y, draw: () => this.drawHero(h, now) });
+    for (const e of this.battle.enemies) {
+      if (this.enemyVisible(e, now)) all.push({ y: this.syOf(e), draw: () => this.drawEnemy(e, now, labels) });
+    }
+    for (const h of this.battle.heroes) all.push({ y: this.syOf(h), draw: () => this.drawHero(h, now, labels) });
     all.sort((a, b) => a.y - b.y).forEach((d) => d.draw());
+    for (const label of labels) label();
     this.preloadFx();
     this.drawFx(now);
     this.drawSkillFxAll(now);
     this.drawWeather(now);
     this.drawGrade();
     if (this.judgment) this.drawJudgmentEdge(now);
-    this.drawInfo();
-    this.drawUltBanner(now);
+    if (!closeUp) this.drawInfo();
+    if (!closeUp && this.finaleAt === null) this.drawUltBanner(now);
 
     // 飄字：傷害數字先彈大再縮回，往上飄
     this.floaters = this.floaters.filter((f) => now - f.born < 900);
@@ -879,7 +1034,8 @@ export class BattleView {
     ctx.textAlign = 'left';
     ctx.restore();
 
-    this.drawBanners(now);
+    if (closeUp) return;
+    this.drawBanners(realNow);
     const bossH = this.drawBossBar();
     const banner = this.preview ?? this.bossBanner;
     if (banner) {
@@ -957,6 +1113,7 @@ export class BattleView {
     const bw = Math.min(this.w * 0.62, 760), bh = Math.max(14, Math.round(u * 4.5));
     const bx = Math.round((this.w - bw) / 2), by = 30;
     ctx.save();
+    if (this.entrance?.uid === boss.uid) ctx.globalAlpha *= this.entrance.progress;
     // 名字
     ctx.font = `900 ${Math.round(16 * this.tf)}px ${SERIF}`;
     ctx.textAlign = 'center';
@@ -1000,7 +1157,52 @@ export class BattleView {
 
   /** 天氣特效：晴微暖光、陰天灰暗、雨絲斜落、雪花飄落（像素方塊，不擋操作）。 */
   /** 開戰卷軸橫幅＋擊破頭目的金光橫幅。 */
+  private drawArrivals(now: number) {
+    if (this.calm || !this.arrivals.size) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.strokeStyle = '#ffe099';
+    ctx.fillStyle = '#fff1bb';
+    for (const [uid, born] of this.arrivals) {
+      const age = (now - born) / 720;
+      const hero = this.battle.heroes.find((unit) => unit.uid === uid && unit.alive);
+      if (!hero || age >= 1) {
+        this.arrivals.delete(uid);
+        continue;
+      }
+      const x = this.sxOf(hero), y = this.syOf(hero);
+      const radius = this.unit * (9 + age * 12);
+      ctx.globalAlpha = (1 - age) * .8;
+      ctx.lineWidth = Math.max(1, this.unit);
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius, radius * .3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const dx = Math.cos(i * Math.PI / 3) * radius;
+        ctx.fillRect(x + dx, y - this.unit * (5 + 18 * age + i % 3 * 3), 2, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  private get finaleDuration() {
+    return this.battle.endReason === 'cleared' && this.battle.gateHp > 0 ? 1550 : 650;
+  }
+
   private drawBanners(now: number) {
+    if (this.finaleAt !== null && this.finaleDuration > 650) {
+      const age = now - this.finaleAt;
+      const defeatedBoss = this.killBanner;
+      if (defeatedBoss && age < 650) {
+        this.scrollBanner(age, 650, defeatedBoss.text, defeatedBoss.mid ? '頭目敗退' : '魔王伏誅！', '#6b4a00');
+      } else {
+        const delay = defeatedBoss ? 650 : 0;
+        const flawless = this.battle.breaches === 0;
+        this.scrollBanner(age - delay, this.finaleDuration - delay, flawless ? '無損守城' : '守住梁山',
+          `城防 ${this.battle.gateHp} / ${this.battle.gateMax}`, '#244950');
+      }
+      return;
+    }
     if (this.intro && !this.deploy) {
       if (!this.introAt) this.introAt = now;
       const t = now - this.introAt;
@@ -1032,7 +1234,7 @@ export class BattleView {
   /** 一條從中間往兩邊展開的卷軸橫幅：大標＋小字，最後淡出。 */
   private scrollBanner(t: number, life: number, title: string, sub: string, color: string) {
     const { ctx, w } = this, H = this.hgt;
-    const open = Math.min(1, t / 280), ease = 1 - (1 - open) ** 3;
+    const open = this.calm ? 1 : Math.min(1, t / 280), ease = 1 - (1 - open) ** 3;
     const fade = t > life - 350 ? Math.max(0, (life - t) / 350) : 1;
     const bh = Math.max(70, Math.min(110, H * 0.16)), bw = w * 0.92 * ease;
     const cx = w / 2, cy = H * 0.42;
@@ -1058,7 +1260,7 @@ export class BattleView {
       ctx.fillRect(x - 9, cy + bh / 2 + 8, 18, 6);
     }
     if (open >= 1) {
-      const pop = t < 420 ? 1 + 0.25 * (1 - (t - 280) / 140) : 1;
+      const pop = !this.calm && t < 420 ? 1 + 0.25 * (1 - (t - 280) / 140) : 1;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -1163,8 +1365,9 @@ export class BattleView {
     let title: string, sub: string, atk: number, interval: number, speed: number, range: number, color: string;
     if (hero) {
       const g = hero.heroId ? HERO_BY_ID[hero.heroId] : null;
-      title = g ? g.name : C.soldiers[hero.faction].name;
-      sub = FACTIONS[hero.faction].name + (g ? '' : '・小兵');
+      const job = hero.soldierJob && SOLDIER_JOBS[hero.soldierJob];
+      title = g ? g.name : job ? job.name : C.soldiers[hero.faction].name;
+      sub = FACTIONS[hero.faction].name + (g ? '' : `・練兵 Lv. ${this.battle.soldierLevel(hero.faction)}`);
       ({ atk, interval, speed, range } = hero);
       color = FACTIONS[hero.faction].color;
     } else {
@@ -1181,7 +1384,7 @@ export class BattleView {
       ['血', `${Math.ceil(t.hp)} / ${Math.round(t.maxHp)}`, '#ff6b5a'],
       ['攻', `${+atk.toFixed(1)}（每 ${interval} 秒）`, '#ffd23f'],
       ['速', `${speed}`, '#6ad1ff'],
-      ['距', `${range}${range >= 10 ? '（遠程）' : '（近戰）'}`, '#ffb070'],
+      ['距', hero?.soldierJob === 'spear' ? '13（近戰）' : `${+range.toFixed(1)}${range >= 10 ? '（遠程）' : '（近戰）'}`, '#ffb070'],
     ];
     if (hero?.heroId) {
       const marks = SIGILS.map((sg) => [sg, this.battle.sigil(hero, sg.id)] as const).filter(([, n]) => n > 0);
@@ -1263,65 +1466,172 @@ export class BattleView {
     ctx.lineWidth = u;
     ctx.setLineDash([u * 3, u * 2]);
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.beginPath();
+    ctx.moveTo(x0, this.py(50));
+    ctx.lineTo(x1, this.py(50));
+    ctx.stroke();
     ctx.setLineDash([]);
   }
 
-  /** 像素小人：有正式圖用圖，沒有就畫色塊小人。 */
-  /** 畫面上的分散偏移（像素）：只影響畫在哪裡，不影響戰鬥計算。 */
-  private spread = new Map<number, { ox: number; oy: number }>();
-  private sxOf(u: { uid: number; x: number }) { return this.px(u.x) + (this.spread.get(u.uid)?.ox ?? 0); }
-  private syOf(u: { uid: number; y: number }) { return this.py(u.y) + (this.spread.get(u.uid)?.oy ?? 0); }
+  // 用相對座標保存上一幀的站位，視窗縮放時可以直接換算。
+  private displayed = new Map<number, { x: number; y: number; lane: number }>();
+  /** 布陣結束時畫布會重建，同一場戰鬥從原來的落腳點出發。 */
+  inheritFormation(previous: BattleView) {
+    if (this.battle !== previous.battle) return;
+    this.displayed = new Map(previous.displayed);
+    this.layoutTime = previous.layoutTime;
+    this.formationScale = previous.formationScale;
+  }
+  private layoutTime = 0;
+  private layoutWidth = 0;
+  private layoutHeight = 0;
+  private sxOf(u: { uid: number; x: number }) {
+    const p = this.displayed.get(u.uid);
+    return p ? p.x * this.w : this.px(u.x);
+  }
+  private syOf(u: { uid: number; y: number }) {
+    const p = this.displayed.get(u.uid);
+    return p ? p.y * this.hgt : this.py(u.y);
+  }
 
-  /**
-   * 近戰分散包圍：擠在一起的單位在畫面上互相推開。
-   * 同一邊的人上下錯開（幾個好漢圍住一個敵人時會排成上中下包圍），
-   * 敵我之間左右拉開一點，看得到誰在打誰。偏移慢慢滑過去，不會跳動。
-   */
+  /** 每列各自分配橫向空間。上下列靠近，讓相同橫向位置的兩個角色略為重疊。 */
   private updateSpread() {
-    type P = { uid: number; side: number; bx: number; by: number; size: number; w: number; tx: number; ty: number };
-    const ps: P[] = [];
-    for (const h of this.battle.heroes) if (h.alive) ps.push({ uid: h.uid, side: 0, bx: this.px(h.x), by: this.py(h.y), size: this.sizeOf(h), w: 1, tx: 0, ty: 0 });
-    for (const e of this.battle.enemies) if (e.alive) ps.push({ uid: e.uid, side: 1, bx: this.px(e.x), by: this.py(e.y), size: this.sizeOf(e), w: e.boss ? 0.25 : 1, tx: 0, ty: 0 });
-    for (let it = 0; it < 5; it++) {
-      for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
-        const a = ps[i], b = ps[j];
-        let dx = b.bx + b.tx - (a.bx + a.tx), dy = b.by + b.ty - (a.by + a.ty);
-        const r = (a.size + b.size) * 0.3;
-        const dist = Math.hypot(dx, dy * 2);
-        if (dist >= r) continue;
-        const push = (r - dist) / 2;
-        if (dy === 0) dy = a.uid < b.uid ? 1 : -1; // 完全重疊：依編號決定誰上誰下
-        const sum = a.w + b.w, ka = a.w / sum, kb = b.w / sum;
-        if (a.side === b.side) {
-          // 同一邊：主要上下錯開
-          const sy = Math.sign(dy);
-          a.ty -= sy * push * 1.6 * ka * 2; b.ty += sy * push * 1.6 * kb * 2;
-          a.tx -= Math.sign(dx || 1) * push * 0.3 * ka * 2; b.tx += Math.sign(dx || 1) * push * 0.3 * kb * 2;
-        } else {
-          // 敵我：好漢往左、敵人往右拉開，順便上下錯一點
-          const hero = a.side === 0 ? a : b, foe = a.side === 0 ? b : a;
-          const kh = hero.w / sum, kf = foe.w / sum;
-          hero.tx -= push * 1.2 * kh * 2; foe.tx += push * 1.2 * kf * 2;
-          const sy = Math.sign(foe.by + foe.ty - hero.by - hero.ty) || 1;
-          hero.ty -= sy * push * 0.4 * kh * 2; foe.ty += sy * push * 0.4 * kf * 2;
+    type Unit = HeroUnit | EnemyUnit;
+    const width = this.w, height = this.hgt;
+    if (!width || !height) return;
+    const heroes = this.battle.heroes.filter(h => h.alive);
+    const enemies = this.battle.enemies.filter(e => e.alive);
+    // 兩批敵人間的清場空檔，沿用上一幀的位置與大小。
+    if (!enemies.length && this.battle.enemies.length && width === this.layoutWidth && height === this.layoutHeight
+      && heroes.every(h => this.displayed.has(h.uid))) {
+      this.layoutTime = this.battle.time;
+      return;
+    }
+    this.layoutWidth = width;
+    this.layoutHeight = height;
+    const boss = enemies.find(e => e.boss);
+    const prep = this.battle.time === 0 && !!this.deploy;
+    const left = prep ? this.px(C.battle.deployX) : width * 0.025;
+    const right = prep ? this.px(C.battle.placeMaxX) : width - left;
+    const bodyWidth = (u: Unit) => this.sizeOf(u, 1) * ('def' in u ? 0.94 : u.heroId ? 1 : 0.73);
+    const span = (units: Unit[]) => units.reduce((sum, u) => sum + bodyWidth(u), 0);
+    const visualLanes = new Map<number, number>();
+    const slotX = new Map<number, number>();
+    const spreadMelee = (units: Unit[], direction: number) => {
+      // 靠近時就分排。先延續原站位，只有人數差超過一人才從後方補到較空的一排。
+      const melee = units.filter(u => 'def' in u ? !u.boss && u.def.range < 10 : u.range < 10)
+        .sort((a, b) => direction * (a.x - b.x) || a.uid - b.uid);
+      for (let i = 0; i < melee.length;) {
+        const start = i++;
+        while (i < melee.length) {
+          const a = melee[i - 1], b = melee[i];
+          const gap = Math.abs(this.px(a.x) - this.px(b.x));
+          if (gap > Math.max(this.px(C.battle.meleeGap) - this.px(0), (bodyWidth(a) + bodyWidth(b)) / 2)) break;
+          i++;
+        }
+        if (i === start + 1) continue;
+        const group = melee.slice(start, i);
+        const positions = group.map(u => u.x);
+        // 速度略快的近戰追上同伴時，沿用畫面上的前後順序，避免兩人反覆互穿。
+        group.sort((a, b) => direction * (this.sxOf(a) - this.sxOf(b)) || a.uid - b.uid);
+        const limit = Math.ceil(group.length / 2);
+        let upper = 0, lower = 0;
+        for (const [index, u] of group.entries()) {
+          slotX.set(u.uid, positions[index]);
+          const preferred = this.displayed.get(u.uid)?.lane ?? laneOf(u.y);
+          const lane = upper >= limit ? LANES[1] : lower >= limit ? LANES[0] : preferred;
+          visualLanes.set(u.uid, lane);
+          if (lane === LANES[0]) upper++;
+          else lower++;
         }
       }
-      for (const p of ps) {
-        // 可以散開的範圍：左右約半個身體、上下約一個身體，但不能跑出地面
-        p.tx = Math.max(-p.size * 0.7, Math.min(p.size * 0.7, p.tx));
-        p.ty = Math.max(-p.size * 1.1, Math.min(p.size * 1.1, p.ty));
-        p.ty = Math.max(this.groundTop + p.size * 0.35 - p.by, Math.min(this.hgt - 6 - p.by, p.ty));
+    };
+    if (!prep && enemies.length) {
+      spreadMelee(heroes, -1);
+      spreadMelee(enemies, 1);
+    }
+    const displayLane = (u: Unit) => visualLanes.get(u.uid) ?? laneOf(u.y);
+    const targetX = (u: Unit) => slotX.get(u.uid) ?? u.x;
+    const rows = LANES.map(lane => {
+      const allies = heroes.filter(h => displayLane(h) === lane).sort((a, b) => targetX(b) - targetX(a) || this.sxOf(b) - this.sxOf(a) || a.uid - b.uid);
+      const foes = enemies.filter(e => !e.boss && displayLane(e) === lane).sort((a, b) => targetX(a) - targetX(b) || this.sxOf(a) - this.sxOf(b) || a.uid - b.uid);
+      const split = boss ? foes.filter(e => targetX(e) < boss.x || targetX(e) === boss.x && e.uid < boss.uid).length : foes.length;
+      return { allies, before: foes.slice(0, split), after: foes.slice(split) };
+    });
+    const frontSpace = Math.max(...rows.map(r => span(r.allies) + span(r.before)));
+    const backSpace = Math.max(...rows.map(r => span(r.after)));
+    const bossSpace = boss ? this.sizeOf(boss, 1) * 1.04 : 0;
+    const scale = Math.min(1, (right - left) / Math.max(1, frontSpace + bossSpace + backSpace));
+    this.formationScale = scale;
+    const bossLeft = boss ? Math.min(right - (bossSpace + backSpace) * scale,
+      Math.max(left + frontSpace * scale, this.px(boss.x) - bossSpace * scale / 2)) : right;
+
+    const elapsed = Math.max(0, Math.min(0.08, this.battle.time - this.layoutTime));
+    this.layoutTime = this.battle.time;
+    const ease = 1 - Math.exp(-12 * elapsed);
+    const rowGap = Math.min(height * 0.105, this.unit * 10 * scale);
+    const rowY = (u: Unit) => {
+      const y = prep ? laneOf(u.y) : visualLanes.get(u.uid) ?? Math.max(LANES[0], Math.min(LANES[1], u.y));
+      return this.py(50) + (y - 50) / (LANES[1] - LANES[0]) * rowGap;
+    };
+    const place = (u: Unit, x: number, y: number) => {
+      const prev = this.displayed.get(u.uid);
+      // 排完隊才移動，任何邊界、換列和補位都不能繞過最後的速度限制。
+      if (prev && !prep && this.entrance?.uid !== u.uid) {
+        const dx = x - prev.x * width, dy = y - prev.y * height;
+        const distance = Math.hypot(dx, dy);
+        const step = width * Math.min(0.025, elapsed * 0.4);
+        const fraction = distance <= step && distance < 0.5 ? 1 : Math.min(ease, step / distance);
+        x = prev.x * width + dx * fraction;
+        y = prev.y * height + dy * fraction;
       }
+      this.displayed.set(u.uid, { x: x / width, y: y / height, lane: displayLane(u) });
+    };
+    const arrange = (units: Unit[], direction: number, start: number, end: number) => {
+      let remaining = span(units) * scale;
+      let edge = start * direction;
+      let entryEdge = start;
+      for (const unit of units) {
+        const space = bodyWidth(unit) * scale;
+        const desired = this.px(targetX(unit));
+        const preferred = direction * desired - space / 2;
+        edge = Math.max(edge, Math.min(preferred, end * direction - remaining));
+        let x = direction * (edge + space / 2);
+        // 援軍從隊尾走進畫面，前一名還沒走開時不在他身上生成。
+        if (direction === 1 && !this.displayed.has(unit.uid) && unit.x >= C.battle.spawnX - 1) {
+          x = Math.max(x, entryEdge + space / 2);
+        }
+        place(unit, x, rowY(unit));
+        entryEdge = this.sxOf(unit) + space / 2;
+        edge += space;
+        remaining -= space;
+      }
+    };
+    // 同一處的兩排共用前線，避免其中一排只有敵兵時，整排突然往左補空位。
+    const front = Math.max(left, ...heroes.map(h => this.px(h.x)));
+    const rear = Math.min(bossLeft, ...enemies.map(e => this.px(e.x)));
+    const sharedLine = Math.min(bossLeft - Math.max(...rows.map(r => span(r.before))) * scale,
+      Math.max(left + Math.max(...rows.map(r => span(r.allies))) * scale, (front + rear) / 2));
+    for (const { allies, before, after } of rows) {
+      const shared = visualLanes.has(allies[0]?.uid) || visualLanes.has(before[0]?.uid);
+      const midpoint = shared ? sharedLine :
+        ((allies.length ? this.px(allies[0].x) : left) + (before.length ? this.px(before[0].x) : bossLeft)) / 2;
+      const line = prep ? right : Math.min(bossLeft - span(before) * scale,
+        Math.max(left + span(allies) * scale, midpoint));
+      arrange(allies, -1, line, left);
+      arrange(before, 1, line, bossLeft);
+      arrange(after, 1, bossLeft + bossSpace * scale, right);
     }
-    const next = new Map<number, { ox: number; oy: number }>();
-    for (const p of ps) {
-      const cur = this.spread.get(p.uid) ?? { ox: 0, oy: 0 };
-      next.set(p.uid, { ox: cur.ox + (p.tx - cur.ox) * 0.18, oy: cur.oy + (p.ty - cur.oy) * 0.18 });
+    if (boss) {
+      const end = bossLeft + bossSpace * scale / 2;
+      const entry = this.entrance;
+      const start = width + bossSpace * scale / 2;
+      const x = entry?.uid === boss.uid ? end + (start - end) * (1 - entry.progress) ** 1.5 : end;
+      place(boss, x, height * 0.84);
     }
-    // 倒下的單位保留最後的偏移（屍體、飄字位置不會跳）
-    for (const [uid, o] of this.spread) if (!next.has(uid)) next.set(uid, o);
-    if (next.size > 300) for (const uid of [...next.keys()].slice(0, next.size - 300)) next.delete(uid);
-    this.spread = next;
+    // 倒下的角色與特效沿用最後站位，直到模擬移除該單位。
+    const present = new Set([...this.battle.heroes, ...this.battle.enemies].map(u => u.uid));
+    for (const uid of this.displayed.keys()) if (!present.has(uid)) this.displayed.delete(uid);
   }
 
   /** 腳下的影子：先全部畫完再畫角色，影子不會蓋到別人身上。跳起、前衝時影子跟著縮小變淡。 */
@@ -1355,12 +1665,16 @@ export class BattleView {
   }
 
   /** 腳下的影子：對準上一幀實際畫出來的腳底（差一幀看不出來）。 */
-  private drawShadows(_now: number) {
+  private enemyVisible(e: EnemyUnit, now: number) {
+    return e.alive || this.shots.some(s => s.killed && s.ev.toUid === e.uid && now - s.born < s.dur);
+  }
+
+  private drawShadows(now: number) {
     const { ctx } = this;
     ctx.save();
     ctx.fillStyle = '#1a0f06';
     const alive = new Set<number>();
-    for (const e of this.battle.enemies) if (e.alive) alive.add(e.uid);
+    for (const e of this.battle.enemies) if (this.enemyVisible(e, now)) alive.add(e.uid);
     for (const h of this.battle.heroes) if (h.alive) alive.add(h.uid);
     for (const [uid, f] of this.feet) {
       if (!alive.has(uid)) { this.feet.delete(uid); continue; }
@@ -1540,46 +1854,153 @@ export class BattleView {
     return defLeft;
   }
 
-  private drawHero(h: HeroUnit, now: number) {
+  private drawHero(h: HeroUnit, now: number, labels: (() => void)[]) {
     const hero = h.heroId ? HERO_BY_ID[h.heroId] : null;
-    const u = this.unit, size = u * (hero ? SZ.hero : SZ.troop);
+    const u = this.unit, size = this.sizeOf(h);
     const k = this.recoil(h.uid, now);
     const ps = this.pose(h.uid, h.range, now);
     const left = h.alive && this.facesLeft(h, this.battle.enemies, false);
     const dx = (left ? -ps.dx : ps.dx) * u + k.dx * u;
     const moving = h.alive && now - (this.lunge.get(h.uid) ?? 0) > 1200;
     const bob = Math.round(Math.abs(Math.sin(now / (moving ? 160 : 300) + h.uid))) * u;
-    let x = this.sxOf(h) + dx, y = this.syOf(h) - bob;
+    let x = this.sxOf(h) + Math.max(-u, Math.min(u, dx)), y = this.syOf(h) - bob;
     const raid = this.raids.get(h.uid);
     if (raid) {
       const progress = (now - raid.born) * Math.min(this.speed, 1.5) / 480;
       if (progress >= 1 || !h.alive) this.raids.delete(h.uid);
       else {
         const travel = Math.sin(progress * Math.PI);
-        x += (this.px(raid.x) - x) * travel;
-        y += (this.py(raid.y) - y) * travel;
+        x += Math.min(u, this.px(raid.x) - x) * travel;
+        y -= u * travel;
       }
     }
     const label = hero ? hero.name.slice(-1) : FACTIONS[h.faction].short;
     const art = hero ? loadImage(heroArt(hero.id)) : loadImage(`assets/soldiers/${h.faction}.png`);
     const strikeArt = ps.attack && h.alive ? loadImage(attackArt(hero?.id, h.faction)) : null;
     if (h.alive) this.feet.set(h.uid, { x, y: y + bob, size, lift: bob, art: strikeArt ?? art, flipped: left, alpha: 0.32 });
+    const look = hero && this.battle.setup.collection?.wearing[hero.id];
+    const ctx = this.ctx;
+    if (look && look !== 'plain') {
+      ctx.save();
+      const awakened = look === 'heaven' || look === 'monk';
+      const age = this.battle.time-h.bornAt;
+      const color = look === 'monk' ? '#eaa6ff' : look === 'rare' ? '#7bffff' : look === 'drunk' ? '#ff916e' : '#ffd35c';
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1,size/48);
+      if (awakened) {
+        // 像素羽翼隨入場展開，保留名字與血條的空間。
+        const pixel = Math.max(1,Math.round(size/34));
+        const spread = this.calm ? 1 : Math.min(1,age*2.5);
+        for (const side of [-1,1]) for (let row=0;row<4;row++) {
+          for (let i=0;i<10-row*2;i++) {
+            const ax = x+side*(6+i*spread)*pixel, ay=y-(12+Math.floor(i*.9)-row*2)*pixel;
+            ctx.fillStyle = i%3 ? color : '#fff5cc';
+            ctx.fillRect(Math.round(ax),Math.round(ay),pixel,pixel*2);
+          }
+        }
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x,y-size*.5,size*.36,0,Math.PI*2);
+        ctx.stroke();
+        for(let i=0;i<8;i++) {
+          const a=i*Math.PI/4 + (this.calm ? 0 : age*.55);
+          const r=size*(.41+(!this.calm && age<1 ? (1-age)*.42 : 0));
+          ctx.fillRect(x+r*Math.cos(a)-2,y-size*.5+r*Math.sin(a)-2,4,4);
+        }
+      }
+      ctx.filter = looks[look][1];
+    }
     this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: now - (this.flash.get(h.uid) ?? 0) < 70, ghost: !h.alive, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
+    if (look && look !== 'plain') ctx.restore();
     if (!h.alive) return;
     const ground = this.syOf(h);
-    this.hpBar(h.uid, x, y - size * (1 - artTop(art)) + 2, size, h.hp / h.maxHp, now, 'fish');
+    const head = y - size * (1 - artTop(art)) + 2;
     if (this.battle.time < (h.lassoUntil ?? 0)) this.drawLasso(x, y - size * 0.35, size, now);
-    if (!hero) return;
+    labels.push(() => {
+      this.hpBar(h.uid, x, head, size, h.hp / h.maxHp, now, 'fish');
+      const nameY = ground < this.py(50) ? head - Math.round(15 * this.tf) - size * 0.1 : ground - size * 0.08 + 2;
+      if (hero) {
+        this.drawHeroName(look === 'drunk' ? '醉武松' : look === 'monk' ? '花和尚' : hero.name, h.star, x, nameY, now);
+      } else if (h.soldierJob) {
+        const job = SOLDIER_JOBS[h.soldierJob];
+        this.drawSoldierTitle(`${job.icon} ${job.name}`, x, nameY, Math.max(11, Math.round(10 * this.tf)));
+      } else if (this.battle.soldierLevel(h.faction) === C.barracks.prices.length) {
+        this.drawSoldierTitle(`精銳${C.soldiers[h.faction].name}`, x, nameY, Math.max(10, Math.round(9 * this.tf)));
+      }
+    });
+  }
+
+  private drawSoldierTitle(text: string, x: number, y: number, size: number) {
     const { ctx } = this;
-    const text = `${hero.name}${'★'.repeat(h.star)}`;
-    ctx.font = `bold ${Math.round(11 * this.tf)}px ${SERIF}`;
+    ctx.save();
+    ctx.font = `bold ${size}px ${SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = '#1b1208';
-    ctx.fillText(text, x + 1, ground - size * 0.08 + 3);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#241308';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = '#e8f6ee';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  private drawHeroName(name: string, star: number, x: number, y: number, now: number) {
+    const { ctx } = this;
+    const fontSize = Math.round(11 * this.tf);
+    ctx.save();
+    ctx.font = `bold ${fontSize}px ${SERIF}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    if (star === 3) {
+      const width = ctx.measureText(name).width;
+      const base = y + fontSize * 0.48;
+      const flame = ctx.createLinearGradient(0, y - fontSize, 0, base);
+      flame.addColorStop(0.25, '#f03413');
+      flame.addColorStop(0.7, '#ff751e');
+      flame.addColorStop(1, '#ffcf5d');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const center = x + (i - 1) * width / 3;
+        const t = (this.calm ? 0 : now / 135) + i * 2.1;
+        const height = fontSize * (1.17 + 0.22 * Math.sin(t));
+        const lean = fontSize * 0.17 * Math.sin(t + 0.9);
+        const half = fontSize * 0.36;
+        ctx.moveTo(center - half, base);
+        ctx.bezierCurveTo(center - half, base - height * 0.45, center + lean - half, base - height * 0.42, center + lean, base - height);
+        ctx.bezierCurveTo(center + lean - half * 0.12, base - height * 0.48, center + half, base - height * 0.67, center + half, base);
+        ctx.closePath();
+      }
+      ctx.strokeStyle = '#a0300c';
+      ctx.lineWidth = Math.max(1, fontSize * 0.09);
+      ctx.stroke();
+      ctx.fill();
+    } else if (star === 2) {
+      ctx.strokeStyle = '#ffcb55';
+      ctx.lineWidth = fontSize * 0.32;
+      ctx.shadowColor = '#ffb000';
+      ctx.shadowBlur = fontSize * 0.65 * ctx.getTransform().a;
+      ctx.strokeText(name, x, y);
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.lineWidth = Math.max(2, fontSize * 0.18);
+    ctx.strokeStyle = '#241308';
+    ctx.strokeText(name, x, y);
     ctx.fillStyle = '#fff7e0';
-    ctx.fillText(text, x, ground - size * 0.08 + 2);
-    ctx.textAlign = 'left';
+    if (star === 2) {
+      ctx.fillStyle = '#ffdf7a';
+    } else if (star === 3) {
+      const heat = ctx.createLinearGradient(0, y + fontSize * 0.2, 0, y + fontSize);
+      heat.addColorStop(0, '#fff9d2');
+      heat.addColorStop(1, '#ff9c45');
+      ctx.fillStyle = heat;
+    }
+    ctx.fillText(name, x, y);
+    ctx.restore();
   }
 
   /** 扈三娘的紅綿套索：套在好漢身上的紅繩圈（會微微晃動） */
@@ -1600,7 +2021,7 @@ export class BattleView {
     ctx.restore();
   }
 
-  private drawEnemy(e: EnemyUnit, now: number) {
+  private drawEnemy(e: EnemyUnit, now: number, labels: (() => void)[]) {
     const u = this.unit;
     const size = this.sizeOf(e);
     const k = this.recoil(e.uid, now);
@@ -1609,7 +2030,7 @@ export class BattleView {
     const left = this.facesLeft(e, this.battle.heroes, true);
     const dx = (left ? -ps.dx : ps.dx) * u * (e.boss ? 0.6 : 1) + k.dx * u * heavyBody;
     const step = Math.round(Math.abs(Math.sin(now / 160 + e.uid))) * u;
-    const x = this.sxOf(e) + dx, y = this.syOf(e) - (e.engaged ? 0 : step);
+    const x = this.sxOf(e) + Math.max(-u, Math.min(u, dx)), y = this.syOf(e) - (e.engaged ? 0 : step);
     const color = e.boss ? '#2b2b2b' : e.def.tags.includes('ship') ? '#1f4e79' : e.def.tags.includes('beast') ? '#7a5a3a' : '#6d4c41';
     const lift = e.engaged ? 0 : step;
     const art = (ps.attack ? loadImage(enemyAttackArt(e.def.id)) : null) ?? loadImage(enemyArt(e.def.id));
@@ -1617,7 +2038,10 @@ export class BattleView {
     this.drawSprite(x, y, size, { color, label: e.def.name.slice(0, 1), art, flipped: left, flashed: now - (this.flash.get(e.uid) ?? 0) < 70, squash: k.squash * heavyBody, rot: ps.rot * (e.boss ? 0.5 : 1), sx: ps.sx, sy: ps.sy, smear: ps.smear });
     const ground = this.syOf(e);
     // 魔王的血條改在畫面上方（drawBossBar），頭頂不再畫小血條
-    if (!e.boss) this.hpBar(e.uid, x, y - size * (1 - artTop(loadImage(enemyArt(e.def.id)))) + 2, size, e.hp / e.maxHp, now, 'leg');
+    if (!e.boss) {
+      const head = y - size * (1 - artTop(loadImage(enemyArt(e.def.id)))) + 2;
+      labels.push(() => this.hpBar(e.uid, x, head, size, e.hp / e.maxHp, now, 'leg'));
+    }
     if (e.boss) {
       const { ctx } = this;
       ctx.font = `bold ${Math.round(13 * this.tf)}px ${SERIF}`;

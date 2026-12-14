@@ -17,7 +17,7 @@ export const TIANSHU: Tianshu[] = [
   { id: 'tiangang', name: '天罡篇', desc: '帥旗出現機率加倍', kind: 'economy', tian: true },
   { id: 'qiandai', name: '錢袋篇', desc: '每波結束，身上剩下的銀兩每 10 兩生 2 兩利息（最多 8 兩）', kind: 'economy' },
   { id: 'nuoyi', name: '挪移篇', desc: '每波微移次數 +1', kind: 'economy' },
-  { id: 'juyi', name: '聚義篇', desc: '場上單位上限 +1', kind: 'power', tian: true },
+  { id: 'juyi', name: '聚義篇', desc: '武將名額 +1', kind: 'power', tian: true },
   { id: 'xingxiu', name: '星宿篇', desc: '武將每升一星，攻擊與血量倍率 1.6→1.8', kind: 'power', tian: true },
   { id: 'jintang', name: '金湯篇', desc: '寨門城防立刻回滿', kind: 'power' },
   { id: 'atk_bu', name: '虎賁篇', desc: '步軍攻擊 +25%', kind: 'power' },

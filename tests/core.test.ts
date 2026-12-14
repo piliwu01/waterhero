@@ -3,7 +3,7 @@ import { C } from '../src/data/constants';
 import { HEROES, INITIAL_HEROES } from '../src/data/heroes';
 import { BONDS, bondValue } from '../src/data/bonds';
 import { VOLUMES } from '../src/data/volumes';
-import { Battle, emptyBuffs, type BattleEvent } from '../src/core/battle';
+import { Battle, emptyBuffs, type BattleSetup, type BattleEvent } from '../src/core/battle';
 import { ULTIMATES, ULT_KIND_NAME } from '../src/data/ultimates';
 import { QuizDeck, scoreAnswer, questionVolume, type Question } from '../src/core/quiz';
 import { Rng } from '../src/core/rng';
@@ -17,6 +17,7 @@ import { TIANSHU_BY_ID } from '../src/data/tianshu';
 import { combineMods, TERRAIN, WEATHER, WEATHER_IDS, type FieldMods } from '../src/data/terrain';
 import { HALL_BY_ID, meritPoints } from '../src/data/hall';
 import { buyHall, freshSave } from '../src/save/save';
+import { SOLDIER_JOBS, type SoldierJob } from '../src/data/soldierJobs';
 
 const T = (faction: FactionId): Cell => ({ kind: 'troop', faction });
 const H = (heroId: string): Cell => ({ kind: 'hero', heroId, faction: HERO_BY_ID[heroId].faction });
@@ -209,7 +210,7 @@ describe('武將與升星', () => {
 });
 
 describe('戰鬥', () => {
-  const setup = (generals: { heroId: string; copies: number }[], extra = {}) => ({
+  const setup = (generals: BattleSetup['generals'], extra = {}) => ({
     generals,
     spawns: [{ enemy: 'wolf', count: 3, delay: 0, gap: 1 }],
     scale: 1,
@@ -268,14 +269,96 @@ describe('戰鬥', () => {
     expect(b.bossRemaining).toBe(enemy === 'tiger');
   });
 
-  it('隱形前線：沒打倒對方前，敵我都不會越過對方最前面的人', () => {
+  it('換列支援途中雙方不能普攻，抵達後才能交戰', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 35, y: 80 }], {
+      spawns: [{ enemy: 'wolf', count: 1, delay: 0, gap: 1 }],
+    }), new Rng(7));
+    while (!b.enemies.length && b.time < 5) b.step();
+    const h = b.heroes[0], e = b.enemies[0];
+    e.x = h.x + C.battle.meleeGap;
+    e.cd = h.cd = 0;
+    expect(h.y).toBeGreaterThan(e.y);
+    while (h.y !== e.y && b.time < 5) {
+      expect(h.lastAttack).toBe(-1);
+      expect(e.lastAttack).toBe(-1);
+      b.step();
+    }
+    expect(h.y).toBe(e.y);
+    expect(e.lastAttack).toBeGreaterThan(0);
+  });
+
+  it('兩列分別交戰，同列後方近戰進入射程即可一起攻擊', () => {
+    const b = new Battle(setup([
+      { heroId: 'wusong', copies: 1, x: 35, y: 20 },
+      { heroId: 'linchong', copies: 1, x: 25, y: 20 },
+      { heroId: 'likui', copies: 1, x: 35, y: 80 },
+    ], { scale: 10, spawns: [{ enemy: 'wolf', count: 2, delay: 0, gap: 0 }] }), new Rng(5));
+    while (b.enemies.length < 2 && b.time < 5) b.step();
+    for (const e of b.enemies) { e.x = 43; e.cd = 0; }
+    const [front, reserve, lower] = b.heroes;
+    front.cd = reserve.cd = lower.cd = 0;
+    b.step();
+    const hits = b.drainEvents().filter(ev => ev.t === 'hit');
+    expect(hits).toHaveLength(4);
+    for (const hit of hits) {
+      const units = [...b.heroes, ...b.enemies];
+      expect(units.find(u => u.uid === hit.fromUid)?.y).toBe(units.find(u => u.uid === hit.toUid)?.y);
+    }
+    expect(reserve.lastAttack).toBe(-1);
+    for (let i = 0; i < 100 && reserve.lastAttack < 0; i++) b.step();
+    expect(front.alive).toBe(true);
+    expect(reserve.lastAttack).toBeGreaterThan(0);
+  });
+
+  it('清場模式下，晚到的小兵不被魔王擋在佇列後方', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1 }], {
+      bossAfterClearSeconds: 0.65,
+      spawns: [{ enemy: 'tiger', count: 1, delay: 0, gap: 1 }, { enemy: 'wolf', count: 1, delay: 0.2, gap: 1 }],
+    }), new Rng(3));
+    while (b.time < 2) b.step();
+    expect(b.enemies.map(e => e.def.id)).toEqual(['wolf']);
+  });
+
+  it('分階段出兵：小兵存活時頭目等待，清場後保留轉場時間', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1 }], {
+      bossAfterClearSeconds: 0.65,
+      spawns: [{ enemy: 'wolf', count: 1, delay: 0, gap: 1 }, { enemy: 'tiger', count: 1, delay: 0, gap: 1 }],
+    }), new Rng(3));
+    while (b.time < 2) b.step();
+    expect(b.enemies).toHaveLength(1);
+    b.enemies[0].alive = false;
+    const cleared = b.time;
+    while (b.time < cleared + 0.6) b.step();
+    expect(b.done).toBe(false);
+    expect(b.enemies).toHaveLength(1);
+    while (b.time < cleared + 0.8) b.step();
+    expect(b.enemies[1]?.def.id).toBe('tiger');
+  });
+
+  it('武松和三名步兵同列圍攻猛虎，四人都能持續出手', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 35, y: 80 }], {
+      soldiers: [28, 21, 14].map(x => ({ faction: 'bu', x, y: 80 })),
+      spawns: [{ enemy: 'tiger', count: 1, delay: 0, gap: 1 }],
+      bossScale: 1,
+      buffs: { ...emptyBuffs(), armor: true },
+    }), new Rng(8));
+    while (!b.done && b.time < 14 && b.heroes.some(h => h.hits < 2)) b.step();
+    expect(b.heroes).toHaveLength(4);
+    expect(b.heroes.every(h => h.hits >= 2)).toBe(true);
+    expect(b.heroes[0].alive).toBe(true);
+    expect(b.enemies[0].alive).toBe(true);
+  });
+
+  it('隱形前線：各列分別維持敵我間距', () => {
     for (const seed of [1, 2, 3]) {
       const b = new Battle(setup([{ heroId: 'luzhishen', copies: 1 }, { heroId: 'huarong', copies: 1 }, { heroId: 'wusong', copies: 1 }]), new Rng(seed));
       while (!b.done) {
         b.step();
         const hs = b.heroes.filter((h) => h.alive), es = b.enemies.filter((e) => e.alive);
         if (!hs.length || !es.length) continue;
-        expect(Math.min(...es.map(e => e.x)) - Math.max(...hs.map(h => h.x))).toBeGreaterThanOrEqual(C.battle.frontGap - 1e-8);
+        for (const h of hs) for (const e of es) {
+          if (h.y === e.y || e.boss) expect(e.x - h.x).toBeGreaterThanOrEqual(C.battle.frontGap - 1e-8);
+        }
       }
     }
   });
@@ -645,7 +728,7 @@ describe('一卷流程', () => {
     if (run.phase === 'quiz') expect(run.nudgesLeft).toBe(C.slot.nudgesPerWave);
   });
 
-  it('場上 5 人：滿員連線不出小兵（改發銀兩），新武將讓小兵退場', () => {
+  it('武將與小兵各佔自己的名額，小兵滿員仍可召喚武將', () => {
     const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(32));
     answerAll(run);
     const b = run.finishQuiz();
@@ -653,22 +736,24 @@ describe('一卷流程', () => {
     run.grid = Array(9).fill(T('bu'));
     const before = run.silver;
     run.collect();
-    expect(b.aliveCount).toBe(C.army.fieldCap);
-    expect(run.overflowTroops).toBe(8 - C.army.fieldCap);
-    expect(run.silver - before).toBe(8 * C.slot.lineSilver + (8 - C.army.fieldCap) * C.slot.overflowSilver);
+    expect(b.soldierCount).toBe(C.army.soldierCap);
+    expect(run.overflowTroops).toBe(8 - C.army.soldierCap);
+    expect(run.silver - before).toBe(8 * C.slot.lineSilver + (8 - C.army.soldierCap) * C.slot.overflowSilver);
+    const soldiers = b.heroes.map(h => h.uid);
     run.silver += 100;
     run.doSpin();
     run.grid = [H('wusong'), T('bu'), T('bu'), E, E, E, E, E, E];
     run.collect();
-    expect(b.aliveCount).toBe(C.army.fieldCap);
-    expect(b.heroes.filter((h) => h.alive && h.heroId)).toHaveLength(1);
+    expect(b.generalCount).toBe(1);
+    expect(b.soldierCount).toBe(C.army.soldierCap);
+    expect(b.heroes.filter(h => !h.heroId).map(h => h.uid)).toEqual(soldiers);
   });
 
   it('武將超過上限要選一位被吸收，張數轉給另一位', () => {
     const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(33));
     answerAll(run);
     const b = run.finishQuiz();
-    const ids = ['luzhishen', 'shixiu', 'linchong', 'suochao', 'ruanxiaoer', 'wuyong'];
+    const ids = ['luzhishen', 'shixiu', 'linchong', 'suochao'];
     for (const id of ids) { run.army.absorb(id); b.summonGeneral(id, 1); }
     expect(run.needsMerge).toBe(true);
     expect(run.canSpin).toBe(false);
@@ -865,7 +950,159 @@ describe('規則篇天書', () => {
   });
 });
 
-describe('借鏡新增：緊急敲鐘、超限出戰、印記、鎖定、招安令、錢袋、天書稀有度、聚義廳', () => {
+describe('本波軍心', () => {
+  it.each([[0, 0.3], [1, 0.6], [2, 0.8], [3, 1], [4, 1.2], [5, 1.5]])('答對 %i 題時依題數設定攻擊倍率', (correct, mult) => {
+    const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(17));
+    const answerRound = (count: number) => {
+      while (run.currentQuestion) run.answer(run.answers.length < count ? run.currentQuestion.answer : null);
+    };
+    answerRound(correct);
+    expect(run.waveCorrect).toBe(correct);
+    expect(run.waveAttackMultiplier).toBeCloseTo(mult);
+    const battle = run.finishQuiz();
+    expect(battle.setup.allyAttackMultiplier).toBeCloseTo(mult);
+    run.startBattle();
+    battle.done = true;
+    run.endBattle();
+    answerRound(3);
+    expect(run.finishQuiz().setup.allyAttackMultiplier).toBe(1);
+  });
+
+  it('武將、開戰後補進的小兵和持續傷害都只套用一次軍心倍率', () => {
+    const attacks = (allyAttackMultiplier: number) => {
+      const battle = new Battle({
+        generals: [{ heroId: 'qinming', copies: 4, x: 35, y: 20 }],
+        spawns: [{ enemy: 'wolf', count: 1, delay: 0, gap: 0 }],
+        scale: 100, gateHp: 20, weaknessRevealed: false, buffs: emptyBuffs(), manualUlt: true, allyAttackMultiplier,
+      }, new Rng(18));
+      while (!battle.enemies.length && !battle.done) battle.step();
+      const [hero] = battle.heroes, [enemy] = battle.enemies;
+      const soldier = battle.summonSoldier('bu', { x: 35, y: 20 })!;
+      enemy.x = 42;
+      enemy.stunUntil = 999;
+      hero.cd = soldier.cd = 0;
+      battle.step();
+      const hit = (fromUid: number) => battle.events.find((ev): ev is Extract<BattleEvent, { t: 'hit' }> => ev.t === 'hit' && ev.fromUid === fromUid)!.dmg;
+      const normal = [hit(hero.uid), hit(soldier.uid)];
+      battle.drainEvents();
+      expect(battle.castUltManual('qinming')).toBe(true);
+      hero.cd = soldier.cd = 99;
+      while (battle.time < enemy.burn!.next && !battle.events.some(ev => ev.t === 'hit')) battle.step();
+      return { hits: [...normal, hit(hero.uid)], hp: [hero.maxHp, soldier.maxHp] };
+    };
+    const base = attacks(1);
+    for (const mult of C.battleReadiness) {
+      const result = attacks(mult);
+      for (const [i, hit] of base.hits.entries()) expect(result.hits[i]).toBeCloseTo(hit * mult);
+      expect(result.hp).toEqual(base.hp);
+    }
+  });
+});
+
+describe('宋代兵種轉職', () => {
+  it('滿級後可免費轉職，每卷同兵種一名，陣亡後下一波仍保留職業及練兵加成', () => {
+    const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(42));
+    const answerRemaining = () => {
+      while (run.currentQuestion) run.answer(run.currentQuestion.answer);
+    };
+    answerRemaining();
+    const b = run.finishQuiz();
+    const soldier = b.summonSoldier('bu', { x: 29, y: 80 })!;
+    const other = b.summonSoldier('bu')!;
+    expect(() => run.promoteSoldier(soldier.uid, 'shield')).toThrow();
+    run.silver = 100;
+    for (const _ of C.barracks.prices) run.upgradeBarracks('bu');
+    const silver = run.silver, atk = soldier.atk, hp = soldier.maxHp;
+    expect(() => run.promoteSoldier(soldier.uid, 'lancer')).toThrow();
+    run.promoteSoldier(soldier.uid, 'shield');
+    expect(run.silver).toBe(silver);
+    expect(() => run.promoteSoldier(other.uid, 'spear')).toThrow();
+    run.startBattle();
+    soldier.guardHits = 0;
+    soldier.alive = false;
+    b.done = true;
+    run.endBattle();
+    answerRemaining();
+    const next = run.finishQuiz();
+    expect(next.heroes.find(h => h.soldierJob === 'shield')).toMatchObject({ alive: true, homeX: 29, homeY: 80, guardHits: 3, atk, hp });
+    expect(run.eligibleSoldiers).toHaveLength(0);
+  });
+
+  const duel = (job: SoldierJob, enemy: string, terrain?: BattleSetup['terrain'], distance = 8) => {
+    const b = new Battle({
+      generals: [], soldiers: [{ faction: SOLDIER_JOBS[job].faction, x: 32, y: 20, job }],
+      spawns: [{ enemy, count: 1, delay: 0, gap: 0 }],
+      gateHp: 20, scale: 10, weaknessRevealed: false, buffs: emptyBuffs(), terrain,
+    }, new Rng(42));
+    while (!b.enemies.length && !b.done) b.step();
+    const [h] = b.heroes, [e] = b.enemies;
+    h.x = 32; e.x = 32 + distance;
+    return { b, h, e };
+  };
+
+  it('牌手前三次減傷，槍手能隔著前排刺中騎兵', () => {
+    const { b, h, e } = duel('shield', 'villager');
+    const loss = [];
+    h.hp = 1000;
+    for (let i = 0; i < 4; i++) {
+      const hp = h.hp;
+      h.cd = 99; e.cd = 0;
+      b.step();
+      loss.push(hp - h.hp);
+    }
+    expect(loss[0]).toBeCloseTo(loss[3] * 0.65);
+    expect(loss[2]).toBeCloseTo(loss[0]);
+    const spear = duel('spear', 'cavalry', 'plain', 12);
+    const front = spear.b.summonSoldier('bu', { x: 36, y: 20 })!;
+    front.cd = 99;
+    spear.h.cd = 0;
+    spear.e.stunUntil = 999;
+    const hp = spear.e.hp;
+    spear.b.step();
+    expect(spear.h.hits).toBe(1);
+    expect(hp - spear.e.hp).toBeCloseTo(spear.h.atk * 1.35 * (1 - spear.e.def.armor));
+  });
+
+  it('槍騎手的平原首擊更強，弓箭手出手快、神臂弩手打重甲更有力', () => {
+    const charge = duel('lancer', 'villager', 'plain');
+    const damage = ({ b, h, e }: ReturnType<typeof duel>) => {
+      const hp = e.hp;
+      h.cd = 0; e.stunUntil = 999;
+      b.step();
+      return hp - e.hp;
+    };
+    const first = damage(charge), second = damage(charge);
+    expect(first).toBeCloseTo(second * 1.8);
+    const bow = duel('archer', 'shield'), crossbow = duel('crossbow', 'shield');
+    expect(bow.h.interval).toBeLessThan(crossbow.h.interval);
+    expect(damage(crossbow)).toBeCloseTo(crossbow.h.atk * (1 - crossbow.e.def.armor / 2));
+    expect(damage(bow)).toBeCloseTo(bow.h.atk * (1 - bow.e.def.armor));
+  });
+
+  it('騎射手射得更遠且換列更快，走舸與鬥艦在水泊發揮專長', () => {
+    const horse = duel('horseArcher', 'villager');
+    const archer = duel('archer', 'villager');
+    const cutter = duel('cutter', 'villager', 'marsh');
+    const cutterOnLand = duel('cutter', 'villager', 'plain');
+    expect(horse.h.range).toBeGreaterThan(C.soldiers.ma.range);
+    const move = ({ b, h }: ReturnType<typeof duel>) => {
+      h.y = 80;
+      b.step();
+      return 80 - h.y;
+    };
+    expect(move(horse)).toBeGreaterThan(move(archer));
+    expect(move(cutter)).toBeGreaterThan(move(cutterOnLand));
+    for (const terrain of ['marsh', 'plain'] as const) {
+      const { b, h, e } = duel('warship', 'villager', terrain);
+      h.cd = 0; e.stunUntil = 999;
+      b.step();
+      expect(h.hits).toBe(1);
+      expect(e.slowUntil > b.time).toBe(terrain === 'marsh');
+    }
+  });
+});
+
+describe('緊急敲鐘、武將名額、印記、鎖定、招安令、錢袋、天書稀有度、聚義廳', () => {
   const prep = (seed: number, hall = {}) => {
     const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(seed), hall);
     if (run.tianshuOffers.length) run.chooseTianshu(run.tianshuOffers[0]);
@@ -887,33 +1124,33 @@ describe('借鏡新增：緊急敲鐘、超限出戰、印記、鎖定、招安�
       const n = b.aliveCount;
       run.collect();
       expect(run.silver).toBeGreaterThanOrEqual(before - cost);
-      if (n < b.fieldCap) expect(b.aliveCount).toBe(n + 1);
+      expect(b.aliveCount).toBe(n + 1);
     }
     expect(run.canEmergencySpin).toBe(false);
     expect(() => run.emergencySpin()).toThrow();
   });
 
-  it('超限出戰：武將超過上限的那一波可以直接開戰，下一波一定要先吸收', () => {
+  it('武將滿員時新武將在名冊等待，吸收後填補武將空位，小兵照常上陣', () => {
     const { run, b } = prep(102);
     run.silver = 0;
-    const ids = HEROES.map((x) => x.id).slice(0, run.fieldCap + 1);
+    const ids = HEROES.map((x) => x.id).slice(0, run.generalCap + 1);
     run.unlocked = ids;
+    [0, 1, 2].forEach(() => b.summonSoldier('bu'));
     for (const id of ids) { run.grid = [T(HERO_BY_ID[id].faction), H(id), T(HERO_BY_ID[id].faction), E, E, E, E, E, E]; run.collected = false; run.collect(); }
     expect(run.needsMerge).toBe(true);
-    expect(run.canOvercap).toBe(true);
+    expect(b.generalCount).toBe(run.generalCap);
+    expect(b.soldierCount).toBe(run.soldierCap);
+    expect(b.heroes.some(h => h.heroId === ids.at(-1))).toBe(false);
     expect(run.canSpin).toBe(false);
-    for (const id of run.pendingBranch) run.chooseBranch(id, false);
-    run.startBattle();
-    b.done = true;
-    run.endBattle();
-    if (run.phase !== 'quiz') return;
-    while (run.currentQuestion) run.answer(run.currentQuestion.answer);
-    run.finishQuiz();
-    expect(run.canOvercap).toBe(false);
     expect(() => run.startBattle()).toThrow();
     const [a, c] = run.army.list().map((g) => g.heroId);
     run.mergeGeneral(a, c);
     expect(run.needsMerge).toBe(false);
+    expect(b.generalCount).toBe(run.generalCap);
+    expect(b.heroes.some(h => h.heroId === ids.at(-1))).toBe(true);
+    expect(b.soldierCount).toBe(run.soldierCap);
+    for (const id of run.pendingBranch) run.chooseBranch(id, false);
+    run.startBattle();
   });
 
   it('鎖定：鎖定的武將不能被吸收', () => {
@@ -1107,32 +1344,32 @@ describe('銀兩連線', () => {
 });
 
 describe('中頭目', () => {
-  it('敵軍數量照老師的規劃（10 波）：一般波 8 人以內，只有軍團波和最終決戰破 8 人', async () => {
+  it('六波出兵由少量敵人起步，審判波人數最多，魔王波帶六名部下', async () => {
     const { VOLUMES } = await import('../src/data/volumes');
     const { BOSSES } = await import('../src/data/enemies');
     const n = (w: { enemy: string; count: number }[], boss: boolean) => w.filter((g) => !!BOSSES[g.enemy] === boss).reduce((a, g) => a + g.count, 0);
     for (const v of VOLUMES) {
-      v.waves.forEach((w, i) => { if (i !== 4 && i !== 9) expect(n(w, false) + n(w, true), `${v.title} 第${i + 1}波`).toBeLessThanOrEqual(8); });
-      for (const i of [0, 1, 2]) { expect(n(v.waves[i], false), `${v.title} 第${i + 1}波`).toBeGreaterThanOrEqual(3); expect(n(v.waves[i], false)).toBeLessThanOrEqual(5); }
-      for (const i of [3, 6, 7, 8]) { expect(n(v.waves[i], false), `${v.title} 第${i + 1}波`).toBeGreaterThanOrEqual(6); expect(n(v.waves[i], false)).toBeLessThanOrEqual(8); }
-      expect(n(v.waves[4], false)).toBeGreaterThanOrEqual(10);
-      expect(n(v.waves[4], false)).toBeLessThanOrEqual(16);
+      expect(v.waves.slice(0, 3).map((w) => n(w, false)), `${v.title} 前 3 波`).toEqual([2, 3, 3]);
+      expect(v.waves[0], `${v.title} 第 1 波分批出場`).toMatchObject([{ count: 2, gap: 3.5 }]);
+      expect(n(v.waves[3], false)).toBeGreaterThanOrEqual(10);
+      expect(n(v.waves[3], false)).toBeLessThanOrEqual(11);
+      expect(n(v.waves[3], true)).toBe(0);
+      expect(n(v.waves[4], false)).toBeGreaterThanOrEqual(5);
+      expect(n(v.waves[4], false)).toBeLessThanOrEqual(6);
       expect(n(v.waves[5], true)).toBe(1);
-      expect(n(v.waves[5], false)).toBe(4);
-      expect(n(v.waves[9], true)).toBe(1);
-      expect(n(v.waves[9], false)).toBe(8);
+      expect(n(v.waves[5], false)).toBe(6);
     }
   });
 
-  it('每一卷第 6 波都有一位中頭目，最後一波才是魔王', async () => {
+  it('每一卷第 3 波都有一位中頭目，最後一波才是魔王', async () => {
     const { VOLUMES } = await import('../src/data/volumes');
     const { BOSSES } = await import('../src/data/enemies');
     for (const v of VOLUMES) {
-      const mids = v.waves[5].filter((g) => BOSSES[g.enemy]?.mid);
+      const mids = v.waves[C.midBossWave].filter((g) => BOSSES[g.enemy]?.mid);
       expect(mids, v.title).toHaveLength(1);
       expect(mids[0].count).toBe(1);
       expect(BOSSES[v.boss].mid).toBeFalsy();
-      expect(v.waves[9].some((g) => g.enemy === v.boss)).toBe(true);
+      expect(v.waves.at(-1)?.some((g) => g.enemy === v.boss)).toBe(true);
     }
   });
 
@@ -1175,7 +1412,7 @@ describe('中頭目', () => {
 });
 
 describe('★★★ 絕技', () => {
-  const setup = (generals: { heroId: string; copies: number }[], extra = {}) => ({
+  const setup = (generals: BattleSetup['generals'], extra = {}) => ({
     generals,
     spawns: [{ enemy: 'wolf', count: 5, delay: 0, gap: 0.3 }],
     scale: 3,
@@ -1267,7 +1504,7 @@ describe('★★★ 絕技', () => {
 });
 
 describe('開場懸賞令', () => {
-  it('每卷的魔王與第 4 波頭目都有懸賞文字', async () => {
+  it('每卷的魔王與中頭目都有懸賞文字', async () => {
     const { WANTED } = await import('../src/data/bounties');
     const { BOSSES } = await import('../src/data/enemies');
     for (const v of VOLUMES) {

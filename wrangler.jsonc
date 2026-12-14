@@ -1,0 +1,9 @@
+{
+  "name": "waterhero",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-10-20",
+  "assets": { "directory": "./.wrangler/site", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "services": [{ "binding": "ACCOUNTS", "service": "chinese-raid" }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "ClassRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClassRoom"] }]
+}

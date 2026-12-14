@@ -17,7 +17,7 @@ export const HALL: HallUpgrade[] = [
   { id: 'zhaiqiang', name: '寨牆', desc: '寨門城防上限 +2', costs: [3, 5, 8] },
   { id: 'jiaotou', name: '教頭', desc: '小兵攻擊與血量 +10%', costs: [4, 7] },
   { id: 'qiaojiang', name: '巧匠', desc: '每波微移次數 +1', costs: [6] },
-  { id: 'juyi', name: '聚義堂', desc: '場上單位上限 +1', costs: [12] },
+  { id: 'juyi', name: '聚義堂', desc: '武將名額 +1', costs: [12] },
 ];
 
 export const HALL_BY_ID = Object.fromEntries(HALL.map((u) => [u.id, u])) as Record<HallId, HallUpgrade>;

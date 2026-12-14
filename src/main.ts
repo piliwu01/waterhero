@@ -1,8 +1,14 @@
+import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
 import './theme-guofeng.css';
 import './theme-pixel.css';
 import './theme-title.css';
+import './theme-battle.css';
+import './atlas.css';
+import type { Journey } from './ui/campaignMap';
 import { FALLBACK_QUESTIONS } from './core/fallback-questions';
+import { chapterQuestions } from './data/chapters';
+import { VOLUMES } from './data/volumes';
 import type { Question } from './core/quiz';
 import type { Volume } from './data/types';
 import { getStorage, loadSave, writeSave } from './save/save';
@@ -49,7 +55,8 @@ async function boot() {
   const root = document.getElementById('app')!;
   const { storage, persistent } = getStorage();
   const { data: save, reset } = loadSave(storage);
-  const { questions, fallback } = await loadQuestions();
+  const { questions: bank, fallback } = await loadQuestions();
+  const questions = [...bank, ...chapterQuestions().filter(q => !bank.some(item => item.id === q.id))];
   const notices: string[] = [];
   if (fallback) notices.push('目前使用內建的 10 題範例題，請老師匯入題庫。');
   if (!persistent) notices.push('這個瀏覽器不能存檔（可能是無痕模式），這次的進度不會保存。');
@@ -59,15 +66,23 @@ async function boot() {
   };
 
   let game: GameScreen | null = null;
-  const showLobby = () => {
+  let disposeMap: (() => void) | undefined;
+  const showLobby = (journey?: Journey) => {
+    disposeMap?.();
     game?.destroy();
     game = null;
-    lobby(root, { save, questions, notices, start, persist });
+    disposeMap = lobby(root, { save, questions, notices, start, persist }, journey);
     window.scrollTo(0, 0);
   };
-  const start = (v: Volume) => {
+  const start = (v: Volume) => crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
+  const begin = (v:Volume,reward?:Reward) => {
     game?.destroy();
-    game = new GameScreen(root, v, { save, persist, questions, exit: showLobby, retry: () => start(v) });
+    disposeMap?.();
+    disposeMap = undefined;
+    const replay = save.cleared.includes(v.id);
+    const next = VOLUMES.find(other => other.id === v.id + 1);
+    game = new GameScreen(root, v, { reward, save, persist, questions, exit: () => showLobby(!replay && save.cleared.includes(v.id) ? {from:v.id} : undefined), retry: () => start(v),
+      next: next ? () => showLobby({from:v.id, arrive:()=>start(next)}) : undefined });
     window.scrollTo(0, 0);
   };
   // 開發模式：讓自動測試可以快轉戰鬥

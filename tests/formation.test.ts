@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Battle, emptyBuffs } from '../src/core/battle';
+import { Rng } from '../src/core/rng';
+import { BattleView } from '../src/render/battleView';
+
+function makeView(width: number, battle: Battle) {
+  const canvas = {
+    getBoundingClientRect: () => ({ width, height: width === 390 ? 320 : 600 }),
+    getContext() {}, addEventListener() {}, style: {},
+  } as unknown as HTMLCanvasElement;
+  const resize = vi.spyOn(BattleView.prototype, 'resize').mockImplementation(() => {});
+  try {
+    return new BattleView(canvas, battle, 'jingyang', () => {});
+  } finally {
+    resize.mockRestore();
+  }
+}
+
+function scenario(width: number, allies: number, foes: number, enemy = 'shield') {
+  const battle = new Battle({
+    generals: ['wusong', 'linchong', 'likui'].slice(0, allies).map((heroId, i) =>
+      ({ heroId, copies: 1, x: 35 - 10 * (i % 2), y: i === 2 ? 80 : 20 })),
+    spawns: [{ enemy, count: foes, delay: 0, gap: 0.6 }],
+    scale: 1, buffs: emptyBuffs(), gateHp: 20, weaknessRevealed: false,
+  }, new Rng(5));
+  return { battle, view: makeView(width, battle) };
+}
+
+describe('最後一擊特寫', () => {
+  it.each([['shield', 800, 450], ['leopard', 1200, 900], ['tiger', 1200, 900]] as const)(
+    '%s 等命中後慢放 %i 毫秒再結算', (enemy, duration, life) => {
+      const { battle, view } = scenario(390, 1, 1, enemy);
+      while (!battle.enemies.length) battle.step();
+      const target = battle.enemies[0];
+      target.x = battle.heroes[0].x + 8;
+      target.hp = 1;
+      battle.heroes[0].cd = 0;
+      battle.step();
+      expect(battle.endReason).toBe('cleared');
+      view['consume'](battle.drainEvents(), 100);
+      const finish = view['finish']!;
+      expect(finish.target).toBe(target);
+      expect(finish.impact).toBeNull();
+      expect(view['enemyVisible'](target, 110)).toBe(true);
+      finish.impact = 250;
+      expect(view['finishing'](250 + duration - 1)).toBe(true);
+      expect(view['finishing'](250 + duration)).toBe(false);
+      expect(view['sceneTime'](250 + duration / 2)).toBeLessThan(250 + life / 2);
+      expect(view['sceneTime'](250 + duration)).toBe(250 + life);
+    });
+
+  it('場上暫時清空但還有援軍時不觸發', () => {
+    const { battle, view } = scenario(390, 1, 2);
+    while (!battle.enemies.length) battle.step();
+    battle.enemies[0].hp = 1;
+    battle.enemies[0].x = battle.heroes[0].x + 8;
+    battle.heroes[0].cd = 0;
+    battle.step();
+    expect(battle.enemies[0].alive).toBe(false);
+    expect(battle.enemiesLeft).toBe(1);
+    view['consume'](battle.drainEvents(), 100);
+    expect(view['finish']).toBeNull();
+  });
+});
+
+describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
+  it.each([[1, 3], [3, 3], [1, 10], [3, 10]])('%i 對 %i 接敵、換排和補位不跳格', (a, b) => {
+    const { battle, view } = scenario(width, a, b);
+    const prev = new Map<number, [number, number]>();
+    let max = 0;
+    while (!battle.done) {
+      battle.step();
+      view['updateSpread']();
+      for (const unit of [...battle.heroes, ...battle.enemies].filter(u => u.alive)) {
+        const x = view['sxOf'](unit), y = view['syOf'](unit);
+        const last = prev.get(unit.uid);
+        if (last) max = Math.max(max, Math.hypot(x - last[0], y - last[1]));
+        prev.set(unit.uid, [x, y]);
+      }
+    }
+    expect(max).toBeLessThan(width * 0.015);
+  });
+
+  it('開戰沿用布陣位置，兩倍速與掉幀時補位仍有上限', () => {
+    const { battle, view: prep } = scenario(width, 3, 10);
+    prep.setDeploy(() => {});
+    prep['updateSpread']();
+    const view = makeView(width, battle);
+    view.inheritFormation(prep);
+    view['updateSpread']();
+    expect(view['displayed']).toEqual(prep['displayed']);
+    let max = 0;
+    while (!battle.done) {
+      const last = new Map(view['displayed']);
+      const ticks = battle.time < 5 ? 2 : 6;
+      for (let i = 0; i < ticks && !battle.done; i++) battle.step();
+      view['updateSpread']();
+      for (const [uid, p] of view['displayed']) {
+        const old = last.get(uid);
+        if (old) max = Math.max(max, Math.abs(old.x - p.x));
+      }
+    }
+    expect(max).toBeGreaterThan(0);
+    expect(max).toBeLessThanOrEqual(0.025001);
+  });
+
+  it.each([[1, 3], [3, 1]])('%i 對 %i 三名近戰分排、皆有命中，前排倒下後能補位', (a, b) => {
+    const { battle, view } = scenario(width, a, b);
+    const hits = new Set<number>();
+    for (let i = 0; i < (a === 3 ? 210 : 255); i++) {
+      battle.step();
+      view['updateSpread']();
+      for (const event of battle.drainEvents()) {
+        if (event.t === 'hit' && event.from === (a === 3 ? 'hero' : 'enemy')) hits.add(event.fromUid);
+      }
+    }
+    expect(hits.size).toBe(3);
+    const units = a === 3 ? battle.heroes : battle.enemies;
+    const [front, reserve] = units.filter(u => Math.abs(view['syOf'](u) - view['syOf'](units[0])) < 1)
+      .sort((x, y) => (a === 3 ? -1 : 1) * (view['sxOf'](x) - view['sxOf'](y)));
+    expect(new Set(units.map(u => Math.round(view['syOf'](u)))).size).toBe(2);
+    const x = view['sxOf'](front), initialGap = Math.abs(view['sxOf'](reserve) - x);
+    expect(initialGap).toBeGreaterThan(width * 0.08);
+    front.alive = false;
+    for (let i = 0; i < 15; i++) {
+      battle.step();
+      view['updateSpread']();
+    }
+    expect(Math.abs(view['sxOf'](reserve) - x)).toBeLessThan(initialGap / 2);
+    expect(view['sxOf'](front)).toBe(x);
+  });
+});

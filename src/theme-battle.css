@@ -1,0 +1,169 @@
+.game { background: radial-gradient(ellipse at top, #25434a, #071317 78%); }
+.game .hud, .game .left .machine, .game .right .dock, .game .right .field, .game .dock-btn {
+  border: 1px solid #b88b49;
+  border-image: none;
+  border-radius: 9px;
+  background: linear-gradient(#23434b, #0c2029);
+  box-shadow: inset 0 0 0 3px #091a20, inset 0 0 0 4px #ac864755, 0 3px 8px #0006;
+  color: #ffedc7;
+}
+.game .left .machine {
+  background: linear-gradient(#102730ed,#081b23ab 42%,#071922f5), var(--chapter-bg) center/cover;
+}
+.game .right .field { padding: 3px; overflow: hidden; }
+.game .battle-box { border-radius: 6px; overflow: hidden; }
+.game .stele-img {
+  aspect-ratio: 600 / 760;
+  filter: drop-shadow(0 1px 0 #f6d29577) drop-shadow(0 5px 7px #0009);
+}
+.game .machine-gains {
+  flex: none;
+  block-size: 1.6rem;
+  overflow: auto;
+  margin-top: 4px;
+}
+.game .machine-gains .gains { margin: 0; line-height: 1.45; }
+.game .nudge-advice {
+  flex: none;
+  block-size: 1.4em;
+  overflow: auto;
+  text-align: center;
+  line-height: 1.25;
+  font-size: .8rem;
+  color: #ffdf99;
+}
+.game .nudge-advice span { display: inline-block; margin-inline: .35em; }
+.game .nudge.recommended { filter: drop-shadow(0 0 4px #ffcf66); }
+.game .machine-top .note { line-height: 1.25; min-block-size: 2.5em; align-content: center; }
+.game .roster-count { margin: 2px 0; color: #ffe2a4; text-align: center; }
+.game .hud .readiness-low { color: #ffe0aa; background: #642c23; }
+.game .hud .readiness-high { color: #ffeb98; background: #23513e; }
+.game .quiz-readiness { font-weight: 700; color: #314531; }
+.game .quiz-readiness.readiness-low { color: #8f291a; }
+.game .quiz-readiness small { display: block; margin-top: 4px; font-weight: 400; }
+.soldier-jobs .pick-list { justify-content: center; }
+.soldier-jobs .branch-card { justify-content: center; gap: 8px; padding: 12px; }
+.game .stele .cell { padding: 19% 5% 1%; }
+.game .stele .cell .slot-icon, .game .stele .cell .slot-hero {
+  width: 82%;
+  height: 88%;
+  max-height: none;
+  margin: 0;
+  object-fit: contain;
+}
+@media (min-width: 901px) {
+  .game .left .machine .stele-body { padding-left: 52px; }
+  .game .left .stele { width: min(100cqw - 2px, (100cqh - 52px) * 600 / 760); }
+  .game .machine-top { margin-bottom: 0; }
+  .game .ts-count { margin-bottom: 0; }
+  .game .machine-ctrl { margin-top: 4px; }
+}
+@media (max-width: 900px) {
+  .game .stele { max-width: 440px; }
+}
+.game .stele .reels.spinning .cell:not(.landed) { animation: none; }
+.reel-mask { position: absolute; overflow: hidden; pointer-events: none; }
+.reel-track { display: grid; grid-template-columns: minmax(0, 1fr); }
+.game .war-info { grid-column: 1/-1; flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-width: 0; }
+.game .war-info .active-books { grid-column: auto; border: 0; }
+.scout { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-left: 1px solid #ba935b77; }
+.scout b { font-size: .86rem; color: #ffdc90; letter-spacing: .08em; }
+.scout small { display: block; margin-top: 4px; }
+.scout img { width: 42px; height: 44px; object-fit: contain; image-rendering: pixelated; }
+.game .dock .go-btn, .game .machine-ctrl .btn.primary:not(:disabled) {
+  background: linear-gradient(#da4c2b,#a32418 55%,#791510);
+  border: 2px solid #e4ad59; border-image: none; border-radius: 7px;
+  box-shadow: inset 0 0 0 2px #631509, inset 0 2px 4px #ffd88e,0 3px 5px #0007;
+  color: #fff0cb; text-shadow: 0 2px #641405;
+}
+.game .dock .go-btn {
+  display: block; position: static; transform: none; animation: none;
+  margin: 7px auto 2px; width: min(88%,440px); padding: 6px; min-height: 44px;
+  font-size: 1.3rem; letter-spacing: .2em;
+}
+.game .dock .go-btn:hover, .game .dock-btn:hover { filter: brightness(1.16); }
+.game .machine-ctrl .btn.primary:disabled {
+  border: 2px solid #8a7048;
+  border-image: none;
+}
+@media (max-width: 560px) {
+  .scout { padding: 3px 6px; }
+  .scout img { width: 29px; }
+  .war-info small { font-size: .76rem; }
+}
+
+.game details.lh-slot { position: absolute; top: 8px; left: 8px; z-index: 3; max-width: 60%; max-height: 52%; overflow: auto; }
+.game .lh-slot summary { cursor: pointer; width: fit-content; padding: 5px 10px; border: 1px solid #ca9b53; border-radius: 5px; background: #071920dc; color: #ffe09b; }
+.game details.lh-compact { display: none; }
+@media (max-width: 900px) {
+  .game .battle-box .lh-slot { display: none; }
+  .game details.lh-compact {
+    display: block;
+    position: static;
+    max-width: none;
+    max-height: none;
+    margin-top: 8px;
+  }
+  .game .right .field { order: 0; }
+  .game .right .dock { order: 1; }
+}
+
+/* 答題和戰報沿用戰場的深青與金邊，保留題目內的淺底與深色字。 */
+.game .quiz-banner {
+  padding: 8px 16px;
+  color: #ffe6ae;
+  border-block-end: 1px solid #ab8049;
+}
+.game .quiz-banner span { color: #e2d9c3; }
+.game .briefing .quiz-head { gap: 6px 12px; }
+.game .briefing .q-text {
+  margin: .65em 0 .75em;
+  font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+  line-height: 1.55;
+}
+.game .briefing .option { min-height: 52px; text-align: start; }
+.game .briefing .feedback .btn { min-height: 44px; }
+.game .quiz.wave-result, .game .result.frame {
+  border: 1px solid #c19a5e;
+  border-radius: 9px;
+  border-image: none;
+  box-shadow: inset 0 0 0 4px #0d2026, inset 0 0 0 5px #ac864755, 0 12px 32px #0007;
+  background: linear-gradient(#25464c, #0a1e26);
+  color: #f4e7cc;
+}
+.game .wave-result h2, .game .result h2 { color: #ffe0a0; }
+.game .wave-result .note, .game .result .note { color: #e1d7c0; }
+.game .wave-result .wr-table td { border-color: #c5a36944; }
+.game .wave-result .wr-table td.plus { color: #acf3c9; }
+.game .wave-result .wr-table .sum { background: #122933; }
+.game .wave-result .wr-table tr.sum td { color: #ffe0a0; border-color: #ba9456; }
+.chapter-scene {
+  display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center;
+  margin: 14px auto; padding: 12px 16px; text-align: left; border: 1px solid #bc985a99;
+  border-radius: 6px; background: linear-gradient(115deg,#122832,#203e42); color: #fff0d0;
+  font-size: 1rem; line-height: 1.6;
+}
+.chapter-scene .scene-person { text-align: center; font-size: .89em; color: #ffde92; }
+.chapter-scene .scene-face { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
+.chapter-scene small { color: #add5cc; margin-right: 12px; }
+.chapter-scene strong { color: #ffdf99; font-size: 1.12em; font-family: 'WH Serif', serif; }
+.chapter-scene p { margin: 4px 0 0; color: #fff1d7; }
+.chronicle { width: min(650px, 72vw); }
+.story-head, .story-tabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.story-head h2 { margin: 0; }
+.story-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.story-tabs .btn[aria-pressed=true] { color: #fff4bc; border-image-source: var(--img-btn-red); }
+.ending-pages { border-top: 1px solid #ad8649; padding-top: .5em; }
+.game .ending-pages h3, .game .ending-mark { color: #ffdf99; }
+.ending-mark { letter-spacing: .18em; font-weight: bold; }
+.game .result .actions { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .chapter-scene { grid-template-columns: 46px 1fr; gap: 9px; padding: 10px; font-size: .96rem; }
+  .chapter-scene small { display: block; }
+  .story-tabs .btn { min-width: 0; padding-inline: 2px; }
+  .game .result.frame { margin-top: 0; padding: 16px; }
+}
+.campaign-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.campaign-stats > div { padding: 10px 4px; border: 1px solid #aa865255; border-radius: 6px; background: #0f242c; }
+.campaign-stats dt { color: #e6d7ba; font-size: .84rem; }
+.campaign-stats dd { margin: 3px 0; color: #ffe0a0; font-size: clamp(1.15rem, 3vw, 1.65rem); font-weight: bold; }

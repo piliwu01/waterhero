@@ -1,3 +1,4 @@
+import { effects, gear, looks, type Collection, type Look } from '../core/collection';
 // 好漢詳細卡：在武將面板或好漢圖鑑點一位好漢就跳出來，列出各星級的戰場數值與招式。
 import { starOf } from '../core/roster';
 import { bondsOf } from '../data/bonds';
@@ -11,6 +12,8 @@ import { heroToken } from './portrait';
 const RARITY = { legend: '傳奇', elite: '精英', common: '普通' } as const;
 
 export interface HeroCardOpts {
+  collection?: Collection;
+  onChange?: () => void;
   /** 目前張數（在一卷中）；沒有＝圖鑑，只看各星級。 */
   copies?: number;
   /** 星宿篇會把升星倍率改成 1.8。 */
@@ -83,15 +86,32 @@ export function openHeroCard(heroId: string, opts: HeroCardOpts = {}) {
   };
 
   const bonds = bondsOf(heroId);
+  const c = opts.collection;
+  const token = heroToken(heroId, { size: 'lg', star: star || undefined, face: true });
+  const closet = h('div',{class:'look-picker'});
+  function dress() {
+    const current = c?.wearing[heroId] ?? 'plain';
+    token.style.filter = looks[current][1];
+    const choices:Look[] = ['plain',...(c?.owned[heroId] ?? [])];
+    if (choices.length>1 && c && opts.onChange) closet.replaceChildren(...choices.map(look=>h('button',{class:'btn',disabled:look===current,onclick:()=>{
+      c.wearing[heroId]=look;
+      opts.onChange?.();
+      dress();
+    }},looks[look][0])));
+  }
+  dress();
+  const [item,effect] = gear[heroId];
   const body = h('div', { class: 'hero-card', style: `--fc:${f.color}` },
     h('div', { class: 'hc-head' },
-      heroToken(heroId, { size: 'lg', star: star || undefined, face: true }),
+      token,
       h('div', null,
         h('h2', null, hero.name),
         h('p', { class: 'hc-tags' }, h('span', { class: 'hc-fac' }, f.name), h('span', null, RARITY[hero.rarity]), h('span', null, melee ? '近戰' : '遠程')),
         h('p', { class: 'note' }, `${f.name}：${f.role}`),
       ),
     ),
+    closet,
+    h('div',{class:'hc-skill'},h('span',{class:'tag'},c?.gear.includes(heroId)?'已裝備':'升到 2 星解鎖'),h('b',null,item),h('p',null,effects[effect])),
     table,
     h('p', { class: 'note hc-foot' }, starNote, sm !== C.army.starMult ? `（星宿篇：每升一星 ×${sm}）` : '', '表內是基本數值，還沒算陣營羈絆、聚義來歷、天書和兵書的加成。'),
     skillBox('skill'),

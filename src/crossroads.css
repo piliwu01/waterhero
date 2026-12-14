@@ -1,0 +1,21 @@
+.atlas-dialog.fork { width:min(540px,93vw); margin:auto; text-align:center; border-radius:8px; }
+.fork-head { background-size:cover; background-position:center; padding:30px 8px 15px; text-shadow:0 2px 4px black; }
+.fork-head h2 { margin:8px 0 0; color:#ffda8e; letter-spacing:.15em; }
+.fork-head small { font-size:1rem; font-weight:bold; }
+.fork-panel { padding:16px; display:grid; justify-items:stretch; gap:12px; }
+.fork-panel p,.fork-panel h3 { line-height:1.6; margin:0; white-space:pre-wrap; }
+.fork-panel .btn { height:auto; min-height:44px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.fork-roads { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:27px 0; position:relative; }
+.fork-roads:before,.fork-roads:after { content:""; position:absolute; width:50%; left:25%; height:24px; border:2px dashed #dbba78; border-bottom:0; border-radius:20px 20px 0 0; top:4px; pointer-events:none; }
+.fork-roads:after { top:auto; bottom:4px; transform:scaleY(-1); }
+.fork .road-choice { font:inherit; background:linear-gradient(#385659,#172e30); border:2px solid #daaa5a; box-shadow:inset 0 0 0 3px #1d2225,0 4px #0b1716; border-radius:8px; cursor:pointer; padding:14px 6px; color:#ffe9ba; display:flex; align-items:center; gap:10px; justify-content:center; }
+.fork .road-choice:hover,.fork .road-choice:focus-visible { background:#704328; border-color:#ffdd88; }
+.fork-roads .road-choice { flex-direction:column; justify-content:flex-start; }
+.road-choice b { font-size:1.16rem; color:#ffde8c; }
+.road-choice small { line-height:1.45; font-size:.93rem; }
+.fork-face { width:58px; height:58px; image-rendering:pixelated; object-fit:contain; justify-self:center; }
+.fork-roads .fork-face { width:80px; height:80px; }
+.fork-question { max-width:100%; justify-self:center; }
+.look-picker { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.look-picker:empty { display:none; }
+.hero-card .look-picker .btn:disabled { color:#773416; outline:3px solid #aa5226; outline-offset:-4px; filter:none; opacity:1; }

@@ -1,0 +1,154 @@
+import { looks } from '../core/collection';
+import type { Battle, Order } from '../core/battle';
+import type { Run } from '../core/run';
+import { HERO_BY_ID } from '../data/heroes';
+import { h, asset } from './dom';
+import { heroArt, enemyArt } from './portrait';
+import { playHit } from './sfx';
+import '../command.css';
+
+const labels: [Order,string,string][] = [
+  ['assault','全軍突擊','攻速 +40%'],
+  ['guard','固守陣地','減傷 50%'],
+  ['heal','擂鼓振奮','回血 20%'],
+];
+
+export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
+  const value = h('strong');
+  const bar = h('div',{class:'orders'},h('div',null,value,h('small',null,'每次 40')));
+  const notice = h('div',{class:'incident',role:'status',hidden:true});
+  const cart = h('button',{class:'supply',hidden:true,onclick:()=>{
+    b.strikeCart();
+    playHit(b.cartSilver ? 'crit' : 'hit');
+    refresh();
+  }});
+  let healed = -1;
+  const controls = labels.map(([order,title,desc])=>{
+    const sub = h('small');
+    const btn = h('button',{class:'order-'+order,onclick:()=>{
+      if (!b.command(order)) return;
+      playHit('reelStop');
+      if (order === 'heal') healed = b.time + 1;
+      refresh();
+    }},title,sub);
+    bar.append(btn);
+    return () => {
+      const enabled = b.canOrder(order);
+      if (btn.disabled === enabled) btn.disabled = !enabled;
+      const left = Math.ceil((order === 'assault' ? b.assaultUntil : order === 'guard' ? b.guardUntil : healed) - b.time);
+      btn.classList.toggle('active',left > 0);
+      const line = left > 0 ? order === 'heal' ? '已振奮' : '生效中 '+left+' 秒' : desc + (order === 'heal' ? '' : ' · 5 秒');
+      if (sub.textContent !== line) sub.textContent = line;
+    };
+  });
+  function refresh() {
+    const text = '軍令 '+b.orders;
+    if (value.textContent !== text) value.textContent = text;
+    controls.forEach(update=>update());
+    const kind = b.incident;
+    const hide = !kind || kind === 'duel' || !b.incidentLeft || b.done;
+    const hideCart = hide || kind !== 'cart' || !!b.cartSilver;
+    if (notice.hidden !== hide) notice.hidden = hide;
+    if (cart.hidden !== hideCart) cart.hidden = hideCart;
+    if (notice.hidden || !kind) return;
+    const seconds = ' · '+Math.ceil(b.incidentLeft)+' 秒';
+    const line = {
+      fire:'火燒連營 · 火區敵我皆受傷'+seconds,
+      fog:'濃霧來襲 · 雙方遠程射程縮短'+seconds,
+      raid:'敵軍奇襲 · 側翼出現援軍',
+      guest:'天降神兵 · '+(b.guest?.heroId ? HERO_BY_ID[b.guest.heroId].name : '')+' 前來助戰',
+      cart:b.cartSilver ? '截獲糧草 · 銀兩 +20' : '糧草車 · 點擊 3 次得 20 兩'+seconds,
+      duel:'',
+    }[kind];
+    if (notice.textContent !== line) notice.textContent = line;
+    if (!cart.hidden) {
+      const label = '糧草車 '+b.cartHits+'/3';
+      if (cart.textContent !== label) cart.textContent = label;
+    }
+  }
+  field.append(bar);
+  box.append(notice,cart);
+  refresh();
+  return refresh;
+}
+
+export function openDuel(run: Run, resume: () => void) {
+  const b = run.battle!, d = b.duel!;
+  const hero = HERO_BY_ID[d.hero.heroId!], foe = d.boss.def;
+  const dialog = h('dialog',{class:'duel','aria-label':'武將單挑',oncancel:e=>e.preventDefault()});
+  const clock = h('b'), status = h('strong',{'aria-live':'polite'});
+  const side = (src:string,name:string) => h('div',null,h('img',{src:asset(src),alt:''}),h('span',null,name));
+  const stage = h('div',{class:'duel-stage'},
+    side(heroArt(hero.id),hero.name),status,side(enemyArt(foe.id),foe.name));
+  stage.querySelector('img')!.style.filter = looks[run.collection?.wearing[hero.id] ?? 'plain'][1];
+  const crowd = h('div',{class:'duel-crowd'});
+  for (const u of [...b.heroes,...b.enemies].filter(u=>u.alive && u!==d.hero && u!==d.boss)) {
+    const enemy = 'def' in u;
+    const src = enemy ? enemyArt(u.def.id) : u.heroId ? heroArt(u.heroId) : 'assets/soldiers/'+u.faction+'.png';
+    crowd.append(h('img',{class:enemy?'foe':'ally',src:asset(src),alt:''}));
+  }
+  const body = h('div',{class:'duel-body'});
+  dialog.append(h('header',null,'敵將叫陣 ・ 三題兩勝',clock),crowd,stage,body);
+  document.body.append(dialog);
+  dialog.showModal();
+  let timer = 0, delay = 0;
+  function close() {
+    clearInterval(timer);
+    clearTimeout(delay);
+    dialog.close();
+    dialog.remove();
+  }
+  const questions = run.drawDuelQuestions();
+  function ask() {
+    const q = questions[d.count];
+    let locked = false;
+    const deadline = performance.now()+30000;
+    const buttons = q.options.map((o,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+o));
+    function answer(i:number) {
+      if (locked) return;
+      locked = true;
+      clearInterval(timer);
+      if (performance.now() >= deadline) i = -1;
+      const correct = i === q.answer;
+      if (!correct) run.wrongIds.push(q.id);
+      b.duelAnswer(correct);
+      if (!b.duel && d.wins>=2) run.recordDuelVictory(hero.id);
+      buttons.forEach((btn,j)=>{
+        btn.disabled = true;
+        if (j === q.answer) btn.className = 'right-answer';
+        else if (j === i) btn.className = 'miss';
+      });
+      status.textContent = correct ? ['','出擊！','連擊！','必殺技！'][d.streak] : i < 0 ? '逾時反擊！' : '敵將反擊！';
+      clock.textContent = '答對 '+d.wins+' / '+d.count;
+      stage.className = 'duel-stage '+(correct?'strike':'counter');
+      playHit(correct ? d.streak > 1 ? 'crit' : 'hit' : 'hurt');
+      const feedback = h('p',null,correct?'敵將體力 −'+[0,5,10,20][d.streak]+'%' : '我方體力 −15%　正解 '+ 'ABCD'[q.answer]+'　'+(q.explanation ?? ''));
+      body.prepend(feedback);
+      dialog.scrollTop = 0;
+      delay = window.setTimeout(()=>{
+        if (b.duel) ask();
+        else {
+          status.textContent = d.wins >= 2 ? '單挑獲勝' : '單挑落敗';
+          body.replaceChildren(h('p',null,d.wins >= 2 ? '敵將暈眩 3 秒，趁勢追擊！' : hero.name+' 帶著剩餘體力歸隊。'),
+            h('button',{onclick:()=>{close();resume();}},'返回戰場'));
+          dialog.scrollTop = 0;
+          body.querySelector('button')?.focus();
+        }
+      },correct ? 1150 : 3000);
+    }
+    stage.className = 'duel-stage';
+    status.textContent = '第 '+(d.count+1)+' 題';
+    body.replaceChildren(h('p',null,q.text),q.image ? h('img',{class:'duel-picture',alt:'題目圖片',src:q.image.startsWith('http')?q.image:asset(q.image)}) : h('span'),...buttons);
+    dialog.scrollTop = 0;
+    clock.textContent = '30 秒';
+    timer = window.setInterval(()=>{
+      const n = Math.ceil((deadline-performance.now())/1000);
+      if (n <= 0) answer(-1);
+      else clock.textContent = n+' 秒';
+    },150);
+  }
+  status.textContent = '對決';
+  body.append(h('p',null,foe.name+'「梁山可有人與我一戰？」'),h('p',null,hero.name+'「'+hero.name+'在此！」'),
+    h('p',null,'每題 30 秒。連續答對可使出連擊、必殺技。答錯或逾時會遭反擊。'),h('button',{onclick:ask},'迎戰'));
+  return close;
+}

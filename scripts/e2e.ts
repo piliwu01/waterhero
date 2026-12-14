@@ -179,9 +179,20 @@ async function main() {
       await page.waitForTimeout(1300);
       await shot('0封面');
       await page.locator('.title-start').click();
-      await page.locator('.volume').first().waitFor();
+      await page.locator('.map-volume').first().waitFor();
       await shot('1大廳');
-      await page.locator('.volume').first().click();
+      if (await page.locator('.map-volume').count() !== 8 || await page.locator('.map-ending').count() !== 1) {
+        throw new Error('江山圖缺少關卡或終章');
+      }
+      await page.locator('.map-volume.sealed').first().click();
+      await page.locator('.waypoint-lock').waitFor();
+      if (await page.locator('.atlas-go').count()) throw new Error('未解鎖的卷別可進入');
+      await page.locator('.waypoint-actions button').first().click();
+      await page.getByLabel('放大地圖').click();
+      await page.getByLabel('恢復全圖').click();
+      await page.locator('.map-volume').first().click();
+      await shot('1關卡預覽');
+      await page.locator('.atlas-go').click();
       // 開場懸賞令：等告示垂下來再截圖，按「接下懸賞」才開始答題
       await page.locator('.bounty-go').waitFor();
       await page.waitForTimeout(900);

@@ -1,6 +1,7 @@
 // 規格中的所有數字集中在這裡，調整平衡只改這個檔案與各資料檔。
 export const C = {
   questionsPerWave: 5,
+  battleReadiness: [0.3, 0.6, 0.8, 1, 1.2, 1.5], // 依本波答對題數索引
   answerSeconds: 60,
   // 答題賺銀兩：答對依難度給錢，答錯給該題的 30%；每波另有保底收入
   economy: {
@@ -20,8 +21,9 @@ export const C = {
 
   gateHp: 20,
   // 一般敵兵數值隨波次提高：第 w 波（0 起算）倍率 = base + perWave × w；魔王不受影響
-  waveRamp: { base: 0.25, perWave: 0.42 }, // 2026-12-12：前期弱、後期強（我方兵力成長很快，原本後段太好打、第 1 波太難）
-  wavesPerVolume: 10, // 2026-12-12 老師：每卷 10 波
+  waveRamp: { base: 0.25, perWave: 0.34 },
+  wavesPerVolume: 6,
+  midBossWave: 2, // 第 3 波
 
   slot: {
     // troop＝兵符（四陣營平均分配）；wild＝帥旗，可當任何陣營湊連線
@@ -40,11 +42,11 @@ export const C = {
     values: { bu: [0.1, 0.2, 0.3], ma: [0.15, 0.3, 0.5], shui: [0.15, 0.3, 0.5], jun: [0.05, 0.1, 0.15] },
   },
 
-  // 審判波：第 5 波（索引 4）。軍團波（10～16 人大軍壓境，單兵較弱）；守住有大獎
+  // 審判波：第 4 波。軍團波以人數施壓，單兵較弱。
   /** 我方全軍覆沒扣幾點城防（2026-12-12 起敵兵不衝寨門，城防＝命數） */
   wipePenalty: 7,
   judgment: {
-    wave: 4, // 第 5 波（10 波制）
+    wave: 3,
     countMult: 1, // 2026-12-12 起審判波直接在卷資料裡排成「軍團波」10～16 人，不再自動加倍
     gapMult: 1,
     atkMult: 1, // 審判波＝軍團波：人多，不再另加攻擊
@@ -55,7 +57,9 @@ export const C = {
   army: {
     starCopies: [1, 2, 4], // ★、★★、★★★ 所需張數（重複召喚同一武將就吸收 1 張）
     starMult: 1.6,
-    fieldCap: 5, // 場上單位（武將＋小兵）上限
+    fieldCap: 5, // 未指定獨立名額時，獨立戰鬥模擬沿用的合計上限
+    generalCap: 3,
+    soldierCap: 3,
     power: 2, // 場上人少，武將的攻擊與血量倍率（小兵不加）
   },
 
@@ -65,7 +69,7 @@ export const C = {
   tianshu: { every: 4, offers: 3, xushiDiscount: 3, tianWeight: [0, 0.7, 1.2, 1.8, 2.5] },
 
 
-  // 兵符召喚的小兵（只在當波作戰）
+  // 兵符召喚的小兵（整卷留隊）
   soldiers: {
     bu: { name: '步兵', atk: 6, hp: 60, interval: 1.0, range: 4 },
     ma: { name: '騎兵', atk: 5, hp: 85, interval: 1.0, range: 4 },

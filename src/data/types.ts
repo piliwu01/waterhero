@@ -33,7 +33,7 @@ export interface Skill {
   mech: string;
 }
 
-export type EnemyTag = 'beast' | 'ranged' | 'ship' | 'elite' | 'ambush' | 'shield' | 'boss';
+export type EnemyTag = 'beast' | 'ranged' | 'ship' | 'elite' | 'ambush' | 'shield' | 'boss' | 'cavalry';
 
 export interface Enemy {
   id: string;
@@ -52,7 +52,7 @@ export interface Boss extends Enemy {
   skills: { id: string; name: string; desc: string; every: number }[];
   weakness: FactionId;
   weaknessReason: string;
-  /** 中頭目（第 6 波）：血條顯示「頭目」，弱點加成不算在他身上 */
+  /** 中頭目：血條顯示「頭目」，弱點加成不算在他身上 */
   mid?: boolean;
 }
 
@@ -69,10 +69,12 @@ export interface Volume {
   title: string; // 景陽岡打虎
   aliases: string[]; // 題庫「單元」可對應的名稱
   boss: string;
+  /** 招安後的各地敵軍，共用兵種數值與圖像。 */
+  troopNames?: Record<string, string>;
   scale: number; // 敵兵數值倍率
   /** 魔王、中頭目的數值倍率（2026-12-12 起魔王也跟著放大，最後一波才是決戰） */
   bossScale?: number;
-  waves: SpawnGroup[][]; // 10 波
+  waves: SpawnGroup[][];
   /** 打通這卷後加入圖鑑的好漢＝這段劇情之後上梁山的人 */
   unlocks: string[];
   /** 這卷拉霸的劇情名單（最多 12 人，只放到這一回為止已登場、和這段故事有關的好漢） */

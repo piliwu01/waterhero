@@ -5,6 +5,8 @@ export const SAVE_KEY = 'waterhero.save.v1';
 const VERSION = 1;
 
 export interface SaveData {
+  raidAwards?: string[];
+  collection?: import('../core/collection').Collection;
   version: number;
   unlocked: string[];
   cleared: number[]; // 已過的卷 id

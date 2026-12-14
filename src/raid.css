@@ -1,0 +1,48 @@
+.atlas-dock .raid-open { color:#ffdb86 }
+@media(max-width:540px){.atlas-dock button{font-size:clamp(11px,3.1vw,14px);padding-inline:1px;white-space:nowrap}}
+dialog.raid { width:100vw;max-width:none;height:100dvh;max-height:none;border:0;margin:0;padding:0;color:#f6eac6;background:radial-gradient(ellipse at top,#2a5151,#0b1d26 80%);font-size:clamp(16px,1.45vw,22px); }
+.raid[open]{display:flex;flex-direction:column}
+.raid header,.raid-actions,.raid-score {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.raid header {padding:8px 3vw;background:#0c2029;border-bottom:2px solid #b38548}
+.raid header strong,.raid h2,.raid strong {color:#ffdb89}
+.raid h2,.raid h3,.raid p{margin:0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.raid button,.raid input,.raid select{font:inherit;min-width:0;min-height:44px;border:1px solid #b59455;border-radius:7px;box-sizing:border-box;padding:8px 12px}
+.raid button{background:linear-gradient(#365b5d,#192e35);color:#ffefca;cursor:pointer;box-shadow:inset 0 -3px #0004;font-weight:bold}
+.raid button:hover:not(:disabled),.raid button[aria-pressed=true],.raid button.raid-main {background:linear-gradient(#a44b30,#6d251c);border-color:#ffd774}
+.raid button:disabled{opacity:.6;cursor:default}
+.raid input,.raid select {width:100%;background:#fff2cf;color:#331f13}
+.raid-error:not(:empty){background:#853e29;padding:10px;text-align:center;color:white}
+.raid-area {flex:1;min-height:0;overflow:auto;padding:clamp(10px,2vw,38px)}
+.raid-panel,.raid-content,.raid-board {display:grid;align-content:start;gap:14px;min-width:0;background:#10272fde;border:2px solid #c39454;box-shadow:0 7px 24px #0004,inset 0 0 0 4px #09191e;border-radius:12px;padding:clamp(14px,2vw,32px)}
+.raid-panel{max-width:560px;margin:4vh auto;text-align:center}
+.raid-form{display:grid;gap:12px}
+.raid-roster{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.raid-roster button{padding:5px 0;font-size:clamp(13px,1.15vw,18px)}
+.raid-face {width:clamp(36px,4.5vw,74px);aspect-ratio:1;object-fit:contain;image-rendering:pixelated;display:block;margin:auto}
+.raid-actions .raid-face{margin:0}
+.raid-layout{max-width:1480px;margin:auto;display:grid;gap:16px;grid-template-columns: minmax(0,4fr) minmax(0,6fr)}
+.raid-layout.projection{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}
+.raid-board{align-self:start}
+.raid-score b:first-child{font-size:1.32em;color:#ffdc88;letter-spacing:.04em}
+.projection .raid-score b:first-child{font-size:clamp(24px,3vw,52px)}
+.raid-scene {background:linear-gradient(transparent 50%,#091923ee),var(--scene) center/cover;border-radius:8px;text-align:center;overflow:hidden;display:grid;justify-items:center}
+.raid-scene>div{width:95%;padding:6px 0;text-shadow:1px 2px 3px black}
+.raid-boss{height:clamp(110px,25vh,330px);max-width:100%;object-fit:contain;image-rendering:pixelated;scale:-1 1;filter:drop-shadow(0 5px 6px #29120888)}
+.projection .raid-boss{height:clamp(140px,38vh,480px)}
+.raid progress{display:block;width:100%;height:24px;accent-color:#f24b38}
+.raid-feed,.raid-names{white-space:pre-line;color:#ccebd7;line-height:1.8;overflow-wrap:anywhere}
+.raid-awards{display:grid;gap:8px}
+.raid-awards div {display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:12px;background:#324b49;border-left:4px solid #d3ab69}
+.raid button.raid-choice{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.raid-picture{max-width:100%;margin:auto}
+@media(max-width:880px){
+ .raid-layout,.raid-layout.projection{grid-template-columns:100%;gap:10px}
+ .raid-panel{margin:0 auto}
+ .raid-board,.raid-content{gap:9px}
+ .raid-scene{display:flex;align-items:center;background:linear-gradient(90deg,#0b1d2644,#0b1d26cc),var(--scene) center/cover}
+ .raid-scene .raid-boss{width:25%;height:90px}
+ .raid-scene h2{font-size:1.1em}
+ .raid header button,.raid .raid-actions button{padding:6px 9px;font-size:14px}
+ .raid-score b:first-child,.projection .raid-score b:first-child{font-size:1.1em}
+ .raid-awards div{gap:6px;padding:8px;font-size:14px}
+}

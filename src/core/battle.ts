@@ -1,3 +1,4 @@
+import { gear, type Collection } from './collection';
 import { C } from '../data/constants';
 import { BOSSES, ENEMIES } from '../data/enemies';
 import { HERO_BY_ID } from '../data/heroes';
@@ -7,10 +8,13 @@ import { BONDS, bondValue, type BondEffect, type Bond } from '../data/bonds';
 import type { Rng } from './rng';
 import { starOf } from './roster';
 import { SIGIL_VALUE, type SigilId } from '../data/sigils';
-import { combineMods, type FieldMods, type WeatherId } from '../data/terrain';
+import { combineMods, type FieldMods, type TerrainId, type WeatherId } from '../data/terrain';
+import { SOLDIER_JOBS, type SoldierJob } from '../data/soldierJobs';
 import { ULTIMATES, type Ultimate, type UltKind } from '../data/ultimates';
 
 const B = C.battle;
+export const LANES = [20, 80] as const;
+export const laneOf = (y: number) => y < 50 ? LANES[0] : LANES[1];
 
 export interface WaveBuffs {
   haste: boolean;
@@ -21,20 +25,38 @@ export interface WaveBuffs {
 
 export const emptyBuffs = (): WaveBuffs => ({ haste: false, focusHeroId: null, armor: false, slow: false });
 
+export interface SoldierPosition {
+  faction: FactionId;
+  x: number;
+  y: number;
+  job?: SoldierJob;
+}
+
+export type Order = 'assault' | 'guard' | 'heal';
+export type Incident = 'fire' | 'fog' | 'raid' | 'cart' | 'guest' | 'duel';
 export interface BattleSetup {
+  collection?: Collection;
+  incidents?: true | Incident;
+  correct?: number;
   generals: { heroId: string; copies: number; x?: number; y?: number }[]; // 自動出陣的武將（可帶上一波的位置）
   /** 上一波留下來的小兵（每波補滿血、回到崗位重新上陣；超過場上上限的不上場） */
-  soldiers?: { faction: FactionId; x: number; y: number }[];
+  soldiers?: SoldierPosition[];
   spawns: SpawnGroup[];
+  troopNames?: Record<string, string>;
   scale: number;
   /** 魔王、中頭目的數值倍率（預設 1） */
   bossScale?: number;
+  /** 分階段出兵時，最後一批小兵倒下後再等幾秒讓頭目進場。 */
+  bossAfterClearSeconds?: number;
   buffs: WaveBuffs; // 同一個物件，戰鬥中使用兵書會即時生效
   gateHp: number;
   weaknessRevealed: boolean;
+  allyAttackMultiplier?: number;
   /** 審判波：敵兵攻擊加成（C.judgment.atkMult） */
   judgment?: boolean;
   fieldCap?: number; // 場上單位上限（預設 C.army.fieldCap）
+  generalCap?: number;
+  soldierCap?: number;
   starMult?: number; // 星宿天書會提高
   factionAtk?: Partial<Record<FactionId, number>>; // 天書的陣營攻擊加成
   /** 練兵等級（同一個物件，布陣時升級立刻生效） */
@@ -51,6 +73,7 @@ export interface BattleSetup {
   soldierBase?: number;
   /** 地形＋天氣的合併效果 */
   field?: FieldMods;
+  terrain?: TerrainId;
   /** 這一波的天氣（畫面特效用） */
   weather?: WeatherId;
 }
@@ -60,6 +83,8 @@ export interface HeroUnit {
   uid: number;
   heroId: string | null;
   faction: FactionId;
+  soldierJob?: SoldierJob;
+  guardHits?: number;
   star: number;
   x: number;
   y: number;
@@ -154,11 +179,125 @@ export class Battle {
   /** 絕技多賺的銀兩（時遷「祝家店偷雞」），波末結算。 */
   ultSilver = 0;
 
+  orders = 0;
+  assaultUntil = 0;
+  guardUntil = 0;
+  incident?: Incident;
+  incidentAt = 0;
+  fireX = 0;
+  cartHits = 0;
+  cartSilver = 0;
+  guest?: HeroUnit;
+  duel?: { hero: HeroUnit; boss: EnemyUnit; count: number; wins: number; streak: number };
+  private planned?: Incident;
+
+  get incidentLeft() {
+    const duration = this.incident === 'cart' ? 7 : this.incident === 'fog' ? 8 : this.incident === 'fire' ? 6 : 3;
+    return this.incident ? Math.max(0, this.incidentAt + duration - this.time) : 0;
+  }
+
+  canOrder(order: Order) {
+    if (this.done || this.duel || this.orders < 40 || !this.aliveCount) return false;
+    if (order === 'heal') return this.heroes.some(h => h.alive && h.hp < h.maxHp);
+    return this.time >= (order === 'assault' ? this.assaultUntil : this.guardUntil);
+  }
+
+  command(order: Order) {
+    if (!this.canOrder(order)) return false;
+    this.orders -= 40;
+    if (order === 'assault') this.assaultUntil = this.time + 5;
+    else if (order === 'guard') this.guardUntil = this.time + 5;
+    else for (const h of this.heroes) if (h.alive) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2);
+    return true;
+  }
+
+  strikeCart() {
+    if (this.done || this.incident !== 'cart' || !this.incidentLeft || this.cartSilver) return;
+    if (++this.cartHits === 3) this.cartSilver = 20;
+  }
+
+  duelAnswer(ok: boolean) {
+    const d = this.duel;
+    if (!d) return;
+    d.count++;
+    d.streak = ok ? d.streak + 1 : 0;
+    if (ok) {
+      d.wins++;
+      const fraction = [0, .05, .1, .2][d.streak];
+      d.boss.hp = Math.max(1, d.boss.hp - d.boss.maxHp * fraction);
+    } else d.hero.hp = Math.max(1, d.hero.hp - d.hero.maxHp * .15);
+    if (d.count === 3) {
+      if (d.wins >= 2) d.boss.stunUntil = this.time + 3;
+      this.duel = undefined;
+    }
+  }
+
+  private incidentTick() {
+    if (this.incident || !this.setup.incidents || !this.aliveCount) return;
+    const enemy = this.enemies.find(e => e.alive);
+    if (!enemy) return;
+    const boss = this.enemies.find(e => e.alive && e.boss);
+    if (!this.planned) {
+      // 先預留事件，頭目登場時才看誰能應戰，包含中途敲鐘召來的武將。
+      const pending = this.queue.find(q => BOSSES[q.id]);
+      const leader = boss?.boss ?? (pending && BOSSES[pending.id]);
+      if (this.setup.incidents !== true) this.planned = this.setup.incidents;
+      else if (leader && (!leader.mid || this.rng.chance(0.5))) this.planned = 'duel';
+      else this.planned = this.rng.pick(['fire','fog','raid','cart','guest'] as const);
+    }
+    if (this.planned === 'duel' && !boss) return;
+    if (this.planned !== 'duel' && this.time < 3) return;
+    this.incidentAt = this.time;
+    this.incident = this.planned;
+    if (this.incident === 'duel') {
+      const hero = this.heroes.filter(h => h.alive && h.heroId).sort((a,b) => b.hp - a.hp)[0];
+      if (hero && boss) {
+        this.duel = { hero, boss, count: 0, wins: 0, streak: 0 };
+        return;
+      }
+      this.incident = 'guest';
+    }
+    const front = Math.max(...this.heroes.filter(h => h.alive).map(h => h.x));
+    if (this.incident === 'raid') {
+      this.spawn('villager', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true);
+    } else if (this.incident === 'guest') {
+      const ids = Object.keys(HERO_BY_ID).filter(id => !this.heroes.some(h => h.heroId === id));
+      this.guest = this.addGeneral(this.rng.pick(ids), 1, B.deployX, enemy.y);
+    } else if (this.incident === 'fire') {
+      this.fireX = (front + Math.min(...this.enemies.filter(e => e.alive).map(e => e.x))) / 2;
+    }
+  }
+
+  private burnZone() {
+    if (this.incident !== 'fire' || !this.incidentLeft || this.time < this.nextFlame) return;
+    this.nextFlame = this.time + 1;
+    for (const u of [...this.heroes, ...this.enemies]) {
+      if (!u.alive || Math.abs(u.x - this.fireX) > 15) continue;
+      const foe = 'def' in u;
+      u.hp -= u.maxHp * .04 * (!foe && this.time < this.guardUntil ? .5 : 1);
+      if (u.hp <= 0) {
+        u.alive = false;
+        if (foe && !u.boss) {
+          if (u.def.tags.includes('elite')) this.slainElite++;
+          else this.slain++;
+        }
+        this.events.push({ t: 'death', side: foe ? 'enemy' : 'hero', uid: u.uid });
+      }
+    }
+  }
+  private nextFlame = 0;
+
+  private fogRange(range: number) {
+    return this.incident === 'fog' && this.incidentLeft && range >= 10 ? Math.max(B.meleeGap, range * .6) : range;
+  }
+
   constructor(readonly setup: BattleSetup, private rng: Rng) {
+    this.orders = (setup.correct ?? 0) * 20;
     this.field = combineMods(setup.field ?? {});
     this.gateHp = setup.gateHp;
-    if (setup.generals.some((g) => this.skillOf(g.heroId).mech === 'timelyRain')) this.gateHp = Math.min(this.gateMax, this.gateHp + 1);
-    setup.generals.forEach((g) => this.addGeneral(g.heroId, g.copies, g.x, g.y));
+    const startingGenerals = setup.generalCap === undefined ? setup.generals : setup.generals.slice(0, setup.generalCap);
+    if (startingGenerals.some((g) => this.skillOf(g.heroId).mech === 'timelyRain')) this.gateHp = Math.min(this.gateMax, this.gateHp + 1);
+    startingGenerals.forEach((g) => this.addGeneral(g.heroId, g.copies, g.x, g.y));
     for (const s of setup.soldiers ?? []) this.summonSoldier(s.faction, s);
     for (const g of setup.spawns) {
       for (let i = 0; i < g.count; i++) {
@@ -166,7 +305,12 @@ export class Battle {
         this.queue.push({ at: B.graceSeconds + g.delay + i * g.gap, id: g.enemy, ambush: isAmbush });
       }
     }
-    this.queue.sort((a, b) => a.at - b.at);
+    // 清場模式下，較晚抵達的小兵也要排在魔王之前。
+    this.queue.sort((a, b) => {
+      if (setup.bossAfterClearSeconds !== undefined)
+        return Number(!!BOSSES[a.id]) - Number(!!BOSSES[b.id]) || a.at - b.at;
+      return a.at - b.at;
+    });
   }
 
   /** 武將目前使用的招式（原招式，或 ★★ 後改學的典故招式）。 */
@@ -181,8 +325,9 @@ export class Battle {
 
   /** 地形天氣調整後的射程（遠程才受影響，雙方都一樣）。 */
   /** 近戰要隔開 meleeGap 格才開打（角色圖不重疊）；遠程照原射程。 */
-  private reach(range: number) {
-    return range < 10 ? Math.max(range, B.meleeGap) : range;
+  private reach(range: number, job?: SoldierJob) {
+    if (job === 'spear') return 13;
+    return range < 10 ? Math.max(range, B.meleeGap) : this.fogRange(range);
   }
 
   private fieldRange(range: number) {
@@ -254,7 +399,7 @@ export class Battle {
     const others = this.heroes.filter((h) => h.alive);
     let best = { x: base, y: 50 }, bestD = -1;
     for (const dx of [0, 7, -7]) {
-      for (const y of [50, 30, 70, 12, 88]) {
+      for (const y of LANES) {
         const x = Math.max(B.deployX, Math.min(B.placeMaxX, base + dx));
         // 縱向在畫面上比較扁，距離換算時 y 打折
         const d = others.length ? Math.min(...others.map((h) => Math.hypot(h.x - x, (h.y - y) * 0.45))) : 99 - Math.abs(dx);
@@ -289,6 +434,7 @@ export class Battle {
   private addGeneral(heroId: string, copies: number, x?: number, y?: number) {
     const spot = x === undefined || y === undefined ? this.defaultSpot(HERO_BY_ID[heroId].faction, true) : { x, y };
     const u = this.makeGeneral(heroId, copies, spot.x, spot.y);
+    if (this.time > 0) u.y = laneOf(u.y);
     this.heroes.push(u);
     this.events.push({ t: 'summon', uid: u.uid, general: true });
     return u;
@@ -297,19 +443,24 @@ export class Battle {
   /** 連線召喚武將。已在場上的同一武將吸收升星並補滿血；陣亡的直接重新上陣。 */
   summonGeneral(heroId: string, copies: number) {
     const old = this.heroes.find((h) => h.heroId === heroId);
+    if (old && old === this.guest) {
+      if (this.setup.generalCap !== undefined && this.generalCount >= this.setup.generalCap) return null;
+      this.guest = undefined;
+    }
     if (old && old.alive) {
       const fresh = this.makeGeneral(heroId, copies, old.x, old.y);
       Object.assign(old, { star: fresh.star, maxHp: fresh.maxHp, hp: fresh.maxHp, atk: fresh.atk });
       this.events.push({ t: 'summon', uid: old.uid, general: true, upgraded: true });
       return old;
     }
+    if (!old && this.setup.generalCap !== undefined && this.generalCount >= this.setup.generalCap) return null;
     if (old) this.heroes.splice(this.heroes.indexOf(old), 1);
     return this.addGeneral(heroId, copies);
   }
 
   /** 兵符召喚小兵（場上小兵有上限）。 */
-  summonSoldier(faction: FactionId, at?: { x: number; y: number }) {
-    if (this.aliveCount >= this.fieldCap) return null;
+  summonSoldier(faction: FactionId, at?: { x: number; y: number; job?: SoldierJob }) {
+    if (this.setup.soldierCap === undefined ? this.aliveCount >= this.fieldCap : this.soldierCount >= this.setup.soldierCap) return null;
     const s = C.soldiers[faction];
     const drill = this.drillMult(faction);
     const maxHp = s.hp * drill * this.hpMult();
@@ -319,21 +470,48 @@ export class Battle {
       hp: maxHp, maxHp, atk: s.atk * drill, interval: s.interval, range: this.fieldRange(s.range), speed: this.fieldSpeed(faction),
       cd: 0.2 + this.rng.next() * 0.5, alive: true, hits: 0, kills: 0, skillCd: 0, bornAt: this.time, lastAttack: -1,
     };
+    if (this.time > 0) u.y = laneOf(u.y);
     this.heroes.push(u);
+    if (at?.job) this.assignSoldierJob(u, at.job);
     this.events.push({ t: 'summon', uid: u.uid, general: false });
     return u;
   }
 
+  assignSoldierJob(unit: HeroUnit, job: SoldierJob) {
+    if (unit.heroId || unit.soldierJob || unit.faction !== SOLDIER_JOBS[job].faction) return false;
+    unit.soldierJob = job;
+    if (job === 'shield') unit.guardHits = 3;
+    if (job === 'spear') unit.range = 9.5;
+    if (job === 'horseArcher') unit.range = this.fieldRange(17);
+    if (job === 'archer') unit.interval = 0.85;
+    if (job === 'crossbow') {
+      unit.interval = 1.65;
+      unit.atk *= 1.4;
+    }
+    return true;
+  }
+
+  soldierLevel(faction: FactionId) {
+    return this.setup.soldierLv?.[faction] ?? 0;
+  }
+
   get fieldCap() {
+    if (this.setup.generalCap !== undefined && this.setup.soldierCap !== undefined) {
+      return this.setup.generalCap + this.setup.soldierCap;
+    }
     return this.setup.fieldCap ?? C.army.fieldCap;
   }
+
+  get generalCount() { return this.heroes.filter(h => h.heroId && h !== this.guest).length; }
+
+  get soldierCount() { return this.heroes.filter(h => !h.heroId).length; }
 
   /** 場上存活的單位數（武將＋小兵）。 */
   get aliveCount() {
     return this.heroes.filter((h) => h.alive).length;
   }
 
-  /** 移除單位（小兵讓位、武將被吸收）。 */
+  /** 移除被吸收的武將。 */
   removeUnit(uid: number) {
     const i = this.heroes.findIndex((h) => h.uid === uid);
     if (i >= 0) this.heroes.splice(i, 1);
@@ -342,7 +520,7 @@ export class Battle {
   /** 戰鬥中使用鐵甲陣：在場的人血量也提高。 */
   /** 練兵倍率（小兵專用）。 */
   drillMult(faction: FactionId) {
-    return (this.setup.soldierBase ?? 1) * (1 + (this.setup.soldierLv?.[faction] ?? 0) * C.barracks.perLv);
+    return (this.setup.soldierBase ?? 1) * (1 + this.soldierLevel(faction) * C.barracks.perLv);
   }
 
   /** 練兵升級：場上已有的同陣營小兵也跟著變強（from→to 為升級前後倍率）。 */
@@ -371,17 +549,25 @@ export class Battle {
     return this.queue.length + this.enemies.filter((e) => e.alive).length;
   }
 
+  private nextLane = 0;
+  private clearedAt: number | null = null;
+
   private spawn(id: string, x: number, y?: number, summoned = false) {
     const boss = BOSSES[id] ?? null;
-    const def: Enemy = boss ?? ENEMIES[id];
+    const name = this.setup.troopNames?.[id];
+    const def: Enemy = boss ?? (name ? { ...ENEMIES[id], name } : ENEMIES[id]);
     const s = boss ? (this.setup.bossScale ?? 1) : this.setup.scale * (summoned ? 0.6 : 1) * (this.setup.judgment ? C.judgment.scaleMult : 1);
     const e: EnemyUnit = {
-      uid: this.nextUid++, def, boss, x, y: y ?? 15 + this.rng.next() * 70,
+      uid: this.nextUid++, def, boss, x, y: boss ? 50 : y === undefined ? LANES[this.nextLane++ % 2] : laneOf(y),
       hp: def.hp * s, maxHp: def.hp * s, atk: def.atk * Math.sqrt(s) * (this.setup.judgment ? C.judgment.atkMult : 1), cd: def.interval, engaged: false,
       slowUntil: 0, stunUntil: 0, hasteUntil: 0, skillTimers: boss ? boss.skills.map((sk) => sk.every) : [], alive: true, lastAttack: -1,
     };
     this.enemies.push(e);
     this.events.push({ t: 'spawn', uid: e.uid });
+  }
+
+  private equipment(h:HeroUnit) {
+    return h.heroId && this.setup.collection?.gear.includes(h.heroId) ? gear[h.heroId][1] : undefined;
   }
 
   private heroDamage(h: HeroUnit, e: EnemyUnit): { dmg: number; crit: boolean } {
@@ -394,6 +580,10 @@ export class Battle {
     if (h.heroId && buffs.focusHeroId === h.heroId) mult += 0.5;
     mult += this.sigil(h, 'might') * SIGIL_VALUE.might;
     mult += (this.field.atk[h.faction] ?? 0) + (h.range >= 10 ? this.field.rangedAtk : 0);
+    const item = this.equipment(h);
+    if (item === 'rage') mult *= 1 + (1 - h.hp/h.maxHp)*.25;
+    if (item === 'force') mult *= 1.1;
+    if (item === 'boss' && e.boss) mult *= 1.2;
     mult += this.ultBonus(h, 'atk');
     const pierce = this.sigil(h, 'pierce');
     let crit = false;
@@ -416,12 +606,15 @@ export class Battle {
     if (skill === 'livingYama' && e.def.tags.includes('ship')) mult *= 1.5;
     if (e.def.tags.includes('ship') && h.faction !== 'shui' && !pierce) mult *= 0.5;
     if (e.boss && !e.boss.mid && this.setup.weaknessRevealed && e.boss.weakness === h.faction) mult *= 1 + B.weaknessBonus;
-    const armor = e.def.armor * Math.max(0, 1 - pierce * SIGIL_VALUE.pierce);
+    if (h.soldierJob === 'spear' && e.def.tags.includes('cavalry')) mult *= 1.35;
+    if (h.soldierJob === 'lancer' && h.hits === 0) mult *= this.setup.terrain === 'plain' ? 1.8 : 1.5;
+    const armor = e.def.armor * (h.soldierJob === 'crossbow' ? 0.5 : 1) * Math.max(0, 1 - pierce * SIGIL_VALUE.pierce);
     return { dmg: h.atk * mult * (1 - armor), crit };
   }
 
   private damageEnemy(e: EnemyUnit, dmg: number, h: HeroUnit, crit = false) {
     if (!e.alive) return;
+    dmg *= this.setup.allyAttackMultiplier ?? 1;
     e.hp -= dmg;
     this.events.push({ t: 'hit', from: 'hero', fromUid: h.uid, toUid: e.uid, dmg, crit });
     const vamp = this.sigil(h, 'vamp');
@@ -443,6 +636,12 @@ export class Battle {
     dmg *= 1 - this.bond('dmgTaken');
     dmg *= Math.max(0.4, 1 - this.sigil(h, 'iron') * SIGIL_VALUE.iron);
     dmg *= 1 + (this.field.taken[h.faction] ?? 0);
+    if (h.guardHits) {
+      h.guardHits--;
+      dmg *= 0.65;
+    }
+    if (this.equipment(h) === 'guard') dmg *= .88;
+    if (this.time < this.guardUntil) dmg *= .5;
     h.hp -= dmg;
     this.events.push({ t: 'hit', from: 'enemy', fromUid: e.uid, toUid: h.uid, dmg });
     if (h.hp <= 0) {
@@ -465,7 +664,10 @@ export class Battle {
     if (skill === 'desperado') m += Math.min(0.5, h.kills * 0.1);
     if (skill === 'vanguard' && this.time - h.bornAt < 5) m += 0.5;
     m += this.ultBonus(h, 'spd');
-    return m;
+    const item = this.equipment(h);
+    if (item === 'swift') m *= 1.12;
+    if (item === 'pursuit') m *= 1 + Math.min(4,h.kills)*.08;
+    return this.time < this.assaultUntil ? m * 1.4 : m;
   }
 
   /** 絕技增益：全隊／陣營的暫時加成，加上林沖的本波狂怒。 */
@@ -514,7 +716,7 @@ export class Battle {
           break;
         }
         const near = u.mode === 'spin' ? this.around(h, live, 8).length : live.length;
-        ready = live.some((e) => e.boss) || near >= 3 || waited;
+        ready = u.mode === 'spin' || live.some((e) => e.boss) || near >= 3 || waited;
       }
     }
     if (ready) this.castUlt(h, u, live);
@@ -552,7 +754,7 @@ export class Battle {
 
   /** 我方單位周圍的敵人。 */
   private around(h: { x: number; y: number }, live: EnemyUnit[], r: number) {
-    return live.filter((e) => Math.abs(e.x - h.x) <= r && Math.abs(e.y - h.y) <= 15);
+    return live.filter((e) => Math.abs(e.x - h.x) <= r && (e.boss || Math.abs(e.y - h.y) <= 15));
   }
 
   private castUlt(h: HeroUnit, u: Ultimate, live: EnemyUnit[]) {
@@ -586,8 +788,8 @@ export class Battle {
         for (const e of this.strongest(live, 1)) hit(e, P);
         break;
       case 'charge':
-        for (const e of live) if (e.x >= h.x - 3 && e.x - h.x <= 35 && Math.abs(e.y - h.y) <= B.rowTol * 1.5) hit(e, P);
-        const limit = Math.min(B.spawnX - 5, ...live.filter(e => e.alive).map(e => e.x - B.frontGap));
+        for (const e of live) if (e.x >= h.x - 3 && e.x - h.x <= 35 && this.sameRow(h, e)) hit(e, P);
+        const limit = Math.min(B.spawnX - 5, ...live.filter(e => e.alive && this.sameRow(h, e)).map(e => e.x - B.frontGap));
         h.x = Math.max(h.x, Math.min(h.x + 10, limit));
         break;
       case 'rearmost':
@@ -677,26 +879,62 @@ export class Battle {
     this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: u.name, kind: u.kind, targets: [...new Set(targets)], raidPoint, ally });
   }
 
-  /** 我方單位要去接戰的敵人：前方，或溜到身後、還在追擊範圍（崗位後方 chaseBack 格）內的（上下差距算 1.5 倍，優先找好對齊的）。 */
-  private nearestEnemy(h: HeroUnit): EnemyUnit | undefined {
-    let best: EnemyUnit | undefined, bd = Infinity;
-    for (const e of this.enemies) {
-      if (!e.alive || this.charmed(e)) continue;
-      if (e.x < h.x - 3 && e.x < h.homeX - B.chaseBack) continue; // 已經跑太遠，交給後排
-      const d = Math.abs(e.x - h.x) + Math.abs(e.y - h.y) * 1.5;
-      if (d < bd) [best, bd] = [e, d];
+  // 換列途中不攻擊，兩軍分處不同列時只由我方過去，避免互換位置。
+  private crossing = new Map<number, number>();
+
+  private moveSupport(dt: number) {
+    const allies = this.heroes.filter(h => h.alive);
+    for (const h of allies) if (!this.crossing.has(h.uid)) h.y = laneOf(h.y);
+    const foes = this.enemies.filter(e => e.alive && !this.charmed(e));
+    const occupied = (units: (HeroUnit | EnemyUnit)[], lane: number) =>
+      units.some(u => (this.crossing.get(u.uid) ?? u.y) === lane);
+    const shared = LANES.some(y => occupied(allies, y) && occupied(foes, y));
+    const boss = foes.some(e => e.boss);
+    for (const unit of [...allies, ...foes]) {
+      const enemy = 'def' in unit;
+      if (enemy && unit.boss) continue;
+      let dest = this.crossing.get(unit.uid);
+      if (!dest) {
+        unit.y = laneOf(unit.y);
+        const opponents = enemy ? allies : foes;
+        if (!opponents.length || occupied(opponents, unit.y)) continue;
+        if (enemy) {
+          if (!shared && !boss) continue;
+        } else {
+          // 尚有同列敵兵待出場時留守，避免第一隻敵兵就把兩列都吸走。
+          let index = this.nextLane;
+          const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % 2] === unit.y);
+          if (boss || incoming) continue;
+        }
+        dest = 100 - unit.y;
+        this.crossing.set(unit.uid, dest);
+      }
+      if (enemy ? unit.stunUntil > this.time : (unit.lassoUntil ?? 0) > this.time) continue;
+      const job = 'soldierJob' in unit ? unit.soldierJob : undefined;
+      const crossingSpeed = job === 'horseArcher' ? 1.45 : job === 'cutter' && this.setup.terrain === 'marsh' ? 1.65 : 1;
+      const step = dt * 55 * crossingSpeed;
+      unit.y += Math.sign(dest - unit.y) * Math.min(step, Math.abs(dest - unit.y));
+      if (unit.y === dest) this.crossing.delete(unit.uid);
     }
-    return best;
   }
 
-  /** 同一橫列（上下差距在容許範圍內）才能互相攻擊。 */
-  private sameRow(a: { y: number }, b: { y: number }) {
-    return Math.abs(a.y - b.y) <= B.rowTol;
+  private sameRow(a: HeroUnit, b: EnemyUnit) {
+    return !this.crossing.has(a.uid) && !this.crossing.has(b.uid) && (!!b.boss || a.y === b.y);
+  }
+
+  private nearestEnemy(h: HeroUnit) {
+    let first: EnemyUnit | undefined;
+    for (const e of this.enemies) {
+      if (!e.alive || this.charmed(e) || !this.sameRow(h, e)) continue;
+      if (!first || e.x < first.x) first = e;
+    }
+    return first;
   }
 
   private pickTarget(h: HeroUnit): EnemyUnit | undefined {
-    // 前方射程內，或身後射程內（溜過去的敵人也會回頭打）；先打最靠近寨門的
-    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.sameRow(h, e) && e.x - h.x <= this.reach(h.range) && h.x - e.x <= this.reach(h.range));
+    // 普攻限定同列，優先攻擊最前面的敵人。
+    const reach = this.reach(h.range, h.soldierJob);
+    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.sameRow(h, e) && Math.abs(e.x - h.x) <= reach);
     if (!inRange.length) return undefined;
     const skill = this.mech(h);
     if (skill === 'hundredPaces') {
@@ -726,6 +964,7 @@ export class Battle {
       this.damageEnemy(e, r.dmg * factor * boost, h, r.crit || boost > 1);
       if (skill === 'shortLife' && this.rng.chance(0.2)) { e.stunUntil = this.time + 1; stun = true; }
       if (skill === 'whiteStreak') e.slowUntil = this.time + 2;
+      if (h.soldierJob === 'warship' && this.setup.terrain === 'marsh') e.slowUntil = Math.max(e.slowUntil, this.time + 1.5);
     };
     if (skill === 'twinSpear') {
       hitOnce(target, 0.6);
@@ -740,9 +979,19 @@ export class Battle {
       const factor = (skill === 'thunderFire' ? 0.5 : 0.4) * Math.max(0, 1 + this.field.fire);
       const radius = skill === 'thunderFire' ? 6 : 5;
       for (const e of this.enemies) {
-        if (e.alive && e !== target && Math.abs(e.x - target.x) <= radius) this.damageEnemy(e, this.heroDamage(h, e).dmg * factor, h);
+        if (e.alive && this.sameRow(h, e) && e !== target && Math.abs(e.x - target.x) <= radius) this.damageEnemy(e, this.heroDamage(h, e).dmg * factor, h);
       }
     }
+    const item = this.equipment(h);
+    if (item === 'pierce') {
+      const rear = this.enemies.filter(e => e.alive && e !== target && this.sameRow(h,e) && e.x >= target.x && e.x <= target.x + 14).sort((a,b)=>a.x-b.x)[0];
+      if (rear) hitOnce(rear,.5);
+    }
+    if (item === 'shock') for (const e of this.enemies) {
+      if (e !== target && e.alive && Math.abs(e.x-target.x)<=8) hitOnce(e,.2);
+    }
+    if (item === 'repeat' && target.alive && this.rng.chance(.25)) hitOnce(target,.6);
+    if (item === 'recover') h.hp = Math.min(h.maxHp,h.hp+h.maxHp*.02);
     h.hits++;
     if (boost > 1) this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: ult!.name, kind: ult!.kind, targets: [target.uid] });
     // 招式特效：每次攻擊都會用到的招式（畫面會節流），或條件成立才發動的招式
@@ -766,7 +1015,7 @@ export class Battle {
   private heroSkillTick(h: HeroUnit, dt: number) {
     const skill = this.mech(h);
     if (skill !== 'uproot' && skill !== 'windRain' && skill !== 'divineDoctor') return;
-    h.skillCd -= dt;
+    h.skillCd -= dt * (this.heroes.some(u => u.alive && this.equipment(u) === 'strategy') ? 1.25 : 1);
     if (h.skillCd > 0) return;
     if (skill === 'divineDoctor') {
       const hurt = this.heroes.filter((x) => x.alive && x.hp < x.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -780,7 +1029,7 @@ export class Battle {
     const live = this.enemies.filter((e) => e.alive);
     if (!live.length) return;
     if (skill === 'uproot') {
-      const near = live.filter((e) => e.x >= h.x - 3 && e.x - h.x <= 8 && !e.boss);
+      const near = live.filter((e) => this.sameRow(h, e) && e.x >= h.x - 3 && e.x - h.x <= 8 && !e.boss);
       if (!near.length) return;
       for (const e of near) e.x += 6;
       h.skillCd = 6;
@@ -856,7 +1105,7 @@ export class Battle {
 
   /** 敵兵的攻擊距離（近戰至少隔 meleeGap，圖才不重疊）。 */
   private enemyReach(e: EnemyUnit) {
-    return Math.max(B.meleeGap, this.fieldRange(e.def.range));
+    return Math.max(B.meleeGap, this.fogRange(this.fieldRange(e.def.range)));
   }
 
   /** 敵兵打得到的我方單位：同一橫列、前後都算，挑最近的。 */
@@ -871,15 +1120,13 @@ export class Battle {
     return best;
   }
 
-  /** 敵兵要去追的我方單位：全場最近的（上下差距也算進去）。2026-12-12 起敵兵不衝寨門，只找我方部隊打。 */
-  private enemyFoe(e: EnemyUnit): HeroUnit | undefined {
-    let best: HeroUnit | undefined, bd = Infinity;
+  /** 敵兵先找同列最前方的我軍，頭目可接戰兩列。 */
+  private enemyFoe(e: EnemyUnit) {
+    let first: HeroUnit | undefined;
     for (const h of this.heroes) {
-      if (!h.alive) continue;
-      const d = Math.abs(e.x - h.x) + Math.abs(e.y - h.y);
-      if (d < bd) [best, bd] = [h, d];
+      if (h.alive && this.sameRow(h, e) && (!first || h.x > first.x)) first = h;
     }
-    return best;
+    return first;
   }
 
   endReason: 'cleared' | 'wiped' | 'timeout' | null = null;
@@ -888,7 +1135,7 @@ export class Battle {
   get timedOut() { return this.endReason === 'timeout'; }
 
   step(dt = B.dt) {
-    if (this.done) return;
+    if (this.done || this.duel) return;
     this.time += dt;
     // 開戰時：光環型招式（及時雨、智多星、立地太歲…）播一次特效
     if (!this.aurasShown) {
@@ -898,13 +1145,21 @@ export class Battle {
     }
 
     while (this.queue.length && this.queue[0].at <= this.time) {
+      const pause = this.setup.bossAfterClearSeconds;
+      if (pause !== undefined && BOSSES[this.queue[0].id] && this.enemies.length) {
+        if (this.enemies.some(e => e.alive)) break;
+        this.clearedAt ??= this.time;
+        if (this.time - this.clearedAt < pause) break;
+      }
+      this.clearedAt = null;
       const q = this.queue.shift()!;
       this.spawn(q.id, q.ambush ? B.ambushX : B.spawnX);
     }
 
-    // 隱形前線：敵兵往前走最多到「我方最前面的人 + frontGap」（不會因為別的橫列的敵兵往前，就把我方擠回去）
-    let heroFront = -Infinity;
-    for (const h of this.heroes) if (h.alive) heroFront = Math.max(heroFront, h.x);
+    this.incidentTick();
+    if (this.duel) return;
+    this.burnZone();
+    this.moveSupport(dt);
     // 敵兵：面前有我方就停下攻擊，否則前進
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -925,12 +1180,12 @@ export class Battle {
         e.burn.next = this.time + 0.6;
         if (!e.alive) continue;
       }
-      if (this.time < e.stunUntil) continue;
+      if (this.time < e.stunUntil || this.crossing.has(e.uid)) continue;
       e.cd -= dt * (this.time < e.hasteUntil ? 1.3 : 1);
       // 倒戈：站在原地，攻擊身邊的其他敵人（傷害算在吳用身上）
       if (this.charmed(e)) {
         e.engaged = false;
-        const foe = this.enemies.filter((x) => x.alive && x !== e && !this.charmed(x) && Math.abs(x.x - e.x) <= 12).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
+        const foe = this.enemies.filter((x) => x.alive && x !== e && (x.y === e.y || x.boss) && !this.charmed(x) && Math.abs(x.x - e.x) <= 12).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
         const wu = this.heroes.find((x) => x.heroId === 'wuyong');
         if (foe && wu && e.cd <= 0) {
           this.damageEnemy(foe, e.atk * 2, wu);
@@ -949,22 +1204,21 @@ export class Battle {
         }
         continue;
       }
-      // 不衝寨門：找全場最近的我方單位，上下對齊、前後靠過去（我方在背後也會回頭）
+      // 同列近戰各自接敵，友軍不會阻擋其他單位進入射程。
       const foe = this.enemyFoe(e);
       if (!foe) continue;
       const v = this.enemySpeed(e) * dt;
-      e.y = e.y < foe.y ? Math.min(foe.y, e.y + v) : Math.max(foe.y, e.y - v);
-      const stand = this.enemyReach(e) * 0.9;
-      if (e.x - foe.x > stand) e.x = Math.max(foe.x + stand, heroFront + B.frontGap, Math.min(e.x, e.x - v));
+      const stand = Math.max(B.frontGap, this.enemyReach(e) * 0.9);
+      const stop = foe.x + stand;
+      if (e.x - foe.x > stand) e.x = Math.min(e.x, Math.max(stop, e.x - v));
       else if (foe.x - e.x > stand) e.x = Math.min(foe.x - stand, e.x + v);
       e.x = Math.max(B.gateX + 2, e.x);
     }
 
-    let enemyFront = Infinity;
-    for (const e of this.enemies) if (e.alive) enemyFront = Math.min(enemyFront, e.x);
     // 我方：射程內有敵人就攻擊，否則一直往前推進（不後退）
     for (const h of this.heroes) {
       if (!h.alive) continue;
+      if (this.crossing.has(h.uid)) continue;
       this.heroSkillTick(h, dt);
       this.ultTick(h);
       if (this.time < (h.lassoUntil ?? 0)) continue; // 被套索套住：站著不動
@@ -977,29 +1231,10 @@ export class Battle {
         continue;
       }
       if (h.cd < 0) h.cd = 0;
-      // 從布陣位置出發：場上有敵人就主動出擊，近戰貼上去打、遠程走到射程內；沒有敵人就回崗位
-      // （不設交戰線：弓手、戰船、高俅會停在射程外放箭，設線的話兵將會一直站著不動）
-      // 只打同一橫列：先上下移動對齊目標，再往前
-      // 2026-12-12 老師：前排明明敵人就在眼前卻退回去 → 這一波還沒打完就只往前、不後退（遠程也不拉開距離），
-      // 場上暫時沒敵人就原地等；整波打完才回崗位
       const ahead = this.nearestEnemy(h);
-      let goal = this.enemiesLeft > 0 ? Math.max(h.x, h.homeX) : h.homeX, goalY = h.homeY;
-      let chasing = false;
-      if (ahead) {
-        const reach = this.reach(h.range) * 0.9;
-        if (ahead.x < h.x - 3) {
-          // 敵人在身後（有隱形前線後幾乎不會發生）：回頭追，但最多追到崗位後方 chaseBack 格
-          chasing = true;
-          goal = Math.max(B.deployX, h.homeX - B.chaseBack, ahead.x + Math.min(reach, B.meleeGap * 0.9));
-        } else goal = Math.max(h.x, h.homeX, ahead.x - reach);
-        goalY = ahead.y;
-      } else if (this.enemiesLeft > 0) goalY = h.y;
-      goal = Math.min(goal, enemyFront - B.frontGap);
-      if (h.x < goal - 0.2) h.x = Math.min(goal, h.x + h.speed * dt);
-      else if (h.x > goal + 0.2) h.x = Math.max(goal, h.x - h.speed * dt * (chasing ? 1 : 0.6));
-      const vy = h.speed * dt * 1.2;
-      if (h.y < goalY - 0.2) h.y = Math.min(goalY, h.y + vy);
-      else if (h.y > goalY + 0.2) h.y = Math.max(goalY, h.y - vy);
+      if (!ahead) continue;
+      const stop = ahead.x - Math.max(B.frontGap, this.reach(h.range, h.soldierJob) * 0.9);
+      if (h.x < stop) h.x = Math.min(stop, h.x + h.speed * dt);
     }
 
     this.holdFrontLine();
@@ -1039,17 +1274,22 @@ export class Battle {
    */
   private holdFrontLine() {
     const g = B.frontGap;
-    let eMin = Infinity;
-    for (const e of this.enemies) if (e.alive) eMin = Math.min(eMin, e.x);
-    if (eMin < Infinity) for (const h of this.heroes) if (h.alive && h.x > eMin - g) h.x = Math.max(B.deployX, eMin - g);
-    let hMax = -Infinity;
-    for (const h of this.heroes) if (h.alive) hMax = Math.max(hMax, h.x);
-    if (hMax > -Infinity) for (const e of this.enemies) if (e.alive && e.x < hMax + g) e.x = hMax + g;
+    for (const h of this.heroes) {
+      if (!h.alive) continue;
+      const front = this.nearestEnemy(h);
+      if (front) h.x = Math.max(B.deployX, Math.min(h.x, front.x - g));
+    }
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const front = this.enemyFoe(e);
+      if (front) e.x = Math.max(e.x, front.x + g);
+    }
   }
 
   runToEnd(): void {
     while (!this.done) {
-      this.step();
+      if (this.duel) this.duelAnswer(false);
+      else this.step();
       this.events.length = 0;
     }
   }

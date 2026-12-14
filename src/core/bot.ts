@@ -73,7 +73,7 @@ export function playVolume(run: Run, accuracy: number, rng: Rng, strategy: Strat
     const budget = () => run.silver - (reserve ? run.emergencyCost : 0);
     function recruit() {
       // 場上還有空位：用招安令挑一位買得起、最稀有的新好漢
-      if (!run.recruitUsed && run.army.size < run.fieldCap) {
+      if (!run.recruitUsed && run.army.size < run.generalCap) {
         const RANK = { legend: 3, elite: 2, common: 1 } as const;
         const pick = HEROES.filter((x) => run.unlocked.includes(x.id) && !run.army.has(x.id) && run.recruitPrice(x.id) <= budget())
           .sort((a, b) => RANK[b.rarity] - RANK[a.rarity])[0];
@@ -102,6 +102,14 @@ export function playVolume(run: Run, accuracy: number, rng: Rng, strategy: Strat
       if (!f) break;
       run.upgradeBarracks(f[0]);
     }
+    for (const soldier of run.eligibleSoldiers) {
+      // 每個兵種只選一次，下一名同兵種會從可轉職清單消失。
+      if (!run.eligibleSoldiers.includes(soldier)) continue;
+      if (soldier.faction === 'bu') run.promoteSoldier(soldier.uid, run.terrain.id === 'plain' ? 'spear' : 'shield');
+      if (soldier.faction === 'ma') run.promoteSoldier(soldier.uid, run.terrain.id === 'plain' ? 'lancer' : 'horseArcher');
+      if (soldier.faction === 'shui') run.promoteSoldier(soldier.uid, 'warship');
+      if (soldier.faction === 'jun') run.promoteSoldier(soldier.uid, 'crossbow');
+    }
     for (const b of [...run.books]) {
       if (b === 'repair' && run.battle!.gateHp >= 19) continue;
       if (b === 'focus' && !run.strongestGeneral) continue;
@@ -110,6 +118,13 @@ export function playVolume(run: Run, accuracy: number, rng: Rng, strategy: Strat
     }
     const battle = run.startBattle();
     while (!battle.done) {
+      if (battle.duel) {
+        battle.duelAnswer(rng.chance(accuracy));
+        continue;
+      }
+      if (battle.incident === 'cart') battle.strikeCart();
+      if (battle.heroes.some(h => h.alive && h.hp < h.maxHp * .65)) battle.command('heal');
+      else if (battle.heroes.some(h => h.lastAttack >= 0)) battle.command('assault');
       battle.step();
       battle.events.length = 0;
       if (reserve && battle.aliveCount === 1 && run.canEmergencySpin) {
