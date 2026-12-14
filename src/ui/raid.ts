@@ -1,3 +1,4 @@
+import { logout,reset } from './account';
 import { raidProjection } from './raidProjection';
 import { preloadRaid } from '../render/raidStage';
 import { RAID_REWARD,roster,type Action,type Input,type Snapshot } from '../core/raid';
@@ -48,21 +49,15 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
 
   function header(){
     bar.replaceChildren(h('strong',null,'梁山・全班討伐'),actions(
-      ...(account.role?[button('登出',()=>void task(async()=>{
-        await request('logout');stop();account={};snap=null;remembered('');code='';login();
-      }))]:[]),button('回地圖',close)));
+      ...(account.role?[button('登出',logout)]:[]),button('回地圖',close)));
   }
   async function request<T>(op:string,data:unknown={}):Promise<T> {
     const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-WaterHero':'1'},
       body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(12000)});
-    if(!res.headers.get('content-type')?.includes('application/json')){
-      stop();
-      panel(h('h2',null,'此版本為單人版'),h('p',null,'全班討伐需要連到水滸的 Cloudflare 線上版。單人關卡可照常遊玩。'),button('返回江山圖',close));
-      return Promise.reject(new Error('請使用老師提供的線上網址。'));
-    }
+    if(!res.headers.get('content-type')?.includes('application/json'))throw Error('帳號服務暫時無法使用。');
     const obj=await res.json();
     if(!res.ok) {
-      if(res.status===401 && op!=='login'){stop();pending=undefined;account={};snap=null;login();if(op==='me')return {} as T}
+      if(res.status===401){stop();pending=undefined;reset()}
       if(res.status===404 && op==='room' && (timer || code)){stop();snap=null;remembered('');code='';home()}
       throw Error(obj.error||'連線失敗');
     }
@@ -73,24 +68,6 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     busy=true;warn('');
     try{await fn()}catch(e){warn(e instanceof Error && e.name==='Error'?e.message:'暫時連不上房間，請檢查網路。')}
     finally{busy=false;const next=pending;pending=undefined;if(dialog.open)next?.()}
-  }
-  function login(change=false){
-    header();
-    const name=h('input',{placeholder:'帳號',autocomplete:'username',required:true,maxlength:40,'aria-label':'帳號'});
-    const password=h('input',{type:'password',placeholder:change?'目前的密碼':'密碼',autocomplete:'current-password',required:true,maxlength:128,'aria-label':'密碼'});
-    const next=h('input',{type:'password',placeholder:'新密碼',autocomplete:'new-password',required:true,maxlength:128,'aria-label':'新密碼'});
-    const form=h('form',{class:'raid-form',onsubmit:e=>{
-      e.preventDefault();
-      void task(async()=>{
-        const data=change?{currentPassword:password.value,password:next.value}:{username:name.value,password:password.value};
-        password.value='';next.value='';
-        account=await request<Account>(change?'password':'login',data);
-        if(account.mustChange)login(true);
-        else home();
-      });
-    }},change?null:name,password,change?next:null,h('button',{class:'raid-main',type:'submit'},change?'更新共用密碼':'登入'));
-    panel(h('h2',null,change?'初次登入，請更換密碼':'好漢集合'),
-      h('p',null,change?'新密碼也會套用到題靈與 81 難。':'使用題靈、取經 81 難的同一組帳號與密碼。'),form);
   }
   function home(){
     stop();header();last='';seen=-1;snap=null;
@@ -228,7 +205,6 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
   header();panel(h('p',null,'確認共用帳號…'));
   void task(async()=>{
     account=await request<Account>('me');
-    if(!account.role)return;
-    if(account.mustChange)login(true);else home();
+    if(!account.role||account.mustChange)reset();else home();
   });
 }

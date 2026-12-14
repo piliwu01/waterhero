@@ -35,6 +35,7 @@ async function account(env:Env,req:Request,op:string,payload?:unknown) {
 async function route(req:Request,env:Env) {
   const url=new URL(req.url);
   if(url.pathname==='/')return Response.redirect(url.origin+'/waterhero/',302);
+  if(url.pathname==='/waterhero/questions.json')throw new RaidError('請先登入遊戲。',403);
   if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
   if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('x-waterhero')!=='1')throw new RaidError('請從遊戲內操作。',403);
   if(!req.headers.get('content-type')?.startsWith('application/json')||Number(req.headers.get('content-length'))>4096)throw new RaidError('資料格式錯誤。');
@@ -57,6 +58,12 @@ async function route(req:Request,env:Env) {
   if(['me','login','logout','password'].includes(op)) {
     const {user,cookie}=await account(env,req,op,body);
     return json({role:user?.role,mustChange:user?.mustChange},200,cookie);
+  }
+  if(op==='play'){
+    const {user}=await account(env,req,'me');
+    if(!user?.id || !['teacher','student'].includes(user.role))throw new RaidError('請先登入。',401);
+    if(user.mustChange)throw new RaidError('請先更換初始密碼。',403);
+    return json({questions});
   }
   if(op!=='room') throw new RaidError('找不到房間功能。',404);
   if(!req.headers.get('cookie')?.includes('quizspirit_raid_session='))throw new RaidError('請先登入。',401);

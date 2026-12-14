@@ -91,3 +91,34 @@
   .title-start { filter: brightness(1.35) saturate(1.3) drop-shadow(0 0 10px rgba(255, 214, 90, .85)); }
   .tl-rays, .tl-hero, .title-start, .title-logo, .title-bottom, .title-logo h1, .title-logo::before { animation: none; }
 }
+
+.title-login { background:linear-gradient(#2c2422f5,#20151bf2); border:2px solid #efba68; border-radius:9px; padding:14px 18px 10px; box-shadow:0 0 0 3px #492812,0 8px 28px #1d0c1177; max-width:94vw; }
+.title-bottom { top:clamp(32%,calc(50% - 58px),50%); }
+.title-login .entry-row { display:flex; align-items:center; justify-content:center; gap:12px; margin:0 }
+.entry-row input { background:#fff3d2; border:2px solid #bd8548; color:#361914; width:clamp(150px,15vw,235px); min-width:0; border-radius:5px; height:48px; font:inherit; font-size:18px; padding:6px 12px; }
+.entry-row input::placeholder {color:#765539}
+.entry-row input:focus { outline:3px solid #ffc964;outline-offset:2px }
+.title-login .title-start {font-size:clamp(17px,1.6vw,24px);padding:8px 24px; justify-content:center;animation:none;filter:none;text-decoration:none}
+.entry-note { color:#ffdc9e; font-size:clamp(14px,1.15vw,18px); text-align:center; line-height:1.5; margin-top:6px }
+.entry-exit { display:block; margin:auto; background:none; color:white; font:inherit; border:none; text-decoration:underline;cursor:pointer }
+.title-login:has(> .title-start) { padding:0;border:none;background:none;box-shadow:none }
+@media(max-width:650px) and (min-height:501px) {
+ .title-bottom {top:32%}
+ .title-login {width:min(86vw,350px);padding:17px}
+ .entry-row {flex-direction:column}
+ .entry-row input,.entry-row .btn{width:100%}
+}
+@media(max-height:500px){
+ .title-logo h1 {font-size:min(6.4vw,14vh)}
+ .title-logo small {display:none}
+ .title-login {padding:6px 9px}
+ .entry-row input {width:26vw;height:40px;padding:4px;font-size:16px}
+ .title-login .title-start {font-size:16px;min-height:42px;padding:4px 9px;white-space:nowrap}
+ .title-login .entry-row {gap:5px}
+ .title-bottom {top:34%}
+ .entry-note {font-size:13px;margin-top:2px}
+}
+@media(max-height:280px){
+ .title-screen .title-bottom {top:5%}
+ .title-screen .title-logo {visibility:hidden}
+}

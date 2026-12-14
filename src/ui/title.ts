@@ -1,3 +1,5 @@
+import { loginPanel } from './account';
+import type { Question } from '../core/quiz';
 // 封面標題頁（HD-2D 風格）：三層 Codex 畫的梁山泊場景做視差與景深，好漢站在中央岩台，按「開始遊戲」進大廳。
 import { HEROES } from '../data/heroes';
 import { asset, h } from './dom';
@@ -6,7 +8,7 @@ import { heroArt } from './portrait';
 /** 站在岩台上的好漢（左到右，中間最大）。 */
 const LINEUP = ['huarong', 'linchong', 'wusong', 'songjiang', 'luzhishen', 'wuyong', 'ruanxiaoqi'];
 
-export function titleScreen(root: HTMLElement, onStart: () => void) {
+export function titleScreen(root: HTMLElement, onStart: (questions:Question[]) => void) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const layer = (cls: string, src: string) => h('div', { class: `tl ${cls}`, style: `background-image:url("${asset(src)}")` });
 
@@ -34,7 +36,7 @@ export function titleScreen(root: HTMLElement, onStart: () => void) {
     }
   }
 
-  const start = h('button', { class: 'btn primary title-start', onclick: () => go() }, '⚔ 開始遊戲');
+  const start = loginPanel(go);
   const stage = h(
     'div',
     { class: 'title-stage' },
@@ -57,7 +59,7 @@ export function titleScreen(root: HTMLElement, onStart: () => void) {
   );
   const screen = h('div', { class: 'title-screen', role: 'main' }, stage, ui);
   root.replaceChildren(screen);
-  start.focus({ preventScroll: true });
+
 
   // 滑鼠視差：越近的圖層移動越多
   const onMove = (ev: PointerEvent) => {
@@ -65,18 +67,12 @@ export function titleScreen(root: HTMLElement, onStart: () => void) {
     stage.style.setProperty('--mx', x.toFixed(3));
     stage.style.setProperty('--my', y.toFixed(3));
   };
-  const onKey = (ev: KeyboardEvent) => {
-    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); }
-  };
-  if (!calm) window.addEventListener('pointermove', onMove);
-  window.addEventListener('keydown', onKey);
   let gone = false;
-  function go() {
+  function go(questions:Question[]) {
     if (gone) return;
     gone = true;
     window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('keydown', onKey);
     screen.classList.add('leaving');
-    setTimeout(onStart, calm ? 0 : 450);
+    setTimeout(()=>onStart(questions), calm ? 0 : 450);
   }
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { atlasLayout } from '../src/render/atlas';
 import { VOLUMES } from '../src/data/volumes';
 
-describe.each([true, false])('江山圖直式版面 %s', tall => {
-  const { towns, roads, width, height } = atlasLayout(tall);
+describe.each([[true,true],[true,false],[false,false]])('江山圖直式版面 %s，平板直向 %s', (tall,tabletPortrait) => {
+  const { towns, roads, width, height } = atlasLayout(tall,tabletPortrait);
   it('每卷各有一站，最後抵達蓼兒洼', () => {
     expect(towns).toHaveLength(VOLUMES.length + 1);
     expect(roads).toHaveLength(VOLUMES.length);

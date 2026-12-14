@@ -1,3 +1,4 @@
+import { validSession, reset as resetSession } from './ui/account';
 import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
 import './theme-guofeng.css';
@@ -6,28 +7,14 @@ import './theme-title.css';
 import './theme-battle.css';
 import './atlas.css';
 import type { Journey } from './ui/campaignMap';
-import { FALLBACK_QUESTIONS } from './core/fallback-questions';
-import { chapterQuestions } from './data/chapters';
 import { VOLUMES } from './data/volumes';
 import type { Question } from './core/quiz';
 import type { Volume } from './data/types';
 import { getStorage, loadSave, writeSave } from './save/save';
-import { asset } from './ui/dom';
+import { asset, toast } from './ui/dom';
 import { GameScreen } from './ui/game';
 import { lobby } from './ui/lobby';
 import { titleScreen } from './ui/title';
-
-async function loadQuestions(): Promise<{ questions: Question[]; fallback: boolean }> {
-  try {
-    const res = await fetch(asset('questions.json'), { cache: 'no-cache' });
-    if (!res.ok) throw new Error(String(res.status));
-    const data = (await res.json()) as { questions: Question[] };
-    if (!data.questions?.length) throw new Error('empty');
-    return { questions: data.questions, fallback: false };
-  } catch {
-    return { questions: FALLBACK_QUESTIONS, fallback: true };
-  }
-}
 
 /** Codex 畫的介面圖：CSS 不能直接寫 /assets 絕對路徑（base 是 /waterhero/），改用 CSS 變數。 */
 function setSkinVars() {
@@ -53,12 +40,13 @@ async function boot() {
   setSkinVars();
   await loadFonts();
   const root = document.getElementById('app')!;
+  titleScreen(root,questions=>startGame(root,questions));
+}
+
+function startGame(root:HTMLElement,questions:Question[]) {
   const { storage, persistent } = getStorage();
   const { data: save, reset } = loadSave(storage);
-  const { questions: bank, fallback } = await loadQuestions();
-  const questions = [...bank, ...chapterQuestions().filter(q => !bank.some(item => item.id === q.id))];
   const notices: string[] = [];
-  if (fallback) notices.push('目前使用內建的 10 題範例題，請老師匯入題庫。');
   if (!persistent) notices.push('這個瀏覽器不能存檔（可能是無痕模式），這次的進度不會保存。');
   if (reset) notices.push('存檔資料損壞或版本不符，已重新開始。');
   const persist = () => {
@@ -74,7 +62,16 @@ async function boot() {
     disposeMap = lobby(root, { save, questions, notices, start, persist }, journey);
     window.scrollTo(0, 0);
   };
-  const start = (v: Volume) => crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
+  let checking=false;
+  const start = async (v: Volume) => {
+    if(checking)return;
+    checking=true;
+    try {
+      if(!await validSession()){resetSession();return}
+      crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
+    }catch{toast('無法確認登入狀態，請檢查網路後再試。')}
+    finally{checking=false}
+  };
   const begin = (v:Volume,reward?:Reward) => {
     game?.destroy();
     disposeMap?.();
@@ -87,8 +84,7 @@ async function boot() {
   };
   // 開發模式：讓自動測試可以快轉戰鬥
   if (import.meta.env.DEV) (window as unknown as { __wh: unknown }).__wh = { get game() { return game; } };
-  // 先進封面，按「開始遊戲」才到大廳
-  titleScreen(root, showLobby);
+  showLobby();
 }
 
 boot();

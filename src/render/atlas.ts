@@ -1,9 +1,13 @@
 // 地圖採章回順序，並非按實際里程繪製。座標同時供地形、路徑、按鈕與隊伍使用。
 export type Point = [number, number];
-export function atlasLayout(tall: boolean) {
+export function atlasLayout(tall: boolean, tabletPortrait = false) {
   const towns: Point[] = tall
     ? [[64, 73], [192, 115], [73, 182], [186, 233], [65, 298], [194, 347], [78, 410], [189, 465], [72, 529]]
     : [[77, 197], [151, 104], [205, 224], [309, 164], [258, 62], [401, 76], [479, 151], [418, 253], [556, 228]];
+  // 直向平板將兩列城寨稍微往內移，預設倍率下能同時看到相鄰兩卷。
+  if (tall && tabletPortrait) {
+    for (const town of towns) town[0] = Math.round(128 + (town[0]-128)*0.8);
+  }
   const roads = towns.slice(1).map(([x, y], i) => {
     const [a, b] = towns[i];
     const d = Math.hypot(x - a, y - b);
@@ -13,7 +17,7 @@ export function atlasLayout(tall: boolean) {
       return [Math.round(a + (x - a) * t + (y - b) * bend / d), Math.round(b + (y - b) * t - (x - a) * bend / d)];
     });
   });
-  return { towns, roads, width: tall ? 256 : 640, height: tall ? 588 : 336, tall };
+  return { towns, roads, width: tall ? 256 : 640, height: tall ? 588 : 336, tall, tabletPortrait };
 }
 export type Atlas = ReturnType<typeof atlasLayout>;
 

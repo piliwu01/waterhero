@@ -1,3 +1,4 @@
+import { logout } from './account';
 import { CHAPTERS } from '../data/chapters';
 import { BOSSES } from '../data/enemies';
 import { HERO_BY_ID } from '../data/heroes';
@@ -89,16 +90,17 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
   const region = h('section',{class:'atlas-region','aria-label':'水滸江山圖'},viewport);
   const bar = h('header',{class:'atlas-head'},
     h('h1',null,icon('tianshu'),'水滸江山圖'),focus,
-    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length), tools);
+    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length, h('button',{class:'atlas-logout',onclick:logout},'登出')), tools);
   const place = (el:HTMLElement, x:number,y:number)=>{
     el.style.left=100*x/map.width+'%';
     el.style.top=100*y/map.height+'%';
   };
   let map: ReturnType<typeof atlasLayout>;
   let art: ReturnType<typeof landscape>;
-  // 初看時留少許拖曳空間；按全圖可縮回原比例。
-  let zoom=1.05;
+  const defaultZoom=1.5;
+  let zoom=defaultZoom;
   function center(x:number,y:number,smooth=false) {
+    if(map.tabletPortrait && zoom<=defaultZoom)x=map.width/2;
     viewport.scrollTo({left:world.clientWidth*x/map.width-viewport.clientWidth/2,
       top:world.clientHeight*y/map.height-viewport.clientHeight/2,behavior:smooth&&!calm?'smooth':'instant'});
   }
@@ -115,10 +117,10 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
     zoom=Math.min(2,Math.max(1,z));
     size();center(x,y);
   };
-  zoomIn.onclick=()=>changeZoom(zoom<=1.05?1.25:zoom+.25);
+  zoomIn.onclick=()=>changeZoom(zoom+.25);
   zoomOut.onclick=()=>changeZoom(zoom-.25);
   reset.onclick=()=>{zoom=1;size();center(...map.towns[active],true)};
-  focus.onclick=()=>{center(...map.towns[active],true);points[active].focus({preventScroll:true})};
+  focus.onclick=()=>{if(zoom<defaultZoom){zoom=defaultZoom;size()}center(...map.towns[active],true);points[active].focus({preventScroll:true})};
 
   let drag: { x:number;y:number;left:number;top:number;id:number } | null=null;
   let dragged=false;
@@ -140,16 +142,17 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
   function resize() {
     const tall=viewport.clientWidth<590 || viewport.clientWidth/viewport.clientHeight<1.18;
     world.classList.toggle('compact', viewport.clientHeight < (tall ? 520 : 426) || (!tall && viewport.clientWidth < 960));
-    if(!map||map.tall!==tall){
-      map=atlasLayout(tall); world.classList.toggle('tall',tall);
+    const tabletPortrait=tall && viewport.clientWidth>=680;
+    if(!map||map.tall!==tall||map.tabletPortrait!==tabletPortrait){
+      map=atlasLayout(tall,tabletPortrait); world.classList.toggle('tall',tall);
       canvas.width=map.width;canvas.height=map.height;
       art=landscape(map,cleared);
       points.forEach((el,i)=>place(el,...map.towns[i]));
       const [x,y]=map.towns[active];
-      place(leader,x+22,y+3);
+      place(leader,x+(tabletPortrait && x>map.width/2?-22:22),y+3);
     }
     size();
-    if (zoom <= 1.05) center(map.width/2,map.height/2);
+    if (zoom === 1) center(map.width/2,map.height/2);
     else center(...map.towns[travelling?trip:active]);
     paintAtlas(pen,map,art,cleared,active,0,travelling?trip:-1,travelling?0:1);
   }
@@ -185,7 +188,7 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
           place(el,x,y-Math.abs(Math.sin(n*.35))*2);
           el.style.transform='translate(-50%,-90%) scaleX('+(path[100][0]<path[0][0]?-1:1)+')';
         });
-        if(!cancelled && zoom>1.05)center(...path[step]);
+        if(!cancelled && zoom>1)center(...path[step]);
         if(t===1){
           party.forEach(el=>el.remove());
           leader.hidden=false;travelling=false;

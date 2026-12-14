@@ -1,6 +1,6 @@
 // 畫面實測：npm run e2e
 // 啟動開發伺服器，用系統 Chrome 在四種尺寸各玩一波（含魔王波與結算畫面），檢查版面並截圖到 work/screenshots/。
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 
@@ -169,6 +169,9 @@ async function main() {
       const page = await browser.newPage({ viewport: { width: s.width, height: s.height } });
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
+      // 僅在版面測試的瀏覽器中模擬已登入的學生。
+      await page.route('**/api/me', r=>r.fulfill({json:{role:'student',mustChange:false}}));
+      await page.route('**/api/play', r=>r.fulfill({json:JSON.parse(readFileSync('public/questions.json','utf8'))}));
       await page.goto('http://localhost:5199/waterhero/');
       const shot = async (step: string) => {
         await checkLayout(page, s.name, step, issues);
@@ -180,6 +183,8 @@ async function main() {
       await shot('0封面');
       await page.locator('.title-start').click();
       await page.locator('.map-volume').first().waitFor();
+      const zoom = () => page.locator('.atlas-world').evaluate(el=>el.clientWidth/el.parentElement!.clientWidth);
+      if (Math.abs(await zoom()-1.5)>.01) throw new Error('江山圖預設倍率錯誤');
       await shot('1大廳');
       if (await page.locator('.map-volume').count() !== 8 || await page.locator('.map-ending').count() !== 1) {
         throw new Error('江山圖缺少關卡或終章');
@@ -190,6 +195,9 @@ async function main() {
       await page.locator('.waypoint-actions button').first().click();
       await page.getByLabel('放大地圖').click();
       await page.getByLabel('恢復全圖').click();
+      if (await zoom()!==1) throw new Error('無法恢復全圖');
+      await page.locator('.atlas-focus').click();
+      if (Math.abs(await zoom()-1.5)>.01) throw new Error('無法回到目前關卡');
       await page.locator('.map-volume').first().click();
       await shot('1關卡預覽');
       await page.locator('.atlas-go').click();
