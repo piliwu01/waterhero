@@ -46,13 +46,14 @@ export function chooseUpgrade(r:Run,go:()=>void){
     }},icon(['battle','gate','silver'][i]),h('b',null,b.name),h('span',null,b.desc)))));
 }
 
-export function siegeResult(r:Run,ctx:GameCtx){
+export function siegeResult(r:Run,ctx:GameCtx,news=''){
   return h('div',{class:'quiz-overlay',role:'dialog','aria-label':'無盡守城戰報'},
     h('div',{class:'result frame lost siege-end'},
       h('h2',null,'死守梁山 ・ 城防歸零'),
       h('div',{class:'rank-card'},h('strong',null,'挺進第 '+(r.wave+1)+' 波'),
         h('div',null,'擊敗魔王 '+Math.floor(r.wave/10)+' 次　單挑勝利 '+r.victories+' 次')),
       siegeSummary(r,ctx.save.siegeRecords?.[ctx.recordKey]),
+      news?h('div',{class:'cap-news'},news):null,
       h('p',null,'每波結算後，答錯的題目會收入錯題本。'),
       h('div',{class:'actions'},h('button',{class:'btn',onclick:ctx.exit},'回地圖'),
       h('button',{class:'btn primary',onclick:ctx.retry},'重新挑戰'))));

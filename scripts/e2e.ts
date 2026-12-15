@@ -171,7 +171,7 @@ async function main() {
       page.on('pageerror', (e) => errors.push(e.message));
       // 僅在版面測試的瀏覽器中模擬已登入的學生。
       await page.route('**/api/me', r=>r.fulfill({json:{role:'student',mustChange:false}}));
-      await page.route('**/api/play', r=>r.fulfill({json:JSON.parse(readFileSync('public/questions.json','utf8'))}));
+      await page.route('**/api/play', r=>r.fulfill({json:{...JSON.parse(readFileSync('public/questions.json','utf8')),recordKey:'layout'}}));
       await page.goto('http://localhost:5199/waterhero/');
       const shot = async (step: string) => {
         await checkLayout(page, s.name, step, issues);
@@ -182,6 +182,7 @@ async function main() {
       await page.waitForTimeout(1300);
       await shot('0封面');
       await page.locator('.title-start').click();
+      await page.locator('.captain-confirm').click();
       await page.locator('.map-volume').first().waitFor();
       const zoom = () => page.locator('.atlas-world').evaluate(el=>el.clientWidth/el.parentElement!.clientWidth);
       if (Math.abs(await zoom()-1.5)>.01) throw new Error('江山圖預設倍率錯誤');
@@ -212,6 +213,7 @@ async function main() {
       await page.waitForTimeout(900);
       await shot('2懸賞令');
       await page.locator('.bounty-go').click();
+      await page.locator('.cap-answer').first().click();
       await shot('2答題');
       await answerAll(page);
       await shot('3答題結果');

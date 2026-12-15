@@ -109,6 +109,7 @@ function glowOf(img: HTMLImageElement) {
  * 本身不計算任何規則，只讀模擬狀態繪製。
  */
 export class BattleView {
+  captain?:HTMLImageElement;
   paused = false;
   get duelReady() { return !this.entrance && !!this.battle.duel; }
   private ctx: CanvasRenderingContext2D;
@@ -971,6 +972,13 @@ export class BattleView {
     this.drawChapterAir(now);
     if (this.judgment) this.drawJudgmentSky(now);
     this.drawGate(now);
+    if(this.captain?.complete && this.captain.naturalWidth){
+      const size=Math.round(Math.min(this.hgt*.19,this.w*.085));
+      ctx.save();
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(this.captain,2,Math.round(this.hgt*.61-size),size,Math.round(size*26/24));
+      ctx.restore();
+    }
     if (this.deploy) this.drawDeployZone();
     this.updateSpread();
     const b = this.battle;

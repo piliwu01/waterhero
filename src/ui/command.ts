@@ -6,6 +6,7 @@ import { h, asset } from './dom';
 import { heroArt, enemyArt } from './portrait';
 import { playHit } from './sfx';
 import '../command.css';
+import './plaques.css';
 
 const labels: [Order,string,string][] = [
   ['assault','全軍突擊','攻速 +40%'],
@@ -15,7 +16,7 @@ const labels: [Order,string,string][] = [
 
 export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
   const value = h('strong');
-  const bar = h('div',{class:'orders'},h('div',null,value,h('small',null,'每次 40')));
+  const bar = h('div',{class:'orders'},h('div',{class:'order-stock'},h('span',null,value,h('small',null,'每次 40'))));
   const notice = h('div',{class:'incident',role:'status',hidden:true});
   const cart = h('button',{class:'supply',hidden:true,onclick:()=>{
     b.strikeCart();
@@ -30,7 +31,7 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
       playHit('reelStop');
       if (order === 'heal') healed = b.time + 1;
       refresh();
-    }},title,sub);
+    }},h('span',null,title,sub));
     bar.append(btn);
     return () => {
       const enabled = b.canOrder(order);

@@ -34,6 +34,10 @@ import { enemyName, heroFace, heroToken } from './portrait';
 import { openHeroCard } from './heroCard';
 import { ULTIMATES } from '../data/ultimates';
 import { WANTED } from '../data/bounties';
+import { charges,rally,settleCaptain } from '../core/captain';
+import { encounters } from '../data/companions';
+import { meeting } from './captain';
+import { portrait } from '../render/captain';
 import { CHAPTERS } from '../data/chapters';
 import { VOLUMES } from '../data/volumes';
 import { epilogue, sceneCard } from './chronicle';
@@ -136,6 +140,12 @@ export class GameScreen {
   } | null = null;
   /** 這一卷得到的聚義點（結算畫面顯示）。 */
   private meritGain = 0;
+  private get captain(){return this.ctx.save.captains?.[this.ctx.recordKey]}
+  private news='';
+  private partners:string[]=[];
+  private reportCaptain(){
+    return this.news?h('div',{class:'cap-news'},this.news):null;
+  }
   private lineHintsOpen = true;
   private battleHintsOpen = false;
   private parts: { hud: HTMLElement; left: HTMLElement; army: HTMLElement } | null = null;
@@ -249,10 +259,10 @@ export class GameScreen {
   }
 
   private sfxButton() {
-    const label = () => (sfxOn() ? '🔊 音效' : '🔇 靜音');
+    const label = () => (sfxOn() ? '音效' : '靜音');
     const btn = h('button', { class: 'btn small sfx-btn', 'aria-pressed': String(sfxOn()), onclick: () => {
       setSfxOn(!sfxOn());
-      btn.replaceChildren(...iconize(label()));
+      btn.textContent=label();
       btn.setAttribute('aria-pressed', String(sfxOn()));
     } }, label());
     return btn;
@@ -262,8 +272,8 @@ export class GameScreen {
     const btn = h('button', { class: 'btn small speed', onclick: () => {
       if (!this.view) return;
       this.view.speed = this.view.speed === 1 ? 2 : 1;
-      btn.replaceChildren(...iconize(this.view.speed === 1 ? '▶▶ 2 倍速' : '▶ 1 倍速'));
-    } }, '▶▶ 2 倍速');
+      btn.textContent=this.view.speed === 1 ? '2 倍速' : '1 倍速';
+    } }, '2 倍速');
     return btn;
   }
 
@@ -434,7 +444,7 @@ export class GameScreen {
     const canSpin = (r.canSpin || r.canEmergencySpin) && !this.spinning;
     // 鐘槌：敲鐘就轉石碣
     const lever = h('button', { class: `mallet${canSpin ? '' : ' off'}${this.spinning ? ' striking' : ''}`, disabled: !canSpin, 'aria-label': '敲鐘轉陣', title: '敲鐘轉陣' },
-      h('img', { class: 'bell-img', src: 'assets/ui/bell.png', alt: '', draggable: 'false' }),
+      h('img', { class: 'bell-img', src: asset(inBattle?'assets/ui/orders/bell.webp':'assets/ui/bell.png'), alt: '', draggable: 'false' }),
       h('img', { class: 'mallet-img', src: 'assets/ui/mallet.png', alt: '', draggable: 'false' }));
     lever.addEventListener('click', () => this.doSpin());
 
@@ -1198,6 +1208,7 @@ export class GameScreen {
         h('span', null, h('b', null, '⚔ 擊倒'), ` ${st.slain + st.elite} 名${st.elite ? `（精英 ${st.elite}）` : ''}`),
         st.mvp ? h('span', null, h('b', null, '⭐ MVP'), ` ${st.mvp.name}（擊倒 ${st.mvp.kills}）`) : null),
       r.boonPending?chooseUpgrade(r,go):null,
+      this.reportCaptain(),
       r.endless?siegeSummary(r,this.ctx.save.siegeRecords?.[this.ctx.recordKey]):sceneCard(CHAPTERS[this.volume.id].pages[r.wave], `第 ${r.wave + 1} 波前情`),
       h('table', { class: 'wr-table' },
         h('tr', null, h('td', null, '上一波沒花完的銀兩'), h('td', null, `💰${st.leftover}`)),
@@ -1218,6 +1229,7 @@ export class GameScreen {
       h('h2', null, `答對 ${r.waveCorrect} / ${r.questions.length} 題`),
       h('p', { class: `quiz-readiness${readiness < 100 ? ' readiness-low' : ''}` }, `本波軍心：全軍攻擊力 ${readiness}%`,
         h('small', null, `本波攻擊 ×${r.waveAttackMultiplier}，軍令 ${r.waveCorrect * 20} 點（每次 40 點），下一波重新計算。`)),
+      this.captain?h('p',{class:'cap-news'},this.captain.name+'・護陣 '+r.waveCorrect+'/5　'+(charges(r.waveCorrect)?'開戰時每人前 '+charges(r.waveCorrect)+' 次受擊減傷 35%':'答對 3 題護陣，5 題加倍')):null,
       r.boons.attack?h('p',{class:'note'},'振奮軍心另加 '+r.boons.attack*15+'% 基礎攻擊，本波合計 ×'+Number((r.waveAttackMultiplier*(1+.15*r.boons.attack)).toFixed(3))):null,
       h('p', { class: 'big-number' }, `這一波賺了 💰${r.earnedThisWave}，共有 💰${r.silver} 兩`),
       h('p', { class: 'note' }, `（保底 ${C.economy.basePerWave+r.boons.income*8+(r.has("naliang")?10:0)} 兩＋答題收入＋上一波沒花完的）`),
@@ -1253,7 +1265,8 @@ export class GameScreen {
     if (r.pendingBranch.length) return this.openBranch();
     if (this.cascading) return;
     if (r.tianshuOffers.length) return this.openTianshu();
-    r.startBattle();
+    const battle=r.startBattle();
+    if(this.captain)this.partners=rally(this.captain,battle,r.waveCorrect);
     this.battleHintsOpen = false;
     this.cinema.set(true);
     this.render();
@@ -1432,6 +1445,16 @@ export class GameScreen {
       const mvp = best ? { name: HERO_BY_ID[best.heroId!].name, kills: best.kills } : null;
       const lateBell = r.grid && !r.collected ? collectEmergency(r) : null;
       const bellSilver = r.silver - leftover;
+      const c=this.captain;
+      if(c){
+        const speaker=r.endless?undefined:CHAPTERS[this.volume.id].pages[0][0];
+        this.news=settleCaptain(c,r.waveCorrect,b.heroes.flatMap(u=>u.heroId?[u.heroId]:[]),speaker);
+        const decision=c.memories[this.volume.id];
+        if(speaker && attempted===1 && decision){
+          this.news=HERO_BY_ID[speaker].name+'：「'+c.name+'，'+encounters[this.volume.id][decision+2]+'」 '+this.news;
+        }
+        this.ctx.persist();
+      }
       r.endBattle();
       const lost=b.breaches;
       if(r.endless){
@@ -1468,6 +1491,7 @@ export class GameScreen {
       this.render();
       if (lateBell) toast('緊急敲鐘　'+lateBell.detail,3500);
     }, this.quality);
+    if(this.captain)view.captain=portrait(this.captain);
     if (previous) view.inheritFormation(previous);
     this.view = view;
     if (r.isBossWave && r.weaknessRevealed) view.bossBanner = `弱點：${FACTIONS[r.boss.weakness].name}傷害 +30%`;
@@ -1479,7 +1503,28 @@ export class GameScreen {
         : r.isJudgmentWave ? '審判波：敵兵更多更兇，別被打得全軍覆沒！' : '擊退來犯的官兵！';
       view.intro = { title: r.isBossWave && !r.endless ? '最終決戰' : `第 ${r.wave + 1} 波`, sub, tone: r.isBossWave ? 'boss' : r.isJudgmentWave || mid ? 'judge' : 'normal' };
     }
+    let called=false,warning=false;
+    const speak=(id:string|undefined,line:string)=>{
+      const box=canvas.parentElement;
+      if(!box)return;
+      box.querySelector('.cap-call')?.remove();
+      const call=h('div',{class:'cap-call',role:'status'},id?heroFace(id,'cap-face'):null,line);
+      box.append(call);
+      setTimeout(()=>call.remove(),2700);
+    };
     view.onTick = () => {
+      const c=this.captain,b=r.battle;
+      if(c&&b&&(!called||(!warning&&b.gateHp<=3))&&!b.done&&!view.intro&&!view.showingUlt&&!view.paused){
+        const friend=(!called&&this.partners[0])||b.heroes.find(u=>u.heroId&&u.alive)?.heroId||undefined;
+        const who=friend?HERO_BY_ID[friend].name:'守寨軍士';
+        if(!called){
+          called=true;
+          speak(friend,who+'：「'+c.name+'，'+(this.partners.length?'今日你我同心守寨！全軍多護 1 次！':charges(r.waveCorrect)?'收到號令，弟兄們列陣！':'守住陣腳，咱們還有機會！')+'」');
+        }else if(!warning&&b.gateHp<=3){
+          warning=true;
+          speak(friend,who+'：「'+c.name+'，寨門告急！快看還有沒有軍令！」');
+        }
+      }
       this.tickHud();
       this.refreshOrders?.();
       this.cinema.refresh(view.showingUlt);
@@ -1512,7 +1557,11 @@ export class GameScreen {
     const reward = recruits.length ? `過關聚義・${recruits.map(id => HERO_BY_ID[id].name).join('、')}`
       : next ? `過關後開啟${next.name}〈${next.title}〉` : '終卷・過關後閱讀梁山尾聲';
     const [speaker, heading, line] = CHAPTERS[v.id].pages[0];
-    const go = () => { this.bountySeen = true; this.render(); };
+    const go = () => {
+      const begin=()=>{this.bountySeen=true;this.render()};
+      if(this.captain)meeting(this.captain,v.id,begin);
+      else begin();
+    };
     const paper = h('div', { class: 'bounty', style: `--paper:url("${asset('assets/ui/bounty-paper.png')}")` },
       h('div', { class: 'bounty-head' }, '懸賞'),
       h('div', { class: 'bounty-vol' }, `${v.name}〈${v.title}〉`),
@@ -1555,7 +1604,7 @@ export class GameScreen {
 
   private resultOverlay(): HTMLElement {
     const r = this.run;
-    if(r.endless)return siegeResult(r,this.ctx);
+    if(r.endless)return siegeResult(r,this.ctx,this.news);
     const won = r.phase === 'won';
     const report=grade(r);
     const [rank,title]=grades[report.rank];
@@ -1565,6 +1614,7 @@ export class GameScreen {
       h('div',{class:'rank-card'},h('strong',null,won?rank+'　'+title:'C　再接再厲'),
         h('div',null,'整備 '+report.correct+' / '+report.questions+'　城防損失 '+report.loss+'　單挑 '+(r.duels?r.victories+' 勝 / '+r.duels+' 場':'未觸發')),
         report.earned.length?h('small',null,report.earned.map(id=>feats[id]).join('　◆　')):null),
+      this.reportCaptain(),
       won ? sceneCard(CHAPTERS[this.volume.id].ending, this.volume.name + '・卷末') : null,
       won && this.volume.id === VOLUMES.at(-1)?.id ? epilogue() : null,
       h('dl', { class: 'campaign-stats' },

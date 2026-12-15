@@ -1,0 +1,109 @@
+.game .field .orders {
+  container: orders / inline-size;
+  grid-template-columns: .85fr repeat(3,minmax(0,1fr));
+}
+.game.cinema .right .field .orders {
+  width:calc(100% - var(--bell-w) - 2 * var(--edge-x) - 10px);
+  max-width:1040px;
+  background:transparent;border:none;box-shadow:none;padding:0;gap:7px;
+}
+.game .field .order-stock {--art:url('/assets/ui/orders/tiger.webp');align-self:stretch}
+.game .field .order-assault {--art:url('/assets/ui/orders/assault.webp');--wash:#a32817a6}
+.game .field .order-guard {--art:url('/assets/ui/orders/guard.webp');--wash:#194e84ce}
+.game .field .order-heal {--art:url('/assets/ui/orders/heal.webp');--wash:#105842cd}
+.game .field .cinema-bell {--art:url('/assets/ui/orders/bell.webp');--wash:#a22c0fb8}
+.game .field .cinema-status {--art:url('/assets/ui/orders/gate.webp')}
+.game .field .sfx-btn {--art:url('/assets/ui/orders/horn.webp')}
+.game .field .speed {--art:url('/assets/ui/orders/horse.webp')}
+.game .field .cinema-toggle {--art:url('/assets/ui/orders/frame.webp');--wash:#9129108c}
+.game .right .field :is(.orders>*,.cinema-bell,.cinema-status,.field-tools button) {
+  color:#fff4d1;white-space:nowrap;text-shadow:0 2px #200f07;
+  border:2px solid #c38846;border-radius:6px;
+  border-image:none;
+  background:
+    linear-gradient(180deg,#ffca6e1a,transparent 25%,#12060061),
+    linear-gradient(90deg,var(--wash,#31190642),var(--wash,#31190642)),
+    repeating-linear-gradient(178deg,#ffffff06 0 1px,#23090424 1px 3px,transparent 3px 7px),
+    linear-gradient(110deg,#32180f,#633920 48%,#361d13);
+  box-shadow:inset 0 0 0 2px #301309,inset 0 0 0 3px #e3a3576e,0 2px 0 1px #231410,0 4px 6px #12070088;
+  align-items:center;justify-content:center;gap:5px;
+  line-height:1.25;opacity:1;min-width:0;
+}
+.game .right .field :is(.orders>*,.field-tools button){position:relative;display:flex;padding:3px 6px}
+.game.cinema .right .field .cinema-bell{display:flex;padding:2px 5px}
+.game .right .field .cinema-bell small{display:block}
+.game .right .field :is(.orders>*,.cinema-bell,.cinema-status,.field-tools button)::before {
+  content:'';display:block;flex:none;
+  width:var(--glyph,clamp(25px,2.9vw,40px));aspect-ratio:1;
+  background:var(--art) center/contain no-repeat;
+}
+.game .right .field :is(.orders>*,.cinema-bell,.cinema-status,.field-tools button)::after {
+  content:'';position:absolute;inset:0;pointer-events:none;
+  border:12px solid transparent;border-image:url('/assets/ui/orders/frame.webp') 59;
+}
+.game .right .field .orders>*{--glyph:clamp(26px,6.2cqw,54px)}
+.game .right .field .cinema-bell{--glyph:clamp(32px,4.5vw,56px)}
+.game .right .field .orders small,.game .right .field .cinema-bell small {
+  font-weight:600;color:#ffe3a0;margin-top:2px;
+}
+.game .right .field .orders small{font-size:clamp(11px,2.05cqw,17px)}
+.game .right .field .orders button:enabled,.game .right .field .cinema-bell:enabled{
+  border-color:#ffd57b;box-shadow:inset 0 0 0 2px #3a170c,inset 0 0 10px #e7922977,0 2px 0 #371505,0 0 7px #ffbd4699;
+}
+.game .right .field :is(.orders button,.cinema-bell):disabled:not(.active) {
+  filter:grayscale(1);opacity:1;color:#ece8df;border-color:#867e73;
+}
+.game .right .field .orders button.active{
+  filter:none;border-color:#fff9cc;box-shadow:inset 0 0 13px #ffba24,0 0 0 2px #ffad29,0 0 16px #ffbd29;
+}
+.game .right .field .orders button.active small{color:#fffca8}
+.game .right .field .sfx-btn[aria-pressed=false]::before{filter:grayscale(1)}
+.game .right .field :is(.orders button,.cinema-bell,.field-tools button):enabled:active{transform:translateY(2px);filter:brightness(1.26)}
+.game .right .field .field-tools button{min-height:44px;padding:4px 10px;font-size:clamp(15px,1.6vw,21px)}
+.game:not(.cinema) .right .field .field-tools button{flex-direction:row;--glyph:24px;font-size:15px;padding:4px 8px}
+@container (max-width:420px){
+  .game:not(.cinema) .right .field .field-tools button{--glyph:19px;padding:3px 6px;gap:2px;font-size:13px}
+}
+@container orders (max-width:600px){
+  .game .right .field .orders>*{gap:3px;padding:2px;font-size:clamp(13px,2.7cqw,16px)}
+  .game .right .field .orders>*{--glyph:5.3cqw}
+  .game .right .field .orders>*::after{border-width:7px}
+}
+@container orders (max-width:505px){
+  .game .right .field .orders>*{flex-direction:column;gap:1px}
+  .game .right .field .orders>*{--glyph:27px}
+  .game .right .field .orders small{margin:0;font-size:clamp(10px,2.8cqw,12px)}
+  .game:not(.cinema) .right .field .orders>*{flex-direction:row}
+  .game:not(.cinema) .right .field .orders>*::before{display:none}
+}
+@media(max-width:680px){
+  .game.cinema .right .field{--rail-h:72px;--bell-w:174px}
+  .game.cinema .right .field .orders{width:calc(100% - 2 * var(--edge-x));gap:4px}
+  .game.cinema .right .field .cinema-status{padding:4px 7px}
+  .game.cinema .right .field .field-tools button{font-size:14px;padding:3px 6px}
+  .game.cinema .right .field .cinema-status::before{display:none}
+  .game.cinema .right .field .cinema-bell small{font-size:11px}
+}
+@media(max-width:530px){
+  .game.cinema .right .field .field-tools button{flex-direction:column;gap:0;min-width:44px;font-size:12px}
+  .game.cinema .right .field .field-tools button{--glyph:22px}
+  .game.cinema .right .field .cinema-status{font-size:clamp(12px,3.5vw,15px);letter-spacing:0}
+}
+@media(max-height:560px) and (min-width:681px){
+  .game.cinema .right .field .orders>*,.game.cinema .right .field .cinema-bell{--glyph:clamp(21px,4.8cqw,35px)}
+  .game.cinema .right .field .orders>*{flex-direction:row}
+}
+
+@media(min-width:681px) and (max-width:745px){
+  .game.cinema .right .field .orders{gap:4px}
+  .game.cinema .right .field .orders>*{--glyph:22px;flex-direction:row;padding:0;gap:2px}
+  .game.cinema .right .field .orders small{font-size:10px;letter-spacing:0}
+}
+@media(max-width:680px){
+  .game.cinema .right .field .cinema-bell{--glyph:32px}
+}
+@media(max-width:360px){
+  .game.cinema .right .field .orders{grid-template-columns: .79fr repeat(3,1fr);gap:3px}
+  .game.cinema .right .field .orders>*{padding:0;font-size:12px;letter-spacing:0}
+  .game.cinema .right .field .orders small{font-size:9px}
+}

@@ -1,3 +1,4 @@
+import { captainBadge } from './captain';
 import { showSiege } from './siege';
 import { grades, feats, reviewAnswer } from '../core/progress';
 import { Rng } from '../core/rng';
@@ -61,6 +62,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
     ),
   );
   map.mount();
+  captainBadge(ctx,map.region);
   return map.dispose;
 }
 

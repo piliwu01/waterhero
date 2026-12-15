@@ -5,6 +5,7 @@ export const SAVE_KEY = 'waterhero.save.v1';
 const VERSION = 1;
 
 export interface SaveData {
+  captains?:Record<string,import('../core/captain').Captain>;
   siegeRecords?:Record<string,import('../core/endless').SiegeRecord>;
   records?:Record<number,import('../core/progress').RecordCard>;
   reviewStreaks?:Record<string,boolean>;

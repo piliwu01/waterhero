@@ -3,7 +3,7 @@ import type { Run } from '../core/run';
 import { C } from '../data/constants';
 import { heroArt } from './portrait';
 import { HERO_BY_ID } from '../data/heroes';
-import { h,icon,asset } from './dom';
+import { h,asset } from './dom';
 import './cinema.css';
 
 /** 同一張戰場畫布切換版面。只退出由這場戰鬥開啟的瀏覽器全螢幕。 */
@@ -18,7 +18,7 @@ export class Cinema {
   private hideTimer=0;
   private readonly price=h('small');
   private readonly label=h('strong');
-  private readonly bell=h('button',{class:'cinema-bell'},icon('bell'),this.label,this.price);
+  private readonly bell=h('button',{class:'cinema-bell'},h('span',null,this.label,this.price));
   private readonly events=new AbortController();
   get active(){return this.game.classList.contains('cinema')}
 
