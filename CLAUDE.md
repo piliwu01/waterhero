@@ -2,6 +2,29 @@
 
 最後更新於 2026-12-16（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-16 最新交接
+
+[正式站](https://waterhero.piliwu.workers.dev/waterhero/) 已部署遊戲版本 [9ac8490](https://github.com/piliwu01/waterhero/commit/9ac84909e2696782e3ca538ee25ad1ec3b184716)。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為登入引導入口。下方舊版資料只供回溯。
+
+### 敵軍奇襲辨識
+
+- 新增 `public/assets/enemies/raider.png` 及 `public/assets/enemies/attack/raider.png`。僅奇襲改用紅巾蒙面黑貓，關卡莊丁不變。事件抽選後等開場喊話結束才出場，戰鬥照常進行。短暫紅色警示搭配專屬警號，伏兵標記保留到陣亡，吳用策反時加註倒戈。
+- `src/ui/game.ts` 在開場喊話結束時解除 `openingCallPending`。抽選與出場分開處理，勿用固定戰鬥秒數取代，否則 2 倍速會讓伏兵提前出現。
+- `src/data/enemies.ts` 的 `raider` 與莊丁共用基礎數值。畫面以 `raiderUid` 追蹤伏兵，勿讓標記和短暫橫幅一起消失。`src/ui/command.ts`、`src/command.css`、`src/ui/sfx.ts` 分別控制警示、樣式和警號。
+
+### 三路守城
+
+- 主線與無盡改為上、中、下三路，滿編自動分配每路 1 將 1 兵，可拖曳集中。頭目三路共戰，全班討伐投影維持原設定。
+- 主要改動在 `src/core/battle.ts`、`src/render/battleView.ts`、`src/ui/game.ts`、`src/ui/guide.ts`。同步 README 及 core、formation 測試。
+- `moveSupport` 決定實際換路，`updateSpread` 負責畫面分排。普攻只打同路或頭目，換路途中停攻，支援不覆寫下一波布陣。
+
+### 接手後如何複驗
+
+1. 跑文末 3 個驗證指令。針對三路檢查 `tests/core.test.ts`、`tests/formation.test.ts`，針對奇襲檢查 `tests/command.test.ts`。
+2. 滿編後拖曳角色跨越三路，確認下一波保留站位。再測單人守中路、上下敵兵合圍與三路共戰頭目。
+3. 用 2 倍速觀察開場喊話與奇襲順序。警號只響一次，靜音時仍有紅色提示。檢查橫幅消失後標記仍在，伏兵陣亡後移除。
+4. Chrome 已模擬 390 × 844 和 1024 × 768 視窗，測試使用模擬登入與指定戰況。實體平板的觸控、音量、低效能裝置表現及整堂課試玩仍待確認。
+
 ## 2026-12-16 戰場美術更新（已發布）
 
 - 新增 `src/render/fieldArt.ts`、`public/assets/fx/field/` 的 35 張 WebP、戴宗 `public/assets/fx/skills/express.png` 與 `tests/fieldArt.test.ts`。更新 battleView、ultimateScene、command、game、cinema 樣式及事件顯示。battle.ts 記錄突襲兵編號供旗幟跟隨，未調整戰鬥數值。
@@ -12,7 +35,7 @@
 ## 2026-12-15 交接快照
 
 - 遊戲已上線。[Cloudflare 正式站](https://waterhero.piliwu.workers.dev/waterhero/) 提供登入、遊戲與班級功能。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為靜態備用入口，會引導到正式站登入。AGENTS.md 中「尚未設定」是早期部署狀態。
-- 最後發布的遊戲版本是 [e7e7be1](https://github.com/piliwu01/waterhero/commit/e7e7be1edd0a0893f6daf5270c5560222f09bed9)。交接前本機 `main`、`origin/main` 和 GitHub 主分支一致，工作樹乾淨。此後只整理交接文件，沒有新的遊戲改動待發布。
+- 2026-12-15 當時版本為 [e7e7be1](https://github.com/piliwu01/waterhero/commit/e7e7be1edd0a0893f6daf5270c5560222f09bed9)。
 - 上一版 `185dfed` 加入死守梁山、戴宗、組合技、必殺演出與自動效能調節。再前一版 `f218ed7` 完成題庫匯入、分頁教學、全螢幕戰鬥與敲鐘調整。初版規格與舊審查報告只供回溯。
 - 沒有已指定的下一個開發項目。接手先看老師最新要求。先前只確認前三階段及指揮官方案 A1。改寫角色命運、多重結局、可探索山寨、跨裝置角色同步及無盡班級排行都尚未實作，未排入本次工作。
 
@@ -43,7 +66,7 @@
 
 ## 驗證與協作
 
-- 2026-12-16 發布時，18 個測試檔、235 項測試全過，兩種建置成功。
+- 三路守城與黑貓伏兵版本的 18 個測試檔、241 項測試全過，兩種建置及 Cloudflare 封裝檢查成功。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
