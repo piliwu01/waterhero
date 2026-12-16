@@ -359,8 +359,9 @@ export class BattleView {
     return { sx: ev.clientX - r.left, sy: ev.clientY - r.top };
   }
 
+  /** 布陣的腳底落點。背景地面約從畫布高 57% 開始，三路都要踩在地面上。 */
   private deployY(y: number) {
-    return this.hgt * (.70 + (y - 50) * .006);
+    return this.hgt * (.775 + (y - 50) * .0045);
   }
 
   /** 拖曳以腳底落點換算，和布陣顯示共用間距。 */
@@ -1479,17 +1480,17 @@ export class BattleView {
   private drawDeployZone() {
     const { ctx } = this, u = this.unit;
     const x0 = this.px(C.battle.deployX), x1 = this.px(C.battle.placeMaxX);
-    const y0 = this.deployY(20) - this.hgt * .16, y1 = this.deployY(80) + this.hgt * .02;
+    const y0 = this.deployY(5), y1 = this.deployY(95);
     ctx.save();
     ctx.fillStyle = 'rgba(255,224,138,.14)';
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.strokeStyle = 'rgba(255,224,138,.8)';
+    ctx.strokeStyle = 'rgba(92,48,18,.7)';
     ctx.lineWidth = u;
     ctx.setLineDash([u * 3, u * 2]);
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     ctx.beginPath();
     for (const lane of LANES.slice(0, -1)) {
-      const y = this.deployY(lane) + this.hgt * .02;
+      const y = this.deployY(lane + 15);
       ctx.moveTo(x0, y);
       ctx.lineTo(x1, y);
     }
@@ -1499,7 +1500,7 @@ export class BattleView {
     ctx.font = `bold ${font}px ${SANS}`;
     ctx.textBaseline = 'middle';
     for (const lane of LANES) {
-      const y = this.deployY(lane) - this.hgt * .07;
+      const y = this.deployY(lane);
       ctx.fillStyle = '#322016e6';
       ctx.fillRect(x1 + 4, y - font * .75, font * 2.6, font * 1.5);
       ctx.fillStyle = '#ffe9a6';

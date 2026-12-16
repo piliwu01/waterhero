@@ -128,7 +128,7 @@ async function dragOne(page: Page): Promise<boolean | null> {
   const box = (await page.locator('canvas').boundingBox())!;
   const gateW = box.width * 0.09;
   const sx = box.x + gateW + (pos.x / 100) * (box.width - gateW - 24);
-  const sy = box.y + box.height * 0.56 + (pos.y / 100) * box.height * 0.36 - 10;
+  const sy = box.y + box.height * 0.55 + (pos.y / 100) * box.height * 0.45 - 10;
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   const dir = pos.x > 27 ? -1 : 1; // 往框的中間拖
