@@ -4,7 +4,21 @@
 
 ## 2026-12-16 最新交接
 
-[正式站](https://waterhero.piliwu.workers.dev/waterhero/) 已部署遊戲版本 [9ac8490](https://github.com/piliwu01/waterhero/commit/9ac84909e2696782e3ca538ee25ad1ec3b184716)。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為登入引導入口。下方舊版資料只供回溯。
+[正式站](https://waterhero.piliwu.workers.dev/waterhero/) 已部署遊戲版本 [b65975f](https://github.com/piliwu01/waterhero/commit/b65975f)。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為登入引導入口。下方舊版資料只供回溯。
+
+### 布陣站位落地
+
+- 布陣三路原本間距過大，上路會站到天空。`src/render/battleView.ts` 的 `deployY` 改為上、中、下路腳底落在畫布高 64%、77.5%、91%，背景地面約從 57% 開始。調整間距時勿讓上路高過地平線。
+- 布陣框線改深褐色，分隔線與路名標籤對齊各路。`scripts/e2e.ts` 的拖曳座標同步更新，該腳本尚未重跑。
+- 241 項測試與兩種建置通過，Chrome 模擬 390、1024、1366、1920 寬度拖曳正常，僅實看景陽岡背景，實體平板未測。
+
+### 支援後歸隊、陣亡淡出、血條圖案與 8 位頭目重畫
+
+- 先前我方追小兵會擠到同一路，頭目登場後也不散開。`moveSupport` 改為剩頭目或場上暫無敵兵時，回到 `homeY` 那一路，手動集中的站位照舊。新兵預設站位改以 `homeY` 計算各路人數。
+- 我方陣亡殘影改為約 0.9 秒淡出（`battleView.ts` 的 `ghostOf`）。
+- 血條圖案改看物種，名單在 `src/render/hpFood.ts`。新增狗角色時要加入 `DOGS`。
+- 244 項測試與兩種建置通過，8 卷新舊各 60 局模擬，過關率差距 2 個百分點內。實體平板未測。
+- 卷五至卷八 8 位頭目（兀顏延壽、兀顏光、喬道清、田虎、杜壆、王慶、方天定、方臘）原為程式拼出的粗塊點陣圖，已由 Codex 重畫站姿、攻擊、頭像共 24 張。造型見 `scripts/art-prompts.md`，提示詞在本機 `work/newboss/`。出招圖的武器不可低於腳底，否則影子會偏。Chrome 已逐位查看戰場出招，頭像未逐頁查看。
 
 ### 敵軍奇襲辨識
 
