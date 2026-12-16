@@ -331,6 +331,22 @@ describe('戰鬥', () => {
     expect(b.heroes.every(h => h.lastAttack > 0)).toBe(true);
   });
 
+  it('支援擠到同一路後，剩頭目時各自歸隊，手動集中的照舊', () => {
+    const b = new Battle(setup([20,50,80].map((y,i) =>
+      ({heroId:['wusong','likui','linchong'][i], copies:1, x:35, y})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
+    while (!b.enemies.length && b.time < 5) b.step();
+    b.enemies[0].x = 70;
+    for (const h of b.heroes) h.y = 20;
+    const until = b.time + 1.3;
+    while (b.time < until) b.step();
+    expect(b.heroes.map(h => h.y)).toEqual([20,50,80]);
+
+    const c = new Battle(setup(['wusong','likui','linchong'].map(heroId =>
+      ({heroId, copies:1, x:35, y:20})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
+    while (c.time < 3) c.step();
+    expect(c.heroes.map(h => h.y)).toEqual([20,20,20]);
+  });
+
   it('三路分別交戰，同列後方近戰進入射程即可一起攻擊', () => {
     const b = new Battle(setup([
       { heroId: 'wusong', copies: 1, x: 35, y: 20 },

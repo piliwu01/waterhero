@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { Battle, emptyBuffs } from '../src/core/battle';
 import { Rng } from '../src/core/rng';
 import { BattleView } from '../src/render/battleView';
+import { DOGS, hpFood } from '../src/render/hpFood';
+import { HERO_BY_ID } from '../src/data/heroes';
+import { ENEMIES } from '../src/data/enemies';
 
 function makeView(width: number, battle: Battle) {
   const canvas = {
@@ -140,5 +143,23 @@ describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
     }
     expect(Math.abs(view['sxOf'](reserve) - x)).toBeLessThan(initialGap / 2);
     expect(view['sxOf'](front)).toBe(x);
+  });
+});
+
+describe('陣亡與血條圖案', () => {
+  it('我方倒下的殘影約 0.9 秒淡出，之後不再畫', () => {
+    const { battle, view } = scenario(390, 1, 1);
+    const hero = battle.heroes[0];
+    expect(view['ghostOf'](hero, 1000)).toBeUndefined();
+    hero.alive = false;
+    expect(view['ghostOf'](hero, 1000)).toBeGreaterThan(0);
+    expect(view['ghostOf'](hero, 1450)).toBeGreaterThan(0);
+    expect(view['ghostOf'](hero, 1900)).toBe(0);
+  });
+
+  it('貓用魚乾、狗用雞腿，不分敵我', () => {
+    expect(['luzhishen', 'likui', 'shield', 'wolf'].map(hpFood)).toEqual(['leg', 'leg', 'leg', 'leg']);
+    expect(['wusong', 'wuyong', 'raider', 'archer'].map(hpFood)).toEqual(['fish', 'fish', 'fish', 'fish']);
+    for (const id of DOGS) expect(id in HERO_BY_ID || id in ENEMIES).toBe(true);
   });
 });

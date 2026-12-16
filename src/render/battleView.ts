@@ -12,6 +12,7 @@ import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
 import { enemyArt, heroArt, loadImage } from '../ui/portrait';
 import { playHit } from '../ui/sfx';
+import { hpFood } from './hpFood';
 import { drawSkillFx, FX_DUR, SKILL_FX, skillFxPath } from './skillFx';
 
 /** 內嵌的思源宋體子集（public/assets/fonts/wh-serif.woff2）＋黑體（各系統內建） */
@@ -1738,10 +1739,10 @@ export class BattleView {
     ctx.restore();
   }
 
-  private drawSprite(x: number, y: number, size: number, opts: { color: string; label: string; art: HTMLImageElement | null; flipped: boolean; flashed: boolean; ghost?: boolean; squash?: number; glow?: boolean; rot?: number; sx?: number; sy?: number; smear?: number }) {
+  private drawSprite(x: number, y: number, size: number, opts: { color: string; label: string; art: HTMLImageElement | null; flipped: boolean; flashed: boolean; ghost?: number; squash?: number; glow?: boolean; rot?: number; sx?: number; sy?: number; smear?: number }) {
     const { ctx } = this, u = this.unit;
     ctx.save();
-    if (opts.ghost) ctx.globalAlpha = 0.3;
+    if (opts.ghost) ctx.globalAlpha = opts.ghost;
     // 影子另外在 drawShadows 先畫好
     if (opts.art) {
       // 挨打時壓扁一下（以腳底為軸）
@@ -1937,7 +1938,17 @@ export class BattleView {
     return defLeft;
   }
 
+  /** 我方倒下的時刻。殘影淡出後就不再畫，免得看起來還佔著那一路。 */
+  private fallen = new Map<number, number>();
+  private ghostOf(h: HeroUnit, now: number) {
+    if (h.alive) return undefined;
+    if (!this.fallen.has(h.uid)) this.fallen.set(h.uid, now);
+    return 0.45 * Math.max(0, 1 - (now - this.fallen.get(h.uid)!) / 900);
+  }
+
   private drawHero(h: HeroUnit, now: number, labels: (() => void)[]) {
+    const ghost = this.ghostOf(h, now);
+    if (ghost === 0) return;
     const hero = h.heroId ? HERO_BY_ID[h.heroId] : null;
     const u = this.unit, size = this.sizeOf(h);
     const k = this.recoil(h.uid, now);
@@ -1994,14 +2005,14 @@ export class BattleView {
       }
       ctx.filter = looks[look][1];
     }
-    this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: now - (this.flash.get(h.uid) ?? 0) < 70, ghost: !h.alive, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
+    this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: now - (this.flash.get(h.uid) ?? 0) < 70, ghost, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
     if (look && look !== 'plain') ctx.restore();
     if (!h.alive) return;
     const ground = this.syOf(h);
     const head = y - size * (1 - artTop(art)) + 2;
     if (this.battle.time < (h.lassoUntil ?? 0)) this.drawLasso(x, y - size * 0.35, size, now);
     labels.push(() => {
-      this.hpBar(h.uid, x, head, size, h.hp / h.maxHp, now, 'fish');
+      this.hpBar(h.uid, x, head, size, h.hp / h.maxHp, now, hpFood(h.heroId ?? h.faction));
       const nameY = ground < this.hgt * .66 ? head - Math.round(15 * this.tf) - size * 0.1 : ground - size * 0.08 + 2;
       if (hero) {
         this.drawHeroName(look === 'drunk' ? '醉武松' : look === 'monk' ? '花和尚' : hero.name, h.star, x, nameY, now);
@@ -2098,7 +2109,7 @@ export class BattleView {
     // 魔王的血條改在畫面上方（drawBossBar），頭頂不再畫小血條
     if (!e.boss) {
       const head = y - size * (1 - artTop(loadImage(enemyArt(e.def.id)))) + 2;
-      labels.push(() => this.hpBar(e.uid, x, head, size, e.hp / e.maxHp, now, 'leg'));
+      labels.push(() => this.hpBar(e.uid, x, head, size, e.hp / e.maxHp, now, hpFood(e.def.id)));
     }
     if (e.boss) {
       const { ctx } = this;

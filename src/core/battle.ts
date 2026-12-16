@@ -453,7 +453,7 @@ export class Battle {
     // 在自己的前／後排挑一個離其他人最遠的空位（避免新召喚的好漢疊在同一點）
     const others = this.heroes.filter((h) => h.alive);
     // 先均分同類名額，再挑空位。手動布陣及上波留存的位置不受限制。
-    const counts = LANES.map(y => others.filter(h => !!h.heroId === general && laneOf(h.y) === y).length);
+    const counts = LANES.map(y => others.filter(h => !!h.heroId === general && laneOf(h.homeY) === y).length);
     const available = LANES.filter((_, i) => counts[i] === Math.min(...counts));
     let best = { x: base, y: 50 }, bestD = -1;
     for (const dx of [0, 7, -7]) {
@@ -960,22 +960,29 @@ export class Battle {
       if (!dest) {
         unit.y = laneOf(unit.y);
         const opponents = enemy ? allies : foes;
-        if (!opponents.length || occupied(opponents, unit.y)) continue;
-        if (enemy) {
-          if (!shared && !boss) continue;
-        } else {
-          // 自己這路還有敵兵待出場時留守。
-          let index = this.nextLane;
-          const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % LANES.length] === unit.y);
-          if (boss || incoming) continue;
+        // 支援完就歸隊：剩頭目或等下一批敵兵時，眼前沒有小兵要擋就回原本布陣的那一路。
+        if (!enemy && (boss || !foes.length)) {
+          const home = laneOf(unit.homeY);
+          if (home !== unit.y && !occupied(foes.filter(e => !e.boss), unit.y)) this.crossing.set(unit.uid, dest = home);
         }
-        // 援軍鎖定對方目的地，跨過中路時不中斷。等距時優先支援人少的一路。
-        const targets = LANES.filter(y => occupied(opponents, y));
-        const support = enemy ? foes : allies;
-        const strength = (y: number) => support.filter(u => (this.crossing.get(u.uid) ?? u.y) === y).length;
-        dest = targets.sort((a, b) => Math.abs(a - unit.y) - Math.abs(b - unit.y) || strength(a) - strength(b))[0];
-        if (dest === undefined) continue;
-        this.crossing.set(unit.uid, dest);
+        if (!dest) {
+          if (!opponents.length || occupied(opponents, unit.y)) continue;
+          if (enemy) {
+            if (!shared && !boss) continue;
+          } else {
+            // 自己這路還有敵兵待出場時留守。
+            let index = this.nextLane;
+            const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % LANES.length] === unit.y);
+            if (boss || incoming) continue;
+          }
+          // 援軍鎖定對方目的地，跨過中路時不中斷。等距時優先支援人少的一路。
+          const targets = LANES.filter(y => occupied(opponents, y));
+          const support = enemy ? foes : allies;
+          const strength = (y: number) => support.filter(u => (this.crossing.get(u.uid) ?? u.y) === y).length;
+          dest = targets.sort((a, b) => Math.abs(a - unit.y) - Math.abs(b - unit.y) || strength(a) - strength(b))[0];
+          if (dest === undefined) continue;
+          this.crossing.set(unit.uid, dest);
+        }
       }
       if (enemy ? unit.stunUntil > this.time : (unit.lassoUntil ?? 0) > this.time) continue;
       const job = 'soldierJob' in unit ? unit.soldierJob : undefined;
