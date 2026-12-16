@@ -185,6 +185,7 @@ export class Battle {
   assaultUntil = 0;
   guardUntil = 0;
   incident?: Incident;
+  raiderUid?: number;
   incidentAt = 0;
   fireX = 0;
   cartHits = 0;
@@ -310,7 +311,7 @@ export class Battle {
     }
     const front = Math.max(...this.heroes.filter(h => h.alive).map(h => h.x));
     if (this.incident === 'raid') {
-      this.spawn('villager', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true);
+      this.raiderUid = this.spawn('villager', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true).uid;
     } else if (this.incident === 'guest') {
       const ids = Object.keys(HERO_BY_ID).filter(id => !this.heroes.some(h => h.heroId === id));
       this.guest = this.addGeneral(this.rng.pick(ids), 1, B.deployX, enemy.y);
@@ -615,6 +616,7 @@ export class Battle {
     };
     this.enemies.push(e);
     this.events.push({ t: 'spawn', uid: e.uid });
+    return e;
   }
 
   private equipment(h:HeroUnit) {

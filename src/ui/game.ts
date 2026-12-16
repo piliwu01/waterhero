@@ -654,7 +654,7 @@ export class GameScreen {
             toast(`${name}已轉職為${job.name}`);
             this.update();
             refresh();
-          } }, h('b', null, `${job.icon} ${job.name}`), h('small', null, job.detail)));
+          } }, h('b', null, h('img',{class:'job-mark',alt:'',src:asset('assets/fx/field/'+id+'.webp')}),job.name), h('small', null, job.detail)));
         }
         content.replaceChildren(title, h('p', { class: 'note' }, `${spot}・精銳${name}`), choices,
           h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSoldiers }, '返回挑選小兵'), cancel));

@@ -1,3 +1,4 @@
+import { stamp,flame,warmField } from './fieldArt';
 import { SCENES, type SceneId, type Motif } from '../data/ultimateScenes';
 import { ULTIMATES } from '../data/ultimates';
 import { HERO_BY_ID } from '../data/heroes';
@@ -7,6 +8,7 @@ import { playSignature } from '../ui/sfx';
 
 const attack=(id:string)=>'assets/heroes/attack/'+id+'.png';
 export function warmScene(id:string) {
+  warmField();
   loadImage(heroArt(id));
   loadImage(attack(id));
   if(id==='wusong')loadImage(enemyArt('tiger'));
@@ -43,76 +45,48 @@ export class UltimateShow {
   }
 }
 
-const tau=Math.PI*2;
 const serif='"DFKai-SB","BiauKai","Kaiti TC","STKaiti","WH Serif",serif';
 const sans='"Microsoft JhengHei","PingFang TC",sans-serif';
 type Pen=CanvasRenderingContext2D;
-function line(c:Pen,points:number[],width:number){
-  c.beginPath();c.lineWidth=width;
-  c.moveTo(points[0],points[1]);
-  for(let j=2;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
-  c.stroke();
-}
-
-// 以固定種子的位置畫粒子，避免低幀率下每幀重新閃爍。
-function accents(c:Pen,m:Motif,t:number,color:string,seed:number,density:number){
-  c.save();
-  c.fillStyle=c.strokeStyle=color;
-  c.globalAlpha*=.95;
-  c.fillStyle=c.strokeStyle='#fff6d5';
+// 使用固定的起點與相位，降畫質只減少裝飾數量。
+function accents(c:Pen,m:Motif,t:number,seed:number,density:number){
   if(m==='tiger'){
     const tiger=loadImage(enemyArt('tiger'));
     if(tiger){
       c.save();c.globalAlpha*=.65;c.translate(515+35*t,-46);c.scale(-1,1);
       c.drawImage(tiger,0,0,445,445);c.restore();
     }
-
+    return;
   }
-  const rings=m==='quake'||m==='whirl'||m==='wave';
-  const count=Math.ceil((rings?7:24)*density);
+  const large=['wave','whirl','quake','bolt','flag'].includes(m);
+  const count=Math.ceil((large?5:14)*density);
   for(let i=0;i<count;i++){
     const p=(i*.618+t*1.3+seed*.137)%1;
-    const x=(i*193+seed*37)%(m==='bolt'?510:1000), y=(i*89+seed*11)%320;
-    const r=6+i%5;
+    const x=(i*193+seed*37)%1000, y=(i*89+seed*11)%320;
     c.save();
-    c.globalAlpha*=Math.sin(p*Math.PI);
+    c.globalAlpha*=Math.sin(p*Math.PI)*.93;
     switch(m){
-      case 'snow': case 'leaf': case 'fire': case 'heal': case 'coin': case 'stars':{
-        const down=m==='snow'||m==='leaf';
+      case 'wave': stamp(c,m,620-p*710,235+30*Math.sin(i+p*6),350);break;
+      case 'quake': stamp(c,m,x%550,320-p*115,235);break;
+      case 'whirl': stamp(c,m,x%540,290-p*230,245);break;
+      case 'bolt': stamp(c,m,x%540,125,175,340);break;
+      case 'flag': stamp(c,m,x%590,360-p*290,174);break;
+      case 'fire': stamp(c,flame(t*1600,i),x,340-245*p,140);break;
+      case 'double':case 'volley':case 'wind':case 'slash':{
+        c.translate(p*1200-100,y);c.rotate(-.28);
+        stamp(c,m==='double'?'slash':m,0,0,165,m==='volley'?110:128);
+        if(m==='double')stamp(c,'slash',-55,15,165,128);
+        break;
+      }
+      default:{
+        const down=m==='leaf'||m==='snow';
         c.translate(x+Math.sin(p*6+i)*45,down?p*340:340-360*p);
-        if(m==='heal'){c.fillRect(-r,-3,2*r,6);c.fillRect(-3,-r,6,2*r)}
-        if(m==='coin'){c.beginPath();c.arc(0,0,r,0,tau);c.rect(-3,-3,6,6);c.fill('evenodd')}
-        if(m==='stars'||m==='snow'){line(c,[-r,0,r,0],3);line(c,[0,-r,0,r],3);if(m==='snow')c.fillRect(-3,-3,6,6)}
-        if(m==='leaf'){c.rotate(t*5+i);c.fillRect(-10,-3,20,6)}
-        if(m==='fire'){c.fillRect(0,0,r,25+55*p);c.fillStyle='#ffe27b';c.fillRect(2,20,4,26)}
-        break;
-      }
-      case 'quake':case 'whirl':case 'wave':{
-        c.translate(m==='wave'?x:225,m==='whirl'?155:300);
-        const a=m==='whirl'?t*tau+i*1.83:Math.PI;
-        c.beginPath();c.ellipse(0,0,55+410*p,35+p*(m==='whirl'?190:100),-.12,a,a+(m==='whirl'?1.95:Math.PI));
-        c.lineWidth=9*(1-p)+1;c.stroke();break;
-      }
-      case 'bolt':{
-        if(i%4)break;
-        const dx=Math.sin(t*13+i)*39;
-        c.strokeStyle=color;
-        line(c,[x+95,0,x+dx,135,x+66+dx,119,x-34,320],14);
-        c.strokeStyle='#fff';line(c,[x+95,0,x+dx,135,x+66+dx,119,x-34,320],5);break;
-      }
-      case 'flag':c.translate(x,300-245*p);c.rotate(-.21);c.fillRect(0,0,4,168);c.fillRect(4,0,42,27);break;
-      case 'volley':case 'wind':case 'slash':case 'double':{
-        const a=p*1250-120;
-        const dy=m==='wind'?0:m==='volley'?-28:-100;
-        line(c,[a-210,y-dy,a,y],m==='double'?5:3);
-        if(m==='double')line(c,[a-210,y-dy+12,a,y+12],3);
-        if(m==='volley')line(c,[a-15,y-4,a,y,a-12,y+8],4);
-        break;
+        if(down)c.rotate(t*5+i);
+        stamp(c,m,0,0,(m==='heal'?75:37)+i%4*5);
       }
     }
     c.restore();
   }
-  c.restore();
 }
 
 export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:boolean,look:Look='plain',density=1){
@@ -134,7 +108,7 @@ export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:bo
   const grad=c.createRadialGradient(223,174,0,223,174,620);
   grad.addColorStop(0,color+'b0');grad.addColorStop(.6,color+'46');grad.addColorStop(1,color+'0a');
   c.fillStyle=grad;c.fillRect(-1200,-80,3400,500);
-  accents(c,motif,t,color,notes[0],density);
+  accents(c,motif,t,notes[0],density);
   const ink=c.createLinearGradient(330,0,980,0);
   ink.addColorStop(0,'#110e1900');ink.addColorStop(.23,'#110c17ef');ink.addColorStop(.88,'#110c17ec');ink.addColorStop(1,'#110c1750');
   c.fillStyle=ink;c.fillRect(310,0,900,330);
@@ -143,7 +117,10 @@ export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:bo
     for(let i=0;i<5;i++){
       const p=Math.min(1,Math.max(0,(t-.18-i*.06)*8));
       const x=220+i*29;
-      c.strokeStyle='#fff3bc';line(c,[x,310,x+161*p,310-280*p],4);
+      if(p>0){
+        c.save();c.translate(x+80*p,310-140*p);c.rotate(.5);
+        stamp(c,'slash',0,0,54,325*p);c.restore();
+      }
     }
   }
   c.restore();

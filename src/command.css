@@ -19,9 +19,42 @@
   background:#241913ed; border:1px solid #d6a657; color:#ffe09b; font-size:clamp(13px,1.3vw,18px);
   padding:4px 10px; border-radius:5px; pointer-events:none;
 }
-.game .supply { bottom:21%; pointer-events:auto; background:#743616; border:3px solid #ffcd67; padding:5px 13px; box-shadow:0 4px #2a160e }
-.supply:after,.supply:before { content:''; position:absolute; bottom:-12px; left:12%; width:8px; height:8px; background:#ebc67d; border:4px solid #311e14; border-radius:50% }
-.supply:after { left:auto;right:12% }
+.game .supply {
+  bottom:24%;pointer-events:auto;border:none;padding:0;background:none;box-shadow:none;
+  width:clamp(94px,min(16cqw,21vh),165px);touch-action:manipulation;
+}
+.game .supply span:last-child {
+  display:inline-block;background:#422310;color:#fff3bc;font-weight:bold;
+  border:1px solid #ffc569;border-radius:6px;padding:2px 9px;font-size:clamp(13px,1.6cqw,18px);
+}
+.wagon{display:block;width:100%;aspect-ratio:1.65;position:relative;background:url('/assets/fx/field/cart.webp') center top/100% auto no-repeat}
+.wagon::after,.wagon::before{
+  content:'';position:absolute;bottom:0;left:3%;width:23%;aspect-ratio:1;
+  background:url('/assets/fx/field/wheel.webp') center/contain no-repeat
+}
+.wagon::after{left:45%}
+.cart-prize{position:absolute;z-index:7;bottom:36%;left:32%;pointer-events:none}
+.game.cinema .cart-prize{top:45%;bottom:auto;left:50%}
+@container (min-width:541px){
+  .game:not(.cinema) .cart-prize{left:50%}
+}
+.cart-prize i{position:absolute;opacity:0;width:25px;height:25px;background:url('/assets/fx/field/coin.webp') center/contain}
+.cart-prize i:nth-child(1){--dx:-86px}
+.cart-prize i:nth-child(2){--dx:-54px}
+.cart-prize i:nth-child(3){--dx:-20px}
+.cart-prize i:nth-child(4){--dx:12px}
+.cart-prize i:nth-child(5){--dx:45px}
+.cart-prize i:nth-child(6){--dx:77px}
+.job-mark{vertical-align:middle;width:1.7em;margin-right:.35em}
+@media(prefers-reduced-motion:no-preference){
+  .wagon::after,.wagon::before{animation:cart-roll 2s linear infinite}
+  .cart-prize:not([hidden]) i{animation:coin-fall .75s ease-out both}
+  @keyframes cart-roll{to{transform:rotate(360deg)}}
+  @keyframes coin-fall{
+    from{opacity:1}45%{opacity:1;transform:translate(var(--dx),-70px) rotate(130deg)}
+    to{opacity:0;transform:translate(var(--dx),22px) rotate(280deg)}
+  }
+}
 dialog.duel {
   margin:auto; width:min(92vw,690px); max-height:94dvh; padding:0; background:#102224; color:#fff0c8;
   border:2px solid #efc572; border-radius:10px; box-shadow:0 0 0 4px #301d13,0 20px 60px #0009;

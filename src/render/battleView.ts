@@ -1,3 +1,4 @@
+import { cloudLayer, fireZone, flame, stamp, warmField } from './fieldArt';
 import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
 import type { BellResult } from '../core/emergency';
@@ -182,6 +183,7 @@ export class BattleView {
 
   constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void, private quality = new AutoQuality()) {
     this.ctx = canvas.getContext('2d')!;
+    warmField();
     this.resize();
     // 版面改變（例如左欄內容變高變矮）時跟著調整畫布解析度，不然畫面會被拉伸
     if (typeof ResizeObserver === 'function') {
@@ -529,6 +531,7 @@ export class BattleView {
     for (const e of this.battle.enemies) loadImage(enemyAttackArt(e.def.id));
     // 這一波會出現的敵兵、頭目先載入，出場時不會先閃一個方塊
     for (const g of this.battle.setup.spawns) loadImage(enemyArt(g.enemy));
+    loadImage(enemyArt('villager'));
   }
 
   /** 畫招式特效（在角色之上）。 */
@@ -641,14 +644,12 @@ export class BattleView {
       const arc = Math.min(40, Math.abs(x1 - x0) * 0.15);
       const at = (q: number) => ({ x: x0 + (x1 - x0) * q, y: y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * arc });
       const a = at(p), b = at(Math.max(0, p - 0.12));
-      ctx.strokeStyle = s.side === 'hero' ? '#fff3c4' : '#ffb0a0';
-      ctx.lineWidth = u;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(b.x), Math.round(b.y));
-      ctx.lineTo(Math.round(a.x), Math.round(a.y));
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(a.x - u), Math.round(a.y - u), u * 2, u * 2);
+      ctx.save();
+      ctx.translate(a.x,a.y);
+      ctx.rotate(Math.atan2(a.y-b.y,a.x-b.x));
+      const length=Math.max(26,Math.min(62,u*13));
+      stamp(ctx,'volley',-length*.42,0,length);
+      ctx.restore();
       return true;
     });
     // 被打飛的敵人
@@ -675,26 +676,13 @@ export class BattleView {
     this.slashes = this.slashes.filter((s) => now - s.born < 200);
     for (const s of this.slashes) {
       const t = (now - s.born) / 200;
-      const sweep = 0.4 + t * 1.6;
-      ctx.globalAlpha = 1 - t * t;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = u * (s.heavy ? 4 : 2.5) * (1 - t * 0.6);
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r * (0.8 + t * 0.3), s.rot, s.rot + sweep);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = u * (s.heavy ? 1.6 : 1) * (1 - t * 0.6);
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r * (0.8 + t * 0.3), s.rot + sweep * 0.25, s.rot + sweep);
-      ctx.stroke();
-      ctx.lineCap = 'butt';
-      if (s.heavy && t < 0.35) {
-        // 重擊：命中點一圈白色爆光
-        ctx.globalAlpha = 1 - t / 0.35;
-        ctx.fillStyle = '#ffffff';
-        pixelCircle(ctx, s.x, s.y, s.r * 0.22 * (0.6 + t * 1.5), u);
-      }
+      ctx.save();
+      ctx.globalAlpha=1-t*t;
+      ctx.translate(s.x,s.y);
+      ctx.rotate(s.rot+t*1.4);
+      stamp(ctx,'slash',0,0,s.r*(1.4+t));
+      stamp(ctx,'hit',0,0,s.r*(s.heavy?1.6:1)*(1-t*.5));
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
     // 火花
@@ -703,9 +691,7 @@ export class BattleView {
       const dt = now - p.born, k = 1 - dt / p.life;
       const x = p.x + p.vx * dt, y = p.y + p.vy * dt + 0.0006 * dt * dt;
       ctx.globalAlpha = Math.min(1, k * 1.6);
-      ctx.fillStyle = p.color;
-      const s = Math.max(1, Math.round(p.size * (0.4 + k * 0.6)));
-      ctx.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+      stamp(ctx,'stars',x,y,Math.max(4,p.size*(1+k)));
     }
     ctx.globalAlpha = 1;
   }
@@ -914,9 +900,7 @@ export class BattleView {
         ctx.save();
         ctx.translate(x + 23 * Math.sin(t + i), phase * 530);
         ctx.rotate(t * 2 + i);
-        ctx.fillStyle = i % 2 ? '#c84313' : '#ffad30';
-        ctx.fillRect(-4, -2, 8, 4);
-        ctx.fillRect(-2, -4, 3, 8);
+        stamp(ctx,'leaf',0,0,14);
         ctx.restore();
       } else if (background === 'zhujiazhuang') {
         ctx.fillStyle = '#ffe39b';
@@ -970,7 +954,12 @@ export class BattleView {
     if (closeUp) this.focusFinish(realNow);
     this.drawScene(now);
     this.drawChapterAir(now);
-    if (this.judgment) this.drawJudgmentSky(now);
+    if (this.judgment) {
+      this.drawJudgmentSky(now);
+      ctx.save();
+      cloudLayer(ctx,this.w,this.hgt,this.calm?0:now,true,this.quality.particles);
+      ctx.restore();
+    }
     this.drawGate(now);
     if(this.captain?.complete && this.captain.naturalWidth){
       const size=Math.round(Math.min(this.hgt*.19,this.w*.085));
@@ -985,23 +974,26 @@ export class BattleView {
     if (!b.done && b.incidentLeft) {
       const height = this.hgt;
       ctx.save();
+      const t=this.calm?0:now;
       if (b.incident === 'fire') {
-        const x = this.px(b.fireX - 15), w = this.px(b.fireX + 15) - x;
-        ctx.fillStyle = '#f654204d';
-        ctx.fillRect(x, height * .35, w, height * .52);
-        for (let i = 0; i < 26; i++) {
-          const p = x + (i % 13) * w / 13, y = height * (i < 13 ? .83 : .56);
-          const size = height * (.045 + .018 * Math.sin(i * 23 + (this.calm ? 0 : now / 100)));
-          ctx.fillStyle = '#dd4418';
-          ctx.fillRect(p, y - size, w / 16, size);
-          ctx.fillStyle = '#ffda4c';
-          ctx.fillRect(p + w / 60, y - size * .6, w / 32, size * .6);
-        }
+        const x=this.px(b.fireX-15);
+        fireZone(ctx,x,this.px(b.fireX+15)-x,height,t,this.quality.particles);
       } else if (b.incident === 'fog') {
-        ctx.fillStyle = '#e2f6ff77';
+        ctx.fillStyle='#e2f6ff55';
         ctx.fillRect(0,0,this.w,height);
-        ctx.fillStyle = '#ffffff66';
-        for (let i = 0; i < 18; i++) ctx.fillRect(this.w * (((i * .37 + (this.calm ? 0 : now / 8500)) % 1.4) - .4), height * (.23 + i * .04), this.w * .4, height * .024);
+        cloudLayer(ctx,this.w,height,t,false,this.quality.particles);
+      } else if (b.incident==='guest' && b.guest?.alive) {
+        const x=this.sxOf(b.guest),y=this.syOf(b.guest),s=this.sizeOf(b.guest);
+        stamp(ctx,'circle',x,y-s*.1,s*1.45,s*.78);
+        stamp(ctx,'stars',x-s*.4,y-s*(.7+.15*Math.sin(t/280)),s*.32);
+      } else if(b.incident==='raid'){
+        const unit=b.enemies.find(e=>e.uid===b.raiderUid && e.alive);
+        if(unit){
+          const x=this.sxOf(unit),y=this.syOf(unit),s=this.sizeOf(unit);
+          stamp(ctx,'flag',x+s*.32,y-s*.93,s*.52);
+          ctx.globalAlpha=.75;
+          stamp(ctx,'dust',x+s*(.45+.1*Math.sin(t/160)),y-s*.14,s*.93,s*.64);
+        }
       }
       ctx.restore();
     }
@@ -1194,16 +1186,13 @@ export class BattleView {
       glow.addColorStop(1,hot?'#ff371000':'#ffcf2900');
       ctx.fillStyle=glow;
       ctx.fillRect(x-size,y-size*1.4,size*2,size*1.8);
-      for(let i=0;i<22;i++){
+      stamp(ctx,hot?'ring':'circle',x,y-size*.36,size*1.36);
+      for(let i=0;i<14*this.quality.particles;i++){
         const phase=(i*.618+t*1.8)%1;
         const dx=((i*13)%23-11)*pixel;
         const px=Math.round(x+dx+Math.sin(i+t*16)*pixel);
         const py=Math.round(y-size*phase*(1.1+Math.abs(dx)/size));
-        ctx.fillStyle=hot?(phase<.55?'#ff5a19':'#ffd140'):'#ffe660';
-        ctx.fillRect(px,py,pixel,hot?pixel*(5-3*phase):pixel);
-        ctx.fillStyle='#fff9c9';
-        ctx.fillRect(px,py+pixel,pixel,pixel);
-        if(!hot)ctx.fillRect(px-pixel,py,pixel*3,pixel);
+        stamp(ctx,hot?'flame1':'stars',px,py,pixel*(hot?6:4));
       }
       ctx.restore();
     }
@@ -1225,14 +1214,7 @@ export class BattleView {
       const x = this.sxOf(hero), y = this.syOf(hero);
       const radius = this.unit * (9 + age * 12);
       ctx.globalAlpha = (1 - age) * .8;
-      ctx.lineWidth = Math.max(1, this.unit);
-      ctx.beginPath();
-      ctx.ellipse(x, y, radius, radius * .3, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 6; i++) {
-        const dx = Math.cos(i * Math.PI / 3) * radius;
-        ctx.fillRect(x + dx, y - this.unit * (5 + 18 * age + i % 3 * 3), 2, 3);
-      }
+      stamp(ctx,'circle',x,y-radius*.17,radius*2.2,radius*1.2);
     }
     ctx.restore();
   }
@@ -1292,24 +1274,10 @@ export class BattleView {
     const cx = w / 2, cy = H * 0.42;
     ctx.save();
     ctx.globalAlpha = fade;
-    // 底色帶＋上下金邊
-    const g = ctx.createLinearGradient(0, cy - bh / 2, 0, cy + bh / 2);
-    g.addColorStop(0, color); g.addColorStop(0.5, '#1b0c06'); g.addColorStop(1, color);
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.fillRect(cx - bw / 2, cy - bh / 2 + 6, bw, bh);
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
-    ctx.fillStyle = '#e9b949';
-    ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, 4);
-    ctx.fillRect(cx - bw / 2, cy + bh / 2 - 4, bw, 4);
-    // 兩端的卷軸軸頭
-    for (const sgn of [-1, 1]) {
-      const x = cx + sgn * bw / 2;
-      ctx.fillStyle = '#5a2c10';
-      ctx.fillRect(x - 7, cy - bh / 2 - 10, 14, bh + 20);
-      ctx.fillStyle = '#e9b949';
-      ctx.fillRect(x - 9, cy - bh / 2 - 14, 18, 6);
-      ctx.fillRect(x - 9, cy + bh / 2 + 8, 18, 6);
+    const paper=stamp(ctx,'scroll',cx,cy,bw,bh*1.55);
+    if(!paper){
+      ctx.fillStyle='#ffe4ac';
+      ctx.fillRect(cx-bw/2,cy-bh/2,bw,bh);
     }
     if (open >= 1) {
       const pop = !this.calm && t < 420 ? 1 + 0.25 * (1 - (t - 280) / 140) : 1;
@@ -1317,16 +1285,11 @@ export class BattleView {
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.font = `900 ${Math.round(bh * 0.42 * Math.max(1, pop))}px ${SERIF}`;
-      ctx.strokeStyle = '#1b0c06';
-      ctx.lineWidth = 6;
-      ctx.strokeText(title, cx, cy - bh * 0.1);
-      ctx.fillStyle = '#ffe9a8';
-      ctx.fillText(title, cx, cy - bh * 0.1);
-      ctx.font = `700 ${Math.round(bh * 0.2)}px ${SERIF}`;
-      ctx.lineWidth = 4;
-      ctx.strokeText(sub, cx, cy + bh * 0.3);
-      ctx.fillStyle = '#fff6dc';
-      ctx.fillText(sub, cx, cy + bh * 0.3);
+      ctx.fillStyle = color;
+      ctx.fillText(title, cx, cy - bh * .14,bw*.8);
+      ctx.font = `800 ${Math.round(bh*.21)}px ${SERIF}`;
+      ctx.fillStyle = '#31180a';
+      ctx.fillText(sub,cx,cy+bh*.24,bw*.78);
     }
     ctx.restore();
   }
@@ -1375,29 +1338,24 @@ export class BattleView {
     } else if (wx === 'rain') {
       ctx.fillStyle = 'rgba(70,90,120,0.1)';
       ctx.fillRect(0, 0, w, H);
-      const n = Math.round((w / 10) * density);
-      const len = Math.max(10, this.unit * 3.5), px = Math.max(1, Math.round(this.unit * 0.35));
-      ctx.strokeStyle = 'rgba(190,215,255,0.55)';
-      ctx.lineWidth = px;
-      ctx.beginPath();
+      const n=Math.round(w/24*density),len=Math.max(14,this.unit*5);
+      ctx.globalAlpha=.58;
       for (let i = 0; i < n; i++) {
         const sp = 0.9 + rnd(i, 3) * 0.5;
         const y = ((rnd(i, 1) + t * sp * 1.6) % 1) * (H + len) - len;
         const x = ((rnd(i, 2) * (w + H * 0.3)) - y * 0.3 + w) % (w + 40) - 20;
-        ctx.moveTo(Math.round(x), Math.round(y));
-        ctx.lineTo(Math.round(x - len * 0.3), Math.round(y + len));
+        stamp(ctx,'rain',x,y,len);
       }
-      ctx.stroke();
     } else if (wx === 'snow') {
       ctx.fillStyle = 'rgba(225,235,255,0.14)';
       ctx.fillRect(0, 0, w, H);
       const n = Math.round((w / 14) * density);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       for (let i = 0; i < n; i++) {
-        const size = Math.max(2, Math.round(this.unit * (0.5 + rnd(i, 4) * 0.6)));
+        const size=8+rnd(i,4)*9;
         const y = ((rnd(i, 1) + t * (0.08 + rnd(i, 3) * 0.08)) % 1) * (H + 10) - 10;
         const x = (rnd(i, 2) * w + Math.sin(t * 1.3 + i) * this.unit * 2 + w) % w;
-        ctx.fillRect(Math.round(x), Math.round(y), size, size);
+        stamp(ctx,'snow',x,y,size);
       }
     }
     ctx.restore();
@@ -1785,30 +1743,17 @@ export class BattleView {
       ctx.restore();
       return;
     } else {
-      const bw = Math.round(size * 0.46), bh = Math.round(size * 0.38), hs = Math.round(size * 0.4);
-      const bx = Math.round(x - bw / 2), by = Math.round(y - bh - u);
-      ctx.fillStyle = '#3a2a1a';
-      ctx.fillRect(bx + u, by + bh - u, u * 2, u * 2);
-      ctx.fillRect(bx + bw - u * 3, by + bh - u, u * 2, u * 2);
-      ctx.fillStyle = opts.color;
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = '#f2c79a';
-      ctx.fillRect(Math.round(x - hs / 2), by - hs + u, hs, hs);
-      ctx.fillStyle = '#2b1d0e';
-      ctx.fillRect(Math.round(x - hs / 2), by - hs + u, hs, u * 2);
-      const eyeX = opts.flipped ? x - hs * 0.25 : x + hs * 0.1;
-      ctx.fillRect(Math.round(eyeX), by - hs * 0.45, u, u * 2);
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${Math.max(9, Math.round(bh * 0.6))}px ${SERIF}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(opts.label, x, by + bh / 2 + 1);
+      // 動態援軍首次下載時，以軍旗標記位置，載入完成就換回立繪。
+      stamp(ctx,'flag',x,y-size*.42,size*.72);
+      ctx.fillStyle='#fff5cb';
+      ctx.strokeStyle='#321710';
+      ctx.lineWidth=3;
+      ctx.font=`bold ${Math.max(10,size*.16)}px ${SERIF}`;
+      ctx.textAlign='center';
+      ctx.strokeText(opts.label,x,y);
+      ctx.fillText(opts.label,x,y);
     }
     ctx.restore();
-    if (opts.flashed) {
-      ctx.fillStyle = 'rgba(255,255,255,.55)';
-      ctx.fillRect(Math.round(x - size * 0.3), Math.round(y - size * 0.9), Math.round(size * 0.6), Math.round(size * 0.85));
-    }
   }
 
   /** 加速時動作也跟著快一點（最多 2.5 倍，免得看不清楚）。 */
@@ -1976,17 +1921,21 @@ export class BattleView {
         this.drawHeroName(look === 'drunk' ? '醉武松' : look === 'monk' ? '花和尚' : hero.name, h.star, x, nameY, now);
       } else if (h.soldierJob) {
         const job = SOLDIER_JOBS[h.soldierJob];
-        this.drawSoldierTitle(`${job.icon} ${job.name}`, x, nameY, Math.max(11, Math.round(10 * this.tf)));
+        this.drawSoldierTitle(job.name,x,nameY,Math.max(11,Math.round(10*this.tf)),h.soldierJob);
       } else if (this.battle.soldierLevel(h.faction) === C.barracks.prices.length) {
         this.drawSoldierTitle(`精銳${C.soldiers[h.faction].name}`, x, nameY, Math.max(10, Math.round(9 * this.tf)));
       }
     });
   }
 
-  private drawSoldierTitle(text: string, x: number, y: number, size: number) {
+  private drawSoldierTitle(text: string, x: number, y: number, size: number, badge?: keyof typeof SOLDIER_JOBS) {
     const { ctx } = this;
     ctx.save();
     ctx.font = `bold ${size}px ${SANS}`;
+    if(badge){
+      x+=size*.65;
+      stamp(ctx,badge,x-ctx.measureText(text).width/2-size*.8,y+size*.5,size*1.45);
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
@@ -2008,28 +1957,7 @@ export class BattleView {
     ctx.lineJoin = 'round';
     if (star === 3) {
       const width = ctx.measureText(name).width;
-      const base = y + fontSize * 0.48;
-      const flame = ctx.createLinearGradient(0, y - fontSize, 0, base);
-      flame.addColorStop(0.25, '#f03413');
-      flame.addColorStop(0.7, '#ff751e');
-      flame.addColorStop(1, '#ffcf5d');
-      ctx.fillStyle = flame;
-      ctx.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const center = x + (i - 1) * width / 3;
-        const t = (this.calm ? 0 : now / 135) + i * 2.1;
-        const height = fontSize * (1.17 + 0.22 * Math.sin(t));
-        const lean = fontSize * 0.17 * Math.sin(t + 0.9);
-        const half = fontSize * 0.36;
-        ctx.moveTo(center - half, base);
-        ctx.bezierCurveTo(center - half, base - height * 0.45, center + lean - half, base - height * 0.42, center + lean, base - height);
-        ctx.bezierCurveTo(center + lean - half * 0.12, base - height * 0.48, center + half, base - height * 0.67, center + half, base);
-        ctx.closePath();
-      }
-      ctx.strokeStyle = '#a0300c';
-      ctx.lineWidth = Math.max(1, fontSize * 0.09);
-      ctx.stroke();
-      ctx.fill();
+      stamp(ctx,flame(this.calm?0:now),x,y-fontSize*.16,width*1.38,fontSize*2.15);
     } else if (star === 2) {
       ctx.strokeStyle = '#ffcb55';
       ctx.lineWidth = fontSize * 0.32;
@@ -2057,20 +1985,7 @@ export class BattleView {
 
   /** 扈三娘的紅綿套索：套在好漢身上的紅繩圈（會微微晃動） */
   private drawLasso(x: number, y: number, size: number, now: number) {
-    const { ctx } = this, u = this.unit;
-    const wob = Math.sin(now / 90) * u * 0.6;
-    ctx.save();
-    ctx.strokeStyle = '#5a0a0a';
-    ctx.lineWidth = Math.max(3, u * 1.6);
-    ctx.beginPath();
-    ctx.ellipse(x, y + wob, size * 0.34, size * 0.11, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#ff4d4d';
-    ctx.lineWidth = Math.max(2, u * 0.9);
-    ctx.setLineDash([u * 2, u]);
-    ctx.lineDashOffset = -now / 40;
-    ctx.stroke();
-    ctx.restore();
+    stamp(this.ctx,'rope',x,y+size*.04+(this.calm?0:Math.sin(now/105)*this.unit*.5),size*.9,size*.72);
   }
 
   private drawEnemy(e: EnemyUnit, now: number, labels: (() => void)[]) {

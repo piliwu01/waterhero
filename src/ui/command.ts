@@ -18,11 +18,17 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
   const value = h('strong');
   const bar = h('div',{class:'orders'},h('div',{class:'order-stock'},h('span',null,value,h('small',null,'每次 40'))));
   const notice = h('div',{class:'incident',role:'status',hidden:true});
+  const count=h('span');
+  const wagon=h('span',{class:'wagon','aria-hidden':'true'});
+  const reward=h('div',{class:'cart-prize',hidden:true,'aria-hidden':'true'},...Array.from({length:6},()=>h('i')));
   const cart = h('button',{class:'supply',hidden:true,onclick:()=>{
     b.strikeCart();
+    if(b.cartSilver)reward.hidden=false;
+    else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      wagon.animate([{transform:'rotate(-6deg)'},{transform:'rotate(4deg)'},{transform:'none'}],190);
     playHit(b.cartSilver ? 'crit' : 'hit');
     refresh();
-  }});
+  }},wagon,count);
   let healed = -1;
   const controls = labels.map(([order,title,desc])=>{
     const sub = h('small');
@@ -56,7 +62,7 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     const line = {
       fire:'火燒連營 · 火區敵我皆受傷'+seconds,
       fog:'濃霧來襲 · 雙方遠程射程縮短'+seconds,
-      raid:'敵軍奇襲 · 側翼出現援軍',
+      raid:'敵軍奇襲 · 當心側翼敵兵',
       guest:'天降神兵 · '+(b.guest?.heroId ? HERO_BY_ID[b.guest.heroId].name : '')+' 前來助戰',
       cart:b.cartSilver ? '截獲糧草 · 銀兩 +20' : '糧草車 · 點擊 3 次得 20 兩'+seconds,
       duel:'',
@@ -64,11 +70,11 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     if (notice.textContent !== line) notice.textContent = line;
     if (!cart.hidden) {
       const label = '糧草車 '+b.cartHits+'/3';
-      if (cart.textContent !== label) cart.textContent = label;
+      if(count.textContent!==label)count.textContent=label;
     }
   }
   field.append(bar);
-  box.append(notice,cart);
+  box.append(notice,cart,reward);
   refresh();
   return refresh;
 }
