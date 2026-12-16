@@ -3,7 +3,7 @@ import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
 import type { BellResult } from '../core/emergency';
 import { looks } from '../core/collection';
-import { LANES, laneOf } from '../core/battle';
+import { LANES, laneName, laneOf } from '../core/battle';
 import type { Battle, BattleEvent, EnemyUnit, HeroUnit } from '../core/battle';
 import { C } from '../data/constants';
 import { FACTIONS } from '../data/factions';
@@ -38,7 +38,7 @@ const SWING = { windup: 110, strike: 60, recover: 170, rangedHold: 230 };
  * 上下：0～35% 遠景、35～60% 中景（地平線 60%）、60～95% 戰鬥移動區、95～100% 前景。
  * 左右：0～8% 寨門、8～42% 我方布陣、42～70% 交戰、70～95% 敵兵進場、95～100% 右邊界。
  */
-const L = { horizon: 0.6, fieldTop: 0.6, fieldBot: 0.95, gateR: 0.08, fieldR: 0.95 };
+const L = { horizon: 0.6, gateR: 0.08, fieldR: 0.95 };
 /** 角色圖框邊長（× unit；unit ≈ 畫布高 / 107）。圖框裡身體約占七成，小兵約占五成半。 */
 const SZ = { troop: 21, hero: 22, enemy: 20, elite: 24, midBoss: 38, boss: 41 };
 /** 敵兵出招圖（Codex 畫的 public/assets/enemies/attack/；沒有就沿用站姿圖）。 */
@@ -131,7 +131,7 @@ export class BattleView {
   private emergencyUnits=new Set<number>();
   private promotions=new Map<number,number>();
 
-  /** 沿用兩列移動的速度限制，從寨門出發，不改動判定與下波陣形。 */
+  /** 三路從寨門出發，不改動判定與下波陣形。 */
   reinforce(result:BellResult){
     const lanes=new Map<number,number>();
     for(const uid of result.restored)this.emergencyUnits.add(uid);
@@ -142,7 +142,7 @@ export class BattleView {
       if(this.calm)continue;
       const lane=laneOf(unit.y), n=lanes.get(lane)??0;
       lanes.set(lane,n+1);
-      this.displayed.set(uid,{x:L.gateR-n*.13,y:lane===LANES[0] ? .73 : .82,lane});
+      this.displayed.set(uid,{x:L.gateR-n*.13,y:.77+(lane-50)*.0015,lane});
     }
     for(const uid of result.promotions){
       this.emergencyUnits.add(uid);
@@ -359,9 +359,14 @@ export class BattleView {
     return { sx: ev.clientX - r.left, sy: ev.clientY - r.top };
   }
 
-  /** 螢幕座標 → 戰場座標。 */
+  private deployY(y: number) {
+    return this.hgt * (.70 + (y - 50) * .006);
+  }
+
+  /** 拖曳以腳底落點換算，和布陣顯示共用間距。 */
   private toWorld(sx: number, sy: number) {
-    return { x: ((sx - this.w * L.gateR) / (this.w * (L.fieldR - L.gateR))) * 100, y: ((sy - this.hgt * L.fieldTop) / (this.hgt * (L.fieldBot - L.fieldTop))) * 100 };
+    const y = 50 + (sy - this.deployY(50)) * 30 / (this.deployY(80) - this.deployY(50));
+    return { x: ((sx - this.w * L.gateR) / (this.w * (L.fieldR - L.gateR))) * 100, y };
   }
 
   private hitUnit(sx: number, sy: number): HeroUnit | null {
@@ -415,7 +420,8 @@ export class BattleView {
     return this.w * (L.gateR + (x / 100) * (L.fieldR - L.gateR));
   }
   private py(y: number) {
-    return this.hgt * (L.fieldTop + (y / 100) * (L.fieldBot - L.fieldTop));
+    if (this.deploy) return this.deployY(y);
+    return this.hgt * ((this.topInset ? .73 : .77) + (y - 50) * .004);
   }
   private get unit() {
     const span = this.topInset ? 138 : 160;
@@ -532,6 +538,8 @@ export class BattleView {
     // 這一波會出現的敵兵、頭目先載入，出場時不會先閃一個方塊
     for (const g of this.battle.setup.spawns) loadImage(enemyArt(g.enemy));
     loadImage(enemyArt('villager'));
+    loadImage(enemyArt('raider'));
+    loadImage(enemyAttackArt('raider'));
   }
 
   /** 畫招式特效（在角色之上）。 */
@@ -1042,6 +1050,8 @@ export class BattleView {
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
+    const raider = b.raiderUid === undefined ? undefined : b.enemies.find(e => e.uid === b.raiderUid && e.alive);
+    if (raider) this.drawRaiderLabel(raider);
     ctx.restore();
 
     if (closeUp) return;
@@ -1469,7 +1479,8 @@ export class BattleView {
   private drawDeployZone() {
     const { ctx } = this, u = this.unit;
     const x0 = this.px(C.battle.deployX), x1 = this.px(C.battle.placeMaxX);
-    const y0 = this.py(0) - u * 18, y1 = this.py(100) + u * 2;
+    const y0 = this.deployY(20) - this.hgt * .16, y1 = this.deployY(80) + this.hgt * .02;
+    ctx.save();
     ctx.fillStyle = 'rgba(255,224,138,.14)';
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.strokeStyle = 'rgba(255,224,138,.8)';
@@ -1477,10 +1488,24 @@ export class BattleView {
     ctx.setLineDash([u * 3, u * 2]);
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     ctx.beginPath();
-    ctx.moveTo(x0, this.py(50));
-    ctx.lineTo(x1, this.py(50));
+    for (const lane of LANES.slice(0, -1)) {
+      const y = this.deployY(lane) + this.hgt * .02;
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
+    }
     ctx.stroke();
     ctx.setLineDash([]);
+    const font = Math.max(12, Math.min(19, this.hgt * .052));
+    ctx.font = `bold ${font}px ${SANS}`;
+    ctx.textBaseline = 'middle';
+    for (const lane of LANES) {
+      const y = this.deployY(lane) - this.hgt * .07;
+      ctx.fillStyle = '#322016e6';
+      ctx.fillRect(x1 + 4, y - font * .75, font * 2.6, font * 1.5);
+      ctx.fillStyle = '#ffe9a6';
+      ctx.fillText(laneName(lane), x1 + 4 + font * .3, y);
+    }
+    ctx.restore();
   }
 
   // 用相對座標保存上一幀的站位，視窗縮放時可以直接換算。
@@ -1528,7 +1553,7 @@ export class BattleView {
     const visualLanes = new Map<number, number>();
     const slotX = new Map<number, number>();
     const spreadMelee = (units: Unit[], direction: number) => {
-      // 靠近時就分排。先延續原站位，只有人數差超過一人才從後方補到較空的一排。
+      // 同一處優先保留實際路線，再將擠在一起的近戰分散到空位。
       const melee = units.filter(u => 'def' in u ? !u.boss && u.def.range < 10 : u.range < 10)
         .sort((a, b) => direction * (a.x - b.x) || a.uid - b.uid);
       for (let i = 0; i < melee.length;) {
@@ -1544,21 +1569,32 @@ export class BattleView {
         const positions = group.map(u => u.x);
         // 速度略快的近戰追上同伴時，沿用畫面上的前後順序，避免兩人反覆互穿。
         group.sort((a, b) => direction * (this.sxOf(a) - this.sxOf(b)) || a.uid - b.uid);
-        const limit = Math.ceil(group.length / 2);
-        let upper = 0, lower = 0;
+        const counts = new Map<number, number>(LANES.map(lane => [lane, 0]));
+        const extra: Unit[] = [];
         for (const [index, u] of group.entries()) {
           slotX.set(u.uid, positions[index]);
-          const preferred = this.displayed.get(u.uid)?.lane ?? laneOf(u.y);
-          const lane = upper >= limit ? LANES[1] : lower >= limit ? LANES[0] : preferred;
+          const lane = laneOf(u.y);
+          if (counts.get(lane)) extra.push(u);
+          else {
+            visualLanes.set(u.uid, lane);
+            counts.set(lane, 1);
+          }
+        }
+        for (const u of extra) {
+          const min = Math.min(...counts.values());
+          const choices = LANES.filter(y => counts.get(y) === min);
+          const prev = this.displayed.get(u.uid)?.lane;
+          const lane = choices.find(y => y === prev) ?? choices.sort((a,b) => Math.abs(a-u.y)-Math.abs(b-u.y))[0];
           visualLanes.set(u.uid, lane);
-          if (lane === LANES[0]) upper++;
-          else lower++;
+          counts.set(lane, min + 1);
         }
       }
     };
     if (!prep && enemies.length) {
-      spreadMelee(heroes, -1);
-      spreadMelee(enemies, 1);
+      // 多路各自交戰時按真實路線排隊，只有集中圍攻時才借用空排。
+      const concentrated = (units: Unit[]) => units.every(u => laneOf(u.y) === laneOf(units[0].y));
+      if (concentrated(enemies.filter(e => !e.boss))) spreadMelee(heroes, -1);
+      if (concentrated(heroes)) spreadMelee(enemies, 1);
     }
     const displayLane = (u: Unit) => visualLanes.get(u.uid) ?? laneOf(u.y);
     const targetX = (u: Unit) => slotX.get(u.uid) ?? u.x;
@@ -1579,10 +1615,10 @@ export class BattleView {
     const elapsed = Math.max(0, Math.min(0.08, this.battle.time - this.layoutTime));
     this.layoutTime = this.battle.time;
     const ease = 1 - Math.exp(-12 * elapsed);
-    const rowGap = Math.min(height * 0.105, this.unit * 10 * scale);
     const rowY = (u: Unit) => {
-      const y = prep ? laneOf(u.y) : visualLanes.get(u.uid) ?? Math.max(LANES[0], Math.min(LANES[1], u.y));
-      return this.py(50) + (y - 50) / (LANES[1] - LANES[0]) * rowGap;
+      if (prep) return this.deployY(laneOf(u.y));
+      const y = visualLanes.get(u.uid) ?? u.y;
+      return this.py(y);
     };
     const place = (u: Unit, x: number, y: number) => {
       const prev = this.displayed.get(u.uid);
@@ -1617,7 +1653,7 @@ export class BattleView {
         remaining -= space;
       }
     };
-    // 同一處的兩排共用前線，避免其中一排只有敵兵時，整排突然往左補空位。
+    // 三路共用前線，避免其中一路只有敵兵時，整排突然往左補空位。
     const front = Math.max(left, ...heroes.map(h => this.px(h.x)));
     const rear = Math.min(bossLeft, ...enemies.map(e => this.px(e.x)));
     const sharedLine = Math.min(bossLeft - Math.max(...rows.map(r => span(r.before))) * scale,
@@ -1805,6 +1841,55 @@ export class BattleView {
    * 先畫啃光的骨頭，再把有肉的那張依血量從左邊裁一段蓋上去：肉越少、骨頭露越多。
    * 食物用原色；血量低於三成時整條閃紅光。
    */
+  // 獨立於短暫的奇襲橫幅和受擊血條，直到伏兵離場。
+  private drawRaiderLabel(e: EnemyUnit) {
+    const { ctx } = this;
+    const size = this.sizeOf(e);
+    const font = Math.max(13, Math.min(21, Math.round(size * .16)));
+    const turned = this.battle.time < (e.charmUntil ?? 0);
+    const label = turned ? '伏兵・倒戈' : '伏兵';
+    ctx.save();
+    ctx.font = `900 ${font}px ${SANS}`;
+    const w = Math.ceil(ctx.measureText(label).width) + 12, h = font + 8;
+    const cx = this.sxOf(e), cy = this.syOf(e);
+    // 上排的身體可能緊貼伏兵血條，窄處改貼血條側邊。
+    const above = this.battle.enemies.some(other => {
+      if (other === e || !other.alive) return false;
+      const gap = cy - this.syOf(other);
+      return gap > size * .28 && gap < size + h && Math.abs(this.sxOf(other)-cx) < size*.4+w/2;
+    });
+    const side = above ? (cx + size*.35 + w < this.w ? 1 : -1) : 0;
+    const offset = side * (size*.32 + w/2);
+    const x = Math.round(Math.max(w/2+2, Math.min(this.w-w/2-2, cx+offset)));
+    const bottom = Math.round(cy - (above ? size*.77 : size*.9 + this.unit * 2));
+    ctx.translate(x, Math.max(h+2,bottom));
+    ctx.fillStyle = '#a81612';
+    ctx.strokeStyle = '#ffe093';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-w/2,-h,w,h,4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    if (side) {
+      const edge = -side*w/2;
+      ctx.moveTo(edge+side,-h*.55);
+      ctx.lineTo(edge-side*font*.6,-h*.18);
+      ctx.lineTo(edge+side,-h*.12);
+    } else {
+      ctx.moveTo(-6,-1);
+      ctx.lineTo(0,6);
+      ctx.lineTo(6,-1);
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff8d9';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label,0,-h/2);
+    ctx.restore();
+  }
+
   private hpBar(uid: number, x: number, top: number, size: number, ratio: number, now: number, kind: 'fish' | 'leg') {
     if (this.selected !== uid && now - (this.engagedAt.get(uid) ?? -1e9) > 3000) return;
     const { ctx } = this, u = this.unit;
@@ -1916,7 +2001,7 @@ export class BattleView {
     if (this.battle.time < (h.lassoUntil ?? 0)) this.drawLasso(x, y - size * 0.35, size, now);
     labels.push(() => {
       this.hpBar(h.uid, x, head, size, h.hp / h.maxHp, now, 'fish');
-      const nameY = ground < this.py(50) ? head - Math.round(15 * this.tf) - size * 0.1 : ground - size * 0.08 + 2;
+      const nameY = ground < this.hgt * .66 ? head - Math.round(15 * this.tf) - size * 0.1 : ground - size * 0.08 + 2;
       if (hero) {
         this.drawHeroName(look === 'drunk' ? '醉武松' : look === 'monk' ? '花和尚' : hero.name, h.star, x, nameY, now);
       } else if (h.soldierJob) {

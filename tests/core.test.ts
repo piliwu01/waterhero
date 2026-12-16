@@ -288,19 +288,64 @@ describe('戰鬥', () => {
     expect(e.lastAttack).toBeGreaterThan(0);
   });
 
-  it('兩列分別交戰，同列後方近戰進入射程即可一起攻擊', () => {
+  it('混合兵種滿編預設每路一將一兵，手動可集中同路', () => {
+    const b = new Battle(setup([], {generalCap:3, soldierCap:3}), new Rng(7));
+    b.summonSoldier('ma');
+    b.summonGeneral('wusong',1);
+    b.summonSoldier('bu');
+    b.summonGeneral('huarong',1);
+    b.summonGeneral('likui',1);
+    b.summonSoldier('shui');
+    for (const y of [20,50,80]) {
+      const row = b.heroes.filter(h => h.homeY === y);
+      expect(row).toHaveLength(2);
+      expect(row.filter(h => h.heroId)).toHaveLength(1);
+    }
+    for (const h of b.heroes) b.moveUnit(h.uid, 24, 50);
+    expect(b.heroes.every(h => h.homeY === 50)).toBe(true);
+  });
+
+  it('只剩中路一人時，上下敵軍換到中路一起接戰', () => {
+    const b = new Battle(setup([{heroId:'wusong', copies:1, x:35, y:50}], {
+      spawns:[{enemy:'shield',count:3,delay:0,gap:0}],
+    }), new Rng(5));
+    while (b.enemies.length < 3 && b.time < 5) b.step();
+    for (const e of b.enemies) e.x = 42;
+    const arrival = b.time + .65;
+    while (b.time < arrival && !b.done) b.step();
+    expect(b.enemies.map(e => e.y)).toEqual([50,50,50]);
+    const until = arrival + b.enemies[0].def.interval;
+    while (b.time < until && !b.done) b.step();
+    expect(b.enemies.every(e => e.lastAttack > 0)).toBe(true);
+    expect(b.heroes[0].homeY).toBe(50);
+  });
+
+  it('頭目居中，三路都能原地接戰', () => {
+    const b = new Battle(setup(['wusong','likui','linchong'].map((heroId,i) =>
+      ({heroId, copies:1,x:35,y:20+30*i})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
+    while (!b.enemies.length && b.time < 5) b.step();
+    b.enemies[0].x = 42;
+    for (const h of b.heroes) h.cd = 0;
+    b.step();
+    expect(b.heroes.map(h => h.y)).toEqual([20,50,80]);
+    expect(b.heroes.every(h => h.lastAttack > 0)).toBe(true);
+  });
+
+  it('三路分別交戰，同列後方近戰進入射程即可一起攻擊', () => {
     const b = new Battle(setup([
       { heroId: 'wusong', copies: 1, x: 35, y: 20 },
       { heroId: 'linchong', copies: 1, x: 25, y: 20 },
       { heroId: 'likui', copies: 1, x: 35, y: 80 },
-    ], { scale: 10, spawns: [{ enemy: 'wolf', count: 2, delay: 0, gap: 0 }] }), new Rng(5));
-    while (b.enemies.length < 2 && b.time < 5) b.step();
+      { heroId: 'luzhishen', copies: 1, x: 35, y: 50 },
+    ], { scale: 10, spawns: [{ enemy: 'wolf', count: 3, delay: 0, gap: 0 }] }), new Rng(5));
+    while (b.enemies.length < 3 && b.time < 5) b.step();
+    expect(b.enemies.map(e => e.y)).toEqual([20,50,80]);
     for (const e of b.enemies) { e.x = 43; e.cd = 0; }
     const [front, reserve, lower] = b.heroes;
-    front.cd = reserve.cd = lower.cd = 0;
+    front.cd = reserve.cd = lower.cd = b.heroes[3].cd = 0;
     b.step();
     const hits = b.drainEvents().filter(ev => ev.t === 'hit');
-    expect(hits).toHaveLength(4);
+    expect(hits).toHaveLength(6);
     for (const hit of hits) {
       const units = [...b.heroes, ...b.enemies];
       expect(units.find(u => u.uid === hit.fromUid)?.y).toBe(units.find(u => u.uid === hit.toUid)?.y);

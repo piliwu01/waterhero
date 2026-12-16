@@ -104,7 +104,7 @@ describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
     expect(max).toBeLessThanOrEqual(0.025001);
   });
 
-  it.each([[1, 3], [3, 1]])('%i 對 %i 三名近戰分排、皆有命中，前排倒下後能補位', (a, b) => {
+  it.each([[1, 3], [3, 1]])('%i 對 %i 三名近戰分三排合圍、皆有命中', (a, b) => {
     const { battle, view } = scenario(width, a, b);
     const hits = new Set<number>();
     for (let i = 0; i < (a === 3 ? 210 : 255); i++) {
@@ -116,9 +116,21 @@ describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
     }
     expect(hits.size).toBe(3);
     const units = a === 3 ? battle.heroes : battle.enemies;
-    const [front, reserve] = units.filter(u => Math.abs(view['syOf'](u) - view['syOf'](units[0])) < 1)
-      .sort((x, y) => (a === 3 ? -1 : 1) * (view['sxOf'](x) - view['sxOf'](y)));
-    expect(new Set(units.map(u => Math.round(view['syOf'](u)))).size).toBe(2);
+    const ys = units.map(u => view['syOf'](u)).sort((a,b) => a-b);
+    expect(Math.min(ys[1]-ys[0],ys[2]-ys[1])).toBeGreaterThan(width * .03);
+  });
+
+  it('第四名近戰在前排倒下後補位', () => {
+    const {battle,view} = scenario(width,1,4);
+    battle.heroes[0].hp = 99999;
+    for (let i=0;i<320;i++) {
+      battle.step();
+      view['updateSpread']();
+    }
+    const units = battle.enemies;
+    const pair = units.filter(u => units.some(v => v !== u && Math.abs(view['syOf'](u)-view['syOf'](v)) < 1));
+    expect(pair).toHaveLength(2);
+    const [front,reserve] = pair.sort((a,b) => view['sxOf'](a)-view['sxOf'](b));
     const x = view['sxOf'](front), initialGap = Math.abs(view['sxOf'](reserve) - x);
     expect(initialGap).toBeGreaterThan(width * 0.08);
     front.alive = false;

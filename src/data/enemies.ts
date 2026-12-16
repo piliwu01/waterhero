@@ -1,9 +1,12 @@
 import type { Boss, Enemy } from './types';
 
+const footman = { hp: 50, atk: 6, interval: 1.0, speed: 6, range: 3, gateDmg: 1, armor: 0 };
+
 export const ENEMIES: Record<string, Enemy> = {
   wolf: { id: 'wolf', name: '山狼', hp: 30, atk: 4, interval: 0.8, speed: 11, range: 3, gateDmg: 1, armor: 0, tags: ['beast'] },
   boar: { id: 'boar', name: '野豬', hp: 70, atk: 9, interval: 1.2, speed: 7, range: 3, gateDmg: 1, armor: 0.1, tags: ['beast'] },
-  villager: { id: 'villager', name: '莊丁', hp: 50, atk: 6, interval: 1.0, speed: 6, range: 3, gateDmg: 1, armor: 0, tags: [] },
+  villager: { id: 'villager', name: '莊丁', ...footman, tags: [] },
+  raider: { id: 'raider', name: '黑貓伏兵', ...footman, tags: [] },
   archer: { id: 'archer', name: '弓手', hp: 35, atk: 6, interval: 1.6, speed: 5, range: 24, gateDmg: 1, armor: 0, tags: ['ranged'] },
   ambusher: { id: 'ambusher', name: '盤陀路伏兵', hp: 45, atk: 7, interval: 1.0, speed: 7, range: 3, gateDmg: 1, armor: 0, tags: ['ambush'] },
   shield: { id: 'shield', name: '官軍盾兵', hp: 110, atk: 7, interval: 1.3, speed: 4.5, range: 3, gateDmg: 1, armor: 0.35, tags: ['shield'] },

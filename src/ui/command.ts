@@ -30,6 +30,7 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     refresh();
   }},wagon,count);
   let healed = -1;
+  let raidAnnounced = false;
   const controls = labels.map(([order,title,desc])=>{
     const sub = h('small');
     const btn = h('button',{class:'order-'+order,onclick:()=>{
@@ -58,11 +59,16 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     if (notice.hidden !== hide) notice.hidden = hide;
     if (cart.hidden !== hideCart) cart.hidden = hideCart;
     if (notice.hidden || !kind) return;
+    if (kind === 'raid' && !raidAnnounced) {
+      raidAnnounced = true;
+      notice.classList.add('raid-alert');
+      playHit('raid');
+    }
     const seconds = ' · '+Math.ceil(b.incidentLeft)+' 秒';
     const line = {
       fire:'火燒連營 · 火區敵我皆受傷'+seconds,
       fog:'濃霧來襲 · 雙方遠程射程縮短'+seconds,
-      raid:'敵軍奇襲 · 當心側翼敵兵',
+      raid:'敵軍奇襲！紅巾黑貓是伏兵',
       guest:'天降神兵 · '+(b.guest?.heroId ? HERO_BY_ID[b.guest.heroId].name : '')+' 前來助戰',
       cart:b.cartSilver ? '截獲糧草 · 銀兩 +20' : '糧草車 · 點擊 3 次得 20 兩'+seconds,
       duel:'',

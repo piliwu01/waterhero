@@ -83,6 +83,33 @@ it('糧草車限時三擊，只獎勵一次',()=>{
   expect(late.cartSilver).toBe(0);
 });
 
+it('喊話結束前保留抽選結果，不提前生成伏兵或友軍',()=>{
+  for (const kind of ['raid','guest','cart','fog','fire'] as const) {
+    const b = new Battle({
+      incidents:kind, generals:[{heroId:'linchong',copies:1}],
+      spawns:[{enemy:'villager',count:1,gap:1,delay:0}],
+      scale:10,buffs:emptyBuffs(),gateHp:20,weaknessRevealed:false,
+    },new Rng(3));
+    b.openingCallPending=true;
+    while (b.time < 5 && !b.done) b.step();
+    expect(b.incident).toBeUndefined();
+    expect(b.enemies.map(e=>e.def.id)).toEqual(['villager']);
+    expect(b.guest).toBeUndefined();
+    b.openingCallPending=false;
+    b.step();
+    expect(b.incident).toBe(kind);
+    if(kind==='raid'){
+      const cat=b.enemies.find(e=>e.uid===b.raiderUid)!;
+      expect(cat.def.id).toBe('raider');
+      expect(cat.def.atk).toBe(b.enemies[0].def.atk);
+      expect(cat.maxHp).toBeCloseTo(b.enemies[0].maxHp*.6);
+      b.time+=4;
+      expect(b.incidentLeft).toBe(0);
+      expect(cat.uid).toBe(b.raiderUid);
+    }
+  }
+});
+
 it('側翼奇襲只增援一次，天降神兵不占兵將名額',()=>{
   const b=fight('raid');
   expect(b.enemies[1].y).not.toBe(b.enemies[0].y);

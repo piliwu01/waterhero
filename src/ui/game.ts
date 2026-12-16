@@ -6,7 +6,7 @@ import { Cinema } from './cinema';
 import { openGuide } from './guide';
 import { collection } from '../core/collection';
 import { commandBar, openDuel, openChallenge } from './command';
-import { Battle, emptyBuffs, laneOf } from '../core/battle';
+import { Battle, emptyBuffs, laneName, laneOf } from '../core/battle';
 import { moraleOf, type DrawnQuestion, type Question } from '../core/quiz';
 import { Rng } from '../core/rng';
 import { starOf } from '../core/roster';
@@ -640,7 +640,7 @@ export class GameScreen {
     const eligible = [...r.eligibleSoldiers].sort((a, b) => laneOf(a.homeY) - laneOf(b.homeY) || b.homeX - a.homeX);
     const list = h('div', { class: 'pick-list' });
     for (const [index, soldier] of eligible.entries()) {
-      const lane = laneOf(soldier.homeY) === 20 ? '上列' : '下列';
+      const lane = laneName(soldier.homeY);
       const order = eligible.slice(0, index).filter(h => laneOf(h.homeY) === laneOf(soldier.homeY)).length + 1;
       const spot = `${lane}・第 ${order} 名可轉職小兵`;
       const name = C.soldiers[soldier.faction].name;
@@ -788,8 +788,8 @@ export class GameScreen {
         ['商店練兵','花銀兩提升一個陣營的小兵。每級攻擊與血量增加 '+Math.round(C.barracks.perLv*100)+'%，最多 '+C.barracks.prices.length+' 級，整卷有效。'],
         ['九天玄女授天書','石碣每累計轉 '+C.tianshu.every+' 次，可從 3 本天書挑 1 本。若都不想要，可加考 1 題，答對就換 3 本。越到後面越容易遇到天罡級天書。'],
         ['看天氣再布陣','本卷地形為「'+r.terrain.name+'」。每波答題前會決定晴、陰、雨、雪，影響不同軍種。點上方地形天氣查看加成與限制。']]],
-      ['兩列守城','gate',[
-        ['上下兩列互相支援','同列近戰一起圍攻，遠程在後方支援。清空一列後會自動換列，移動時暫停攻擊。頭目能接戰兩列。'],
+      ['三路守城','gate',[
+        ['上、中、下三路互相支援','滿編預設每路 1 將 1 兵，可拖曳調整。普攻限同路，換路時暫停攻擊。三路都能攻擊頭目。'],
         ['守住就有獎勵','敵人只追我方部隊。全軍覆沒扣 '+C.wipePenalty+' 點城防，歸零就失守。時間到仍有人存活就算守住，獲得 '+C.waveReward.flawless+' 兩。每擊倒 '+C.waveReward.killsPerSilver+' 名敵兵加 1 兩，每名精英加 '+C.waveReward.elite+' 兩。'],
         ['緊急敲鐘','戰鬥中每波可再敲 '+C.emergency.perWave+' 次鐘，比布陣時貴 '+C.emergency.surcharge+' 兩，援軍直接上場。']]],
       ['軍令與單挑','battle',[
@@ -958,7 +958,7 @@ export class GameScreen {
     const r = this.run;
     if (!canvas || !r.battle) return;
     this.view = new BattleView(canvas, r.battle, this.volume.background, () => {}, this.quality);
-    this.view.preview = '上下兩列布陣，近戰在前、遠程在後';
+    this.view.preview = '上、中、下三路，拖曳調整站位';
     this.view.setDeploy((uid, x, y) => r.moveUnit(uid, x, y));
     this.view.idle();
   }
@@ -1503,14 +1503,22 @@ export class GameScreen {
         : r.isJudgmentWave ? '審判波：敵兵更多更兇，別被打得全軍覆沒！' : '擊退來犯的官兵！';
       view.intro = { title: r.isBossWave && !r.endless ? '最終決戰' : `第 ${r.wave + 1} 波`, sub, tone: r.isBossWave ? 'boss' : r.isJudgmentWave || mid ? 'judge' : 'normal' };
     }
+    const openingBattle = r.battle!;
+    openingBattle.openingCallPending = !!this.captain;
     let called=false,warning=false;
     const speak=(id:string|undefined,line:string)=>{
       const box=canvas.parentElement;
-      if(!box)return;
+      if(!box){
+        openingBattle.openingCallPending=false;
+        return;
+      }
       box.querySelector('.cap-call')?.remove();
       const call=h('div',{class:'cap-call',role:'status'},id?heroFace(id,'cap-face'):null,line);
       box.append(call);
-      setTimeout(()=>call.remove(),2700);
+      setTimeout(()=>{
+        call.remove();
+        openingBattle.openingCallPending=false;
+      },2700);
     };
     view.onTick = () => {
       const c=this.captain,b=r.battle;
@@ -1520,7 +1528,7 @@ export class GameScreen {
         if(!called){
           called=true;
           speak(friend,who+'：「'+c.name+'，'+(this.partners.length?'今日你我同心守寨！全軍多護 1 次！':charges(r.waveCorrect)?'收到號令，弟兄們列陣！':'守住陣腳，咱們還有機會！')+'」');
-        }else if(!warning&&b.gateHp<=3){
+        }else if(!warning && b.gateHp<=3 && !b.openingCallPending && !b.incidentLeft){
           warning=true;
           speak(friend,who+'：「'+c.name+'，寨門告急！快看還有沒有軍令！」');
         }

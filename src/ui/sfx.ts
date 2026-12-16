@@ -5,7 +5,7 @@ const KEY = 'waterhero.sfx';
 let ac: AudioContext | null = null;
 const lastAt: Record<string, number> = {};
 
-export type HitSound = 'hit' | 'crit' | 'hurt' | 'kill' | 'bossKill' | 'gate' | 'reelTick' | 'reelStop' | 'bell';
+export type HitSound = 'hit' | 'crit' | 'hurt' | 'kill' | 'bossKill' | 'gate' | 'reelTick' | 'reelStop' | 'bell' | 'raid';
 
 export function sfxOn() {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
@@ -51,7 +51,7 @@ function tone(a: AudioContext, t: number, type: OscillatorType, f0: number, f1: 
 }
 
 /** 同一種聲音在很短時間內只響一次，混戰時才不會吵成一團。 */
-const GAP: Record<HitSound, number> = { hit: 70, hurt: 90, crit: 40, kill: 50, bossKill: 0, gate: 120, reelTick: 30, reelStop: 60, bell: 200 };
+const GAP: Record<HitSound, number> = { hit: 70, hurt: 90, crit: 40, kill: 50, bossKill: 0, gate: 120, reelTick: 30, reelStop: 60, bell: 200, raid: 500 };
 
 export function playHit(kind: HitSound) {
   if (!sfxOn()) return;
@@ -62,6 +62,13 @@ export function playHit(kind: HitSound) {
   if (!a) return;
   const t = a.currentTime, V = 0.5;
   switch (kind) {
+    case 'raid':
+      // 兩短一長的警號，與我方敲鐘分開。
+      for (const [delay, hz, length] of [[0,392,.11],[.15,392,.11],[.30,523,.32]]) {
+        tone(a,t+delay,'triangle',hz*.94,hz,length,.42*V);
+        tone(a,t+delay,'sine',155,60,.13,.33*V);
+      }
+      break;
     case 'bell':
       // 金屬起音與不同衰減長度的泛音。
       noise(a,t,.045,.35*V,'bandpass',1700);

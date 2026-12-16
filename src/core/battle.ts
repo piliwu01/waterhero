@@ -14,8 +14,9 @@ import { SOLDIER_JOBS, type SoldierJob } from '../data/soldierJobs';
 import { ULTIMATES, type Ultimate, type UltKind } from '../data/ultimates';
 
 const B = C.battle;
-export const LANES = [20, 80] as const;
-export const laneOf = (y: number) => y < 50 ? LANES[0] : LANES[1];
+export const LANES = [20, 50, 80] as const;
+export const laneOf = (y: number) => y < 35 ? LANES[0] : y < 65 ? LANES[1] : LANES[2];
+export const laneName = (y: number) => ['上路', '中路', '下路'][LANES.indexOf(laneOf(y))];
 
 export interface WaveBuffs {
   haste: boolean;
@@ -186,6 +187,8 @@ export class Battle {
   guardUntil = 0;
   incident?: Incident;
   raiderUid?: number;
+  // 只延後事件出場，保留原抽選時點。無開場喊話的戰局照常進行。
+  openingCallPending = false;
   incidentAt = 0;
   fireX = 0;
   cartHits = 0;
@@ -297,7 +300,7 @@ export class Battle {
       else if (leader && (!leader.mid || this.rng.chance(0.5))) this.planned = 'duel';
       else this.planned = this.rng.pick(['fire','fog','raid','cart','guest'] as const);
     }
-    if (this.planned === 'duel' && !boss) return;
+    if (this.openingCallPending || (this.planned === 'duel' && !boss)) return;
     if (this.planned !== 'duel' && this.time < 3) return;
     this.incidentAt = this.time;
     this.incident = this.planned;
@@ -311,7 +314,7 @@ export class Battle {
     }
     const front = Math.max(...this.heroes.filter(h => h.alive).map(h => h.x));
     if (this.incident === 'raid') {
-      this.raiderUid = this.spawn('villager', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true).uid;
+      this.raiderUid = this.spawn('raider', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true).uid;
     } else if (this.incident === 'guest') {
       const ids = Object.keys(HERO_BY_ID).filter(id => !this.heroes.some(h => h.heroId === id));
       this.guest = this.addGeneral(this.rng.pick(ids), 1, B.deployX, enemy.y);
@@ -449,9 +452,12 @@ export class Battle {
     const base = melee ? (general ? 36 : 42) : general ? 18 : 24;
     // 在自己的前／後排挑一個離其他人最遠的空位（避免新召喚的好漢疊在同一點）
     const others = this.heroes.filter((h) => h.alive);
+    // 先均分同類名額，再挑空位。手動布陣及上波留存的位置不受限制。
+    const counts = LANES.map(y => others.filter(h => !!h.heroId === general && laneOf(h.y) === y).length);
+    const available = LANES.filter((_, i) => counts[i] === Math.min(...counts));
     let best = { x: base, y: 50 }, bestD = -1;
     for (const dx of [0, 7, -7]) {
-      for (const y of LANES) {
+      for (const y of available) {
         const x = Math.max(B.deployX, Math.min(B.placeMaxX, base + dx));
         // 縱向在畫面上比較扁，距離換算時 y 打折
         const d = others.length ? Math.min(...others.map((h) => Math.hypot(h.x - x, (h.y - y) * 0.45))) : 99 - Math.abs(dx);
@@ -610,7 +616,7 @@ export class Battle {
     const def: Enemy = boss ?? (name ? { ...ENEMIES[id], name } : ENEMIES[id]);
     const s = boss ? (this.setup.bossScale ?? 1) : this.setup.scale * (summoned ? 0.6 : 1) * (this.setup.judgment ? C.judgment.scaleMult : 1);
     const e: EnemyUnit = {
-      uid: this.nextUid++, def, boss, x, y: boss ? 50 : y === undefined ? LANES[this.nextLane++ % 2] : laneOf(y),
+      uid: this.nextUid++, def, boss, x, y: boss ? 50 : y === undefined ? LANES[this.nextLane++ % LANES.length] : laneOf(y),
       hp: def.hp * s, maxHp: def.hp * s, atk: def.atk * Math.sqrt(s) * (this.setup.judgment ? C.judgment.atkMult : 1), cd: def.interval, engaged: false,
       slowUntil: 0, stunUntil: 0, hasteUntil: 0, skillTimers: boss ? boss.skills.map((sk) => sk.every) : [], alive: true, lastAttack: -1,
     };
@@ -958,12 +964,17 @@ export class Battle {
         if (enemy) {
           if (!shared && !boss) continue;
         } else {
-          // 尚有同列敵兵待出場時留守，避免第一隻敵兵就把兩列都吸走。
+          // 自己這路還有敵兵待出場時留守。
           let index = this.nextLane;
-          const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % 2] === unit.y);
+          const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % LANES.length] === unit.y);
           if (boss || incoming) continue;
         }
-        dest = 100 - unit.y;
+        // 援軍鎖定對方目的地，跨過中路時不中斷。等距時優先支援人少的一路。
+        const targets = LANES.filter(y => occupied(opponents, y));
+        const support = enemy ? foes : allies;
+        const strength = (y: number) => support.filter(u => (this.crossing.get(u.uid) ?? u.y) === y).length;
+        dest = targets.sort((a, b) => Math.abs(a - unit.y) - Math.abs(b - unit.y) || strength(a) - strength(b))[0];
+        if (dest === undefined) continue;
         this.crossing.set(unit.uid, dest);
       }
       if (enemy ? unit.stunUntil > this.time : (unit.lassoUntil ?? 0) > this.time) continue;
@@ -1177,7 +1188,7 @@ export class Battle {
     return best;
   }
 
-  /** 敵兵先找同列最前方的我軍，頭目可接戰兩列。 */
+  /** 敵兵先找同列最前方的我軍，頭目可接戰三路。 */
   private enemyFoe(e: EnemyUnit) {
     let first: HeroUnit | undefined;
     for (const h of this.heroes) {
