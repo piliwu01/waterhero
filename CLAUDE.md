@@ -1,0 +1,51 @@
+# 水滸英雄・梁山守寨｜Claude 與 Codex 共編交接
+
+最後更新於 2026-12-16（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 2026-12-16 戰場美術更新（已發布）
+
+- 新增 `src/render/fieldArt.ts`、`public/assets/fx/field/` 的 35 張 WebP、戴宗 `public/assets/fx/skills/express.png` 與 `tests/fieldArt.test.ts`。更新 battleView、ultimateScene、command、game、cinema 樣式及事件顯示。battle.ts 記錄突襲兵編號供旗幟跟隨，未調整戰鬥數值。
+- 5 種事件、審判波、開場卷軸、天候、命中、升星、套索、8 種轉職徽章與 26 位武將必殺技已接圖。保留原貓狗角色及效能調節。
+- 235 項測試全過，靜態與線上建置成功。Chrome 模擬登入與指定事件，驗證 3 種視窗、糧草車點 3 次得 20 兩、全武將招式繪製。尚未實測學生平板。預覽見本機 work/fx-check.png、work/ultimate-gallery.png。
+- 2026-12-16 已推送 GitHub main（[30f672a](https://github.com/piliwu01/waterhero/commit/30f672a)），GitHub Pages 工作流程 49811293362 成功。兩站各比對首頁、JS、CSS 與 36 張圖，共 39 個檔案均與本機建置一致。交接手冊隨專案共編，`work/` 留在本機。本機測試伺服器已關閉。
+
+## 2026-12-15 交接快照
+
+- 遊戲已上線。[Cloudflare 正式站](https://waterhero.piliwu.workers.dev/waterhero/) 提供登入、遊戲與班級功能。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為靜態備用入口，會引導到正式站登入。AGENTS.md 中「尚未設定」是早期部署狀態。
+- 最後發布的遊戲版本是 [e7e7be1](https://github.com/piliwu01/waterhero/commit/e7e7be1edd0a0893f6daf5270c5560222f09bed9)。交接前本機 `main`、`origin/main` 和 GitHub 主分支一致，工作樹乾淨。此後只整理交接文件，沒有新的遊戲改動待發布。
+- 上一版 `185dfed` 加入死守梁山、戴宗、組合技、必殺演出與自動效能調節。再前一版 `f218ed7` 完成題庫匯入、分頁教學、全螢幕戰鬥與敲鐘調整。初版規格與舊審查報告只供回溯。
+- 沒有已指定的下一個開發項目。接手先看老師最新要求。先前只確認前三階段及指揮官方案 A1。改寫角色命運、多重結局、可探索山寨、跨裝置角色同步及無盡班級排行都尚未實作，未排入本次工作。
+
+## 最近完成的玩法
+
+1. 首次進江山圖建立梁山第 109 席，6 種貓狗、4 階服裝。整備答對每題加 1 功勳，每波結算。0、15、50、120 點依序為無名小卒、巡山隊正、守寨統領、梁山頭領。地圖左下角進情義簿，可更名、換造型及預覽四階行裝。
+2. 主線 8 卷各有行前二選一，第一波結算回應選擇。選項改變對白，情義依整備答題累積。答對至少 1 題，出戰武將及本卷引路人各 +1，全對 +2，同人只算一次。26 位好漢各有原創私語。3 點相知、6 點並肩、12 點生死之交，需進情義簿手動結義。
+3. 指揮官站在寨門，不占原有 3 位武將與 3 名小兵名額。答對 3 或 4 題，全軍首次受擊減傷 35%，全對保護前 2 次。並肩武將額外受護 1 次。全對且結義武將出戰時「同心守寨」全軍再加 1 次，多人不疊加。
+4. 戰場上下工具列已套用梁山軍令牌。9 款圖示、木紋銅角、可用金邊、生效倒數、停用灰階。按鈕文字、軍令、價格由程式動態更新。老師以平板教學為主，優先保持大字和操作空間。
+
+## 常改的檔案
+
+| 功能 | 入口與注意事項 |
+|---|---|
+| 啟動與登入 | `src/main.ts`、`src/ui/account.ts`、`server/worker.ts`。所有人先登入，與題靈及取經 81 難共用帳密。ACCOUNTS 綁定 chinese-raid，ROOMS 綁定 ClassRoom。 |
+| 存檔 | `src/save/save.ts` 的 `waterhero.save.v1`。只有 `captains[recordKey]`、`siegeRecords[recordKey]` 按登入帳號區分。主線解鎖、聚義點、收藏和錯題等仍共用瀏覽器存檔。共用平板切換學生時要留意，清除網站資料會失去本機進度。 |
+| 角色與劇情 | `src/core/captain.ts`、`src/data/companions.ts`、`src/data/chapters.ts`、`src/ui/captain.ts`、`src/ui/captain.css`、`src/render/captain.ts`。保留舊造型編號順序，依序為橘貓、白貓、黑貓、柴犬、黑犬、柯基。 |
+| 戰鬥 | `src/ui/game.ts` 串起答題、布陣、開戰、結算。`src/core/run.ts` 管本局流程，`src/core/battle.ts` 管即時戰鬥，`src/render/battleView.ts` 畫戰場。敲鐘留在戰場，避免重建畫布或重複發動護陣。 |
+| 軍令牌 | `src/ui/command.ts`、`src/command.css`、`src/ui/cinema.ts`、`src/ui/cinema.css`、`src/ui/plaques.css`。同時檢查放大及縮小模式。 |
+| 美術 | `public/assets/captains/` 含 24 張立繪及 24 張獨立頭像，`public/assets/ui/orders/` 含 9 張圖示。新增人物沿用原武將的貓狗像素風、側身全身比例及宋代服飾。原圖、提示詞和測試截圖在本機 `work/`，不進公開倉庫。 |
+| 其他玩法 | `src/core/endless.ts`、`src/ui/siege.ts` 管無盡。全班討伐看 `src/ui/raid.ts` 和 `server/`，題庫管理看 `src/ui/bank.ts`。 |
+
+## 已確認的數值
+
+- 主線每卷 6 波，第 3 波中頭目、第 4 波審判、第 6 波魔王。每波 5 題，答對 0～5 題攻擊倍率依序為 0.3、0.6、0.8、1、1.2、1.5。
+- 每波轉陣從 8 兩起，每轉加 3 兩，緊急敲鐘另加 4 兩。每答對 1 題得 20 軍令，消耗 40 下令，當波有效。
+- 卷一通關解鎖「死守梁山」。每 10 波循環，第 5 波中頭目、第 10 波魔王。魔王未倒時全滅或超時合計扣 7 城防，尚有城防就重新答 5 題重挑。打贏才選強化。每本天書每局限領一次。個人最高波次同分比整備正確率，離開後由第 1 波重開。
+
+## 驗證與協作
+
+- 2026-12-16 發布時，18 個測試檔、235 項測試全過，兩種建置成功。
+- 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
+- 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
+- 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
+- 重要改動先與老師確認。老師要求時才提交與推送，部署需另有當次授權。推送 main 會觸發 GitHub Pages，Cloudflare 另用線上建置及 Wrangler 部署。公開倉庫排除憑證、學生資料、題庫原始 Excel、`work/`、`.wrangler/` 與 `.claude/`。
+- 交班請記下日期、完成內容、改動檔案、測試結果、未驗證項目、提交及部署狀態，並同步 Obsidian 專案工作流程。
