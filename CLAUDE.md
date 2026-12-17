@@ -1,18 +1,19 @@
 # 水滸英雄・梁山守寨｜Claude 與 Codex 共編交接
 
-最後更新於 2026-12-16（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-17（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-17 背景配樂（本機完成，尚未提交與部署）
+## 2026-12-17 背景配樂（已發布）
 
 - 26 首 Suno 配樂接進各畫面，處理後的 MP3 在 `public/assets/music/`（約 65 MB、128 kbps），原檔 `music/` 不進 repo。
 - `src/ui/music.ts` 負責播放。`gameTrack`、`battleTrack` 決定關卡曲目，`playMusic` 換畫面，`coverMusic` 給視窗用，視窗離開 body 後自動回原曲。`sfx.ts` 與配樂共用一個 AudioContext。
 - Cloudflare 正式站對 Range 請求回 200，所以音檔整首抓成 Blob 再播，勿改回直接指定網址。
 - 音樂鈕（開、小、關）放在標題、江山圖、關卡狀態列、答題橫幅、戰場與討伐投影台。討伐時學生端刻意不播。
 - 247 項測試與兩種建置通過。Chrome 模擬逐畫面確認曲目與播放狀態。未實際聽過混音大小，未測實體平板與 iPad Safari。
+- 兩站各比對首頁、JS、CSS、26 首音檔與音樂圖示，均與本機建置一致，標題曲在兩站都能播放。Cloudflare 版本 `047b1b6e-200a-4a96-8aab-6e6c73870d34`。
 
 ## 2026-12-16 最新交接
 
-[正式站](https://waterhero.piliwu.workers.dev/waterhero/) 已部署遊戲版本 [b65975f](https://github.com/piliwu01/waterhero/commit/b65975f)。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為登入引導入口。下方舊版資料只供回溯。
+[正式站](https://waterhero.piliwu.workers.dev/waterhero/) 已部署遊戲版本 [83aca29](https://github.com/piliwu01/waterhero/commit/83aca29)。[GitHub Pages](https://piliwu01.github.io/waterhero/) 為登入引導入口。下方舊版資料只供回溯。
 
 ### 布陣站位落地
 
