@@ -149,3 +149,7 @@
 | `public/assets/books/` | 6 本兵書道具圖 | 商店與我的兵書 |
 | `public/assets/ui/frame/` | 九宮格框：panel-lacquer／panel-paper（slice 32）、panel-dark（24）、btn-red／btn-red-press／btn-paper／btn-stone（16）、chip（18）、card-volume（40）、option（20）；波次古錢 dot-*、選項印章 badge-letter | `src/theme-pixel.css` 的 border-image |
 | `public/assets/scene/` | lobby（大廳背景）、pattern（網頁底紋，可無縫平鋪）、title-plaque（標題匾，空白區 x94–1106、y58–178）、gate（寨門）、flag（大旗，旗面空白區 x32–174、y60–112） | 大廳 CSS；寨門與大旗在 `battleView.drawGate()` 畫，字由程式寫上 |
+
+## 2026-12-17 指揮官造型（Codex 繪製頭飾）
+
+以 6 種角色的立繪為參考圖，請 Codex 各加上斗笠、頭巾、簪花、書生帽（東坡巾），共 24 張，洋紅底、直式 3:4。Codex 會順手重畫身體，所以只取頭部，由 `scripts/make-captain-wear.py` 對位、縮放到四階並接回原圖，同時把衣服拆成灰階圖層供遊戲染色。輸出在 `public/assets/captains/wear/`。原稿與提示詞在本機 `work/outfit/`（不上傳）。

@@ -975,7 +975,9 @@ export class BattleView {
       const size=Math.round(Math.min(this.hgt*.19,this.w*.085));
       ctx.save();
       ctx.imageSmoothingEnabled=true;
-      ctx.drawImage(this.captain,2,Math.round(this.hgt*.61-size),size,Math.round(size*26/24));
+      // 戴頭飾的立繪比較高，腳底位置維持不變
+      const tall=Math.round(size*this.captain.naturalHeight/this.captain.naturalWidth);
+      ctx.drawImage(this.captain,2,Math.round(this.hgt*.61+size/12)-tall,size,tall);
       ctx.restore();
     }
     if (this.deploy) this.drawDeployZone();

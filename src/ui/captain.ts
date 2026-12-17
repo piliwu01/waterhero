@@ -1,8 +1,8 @@
-import { bond, coats, createCaptain, levels, rankOf, ranks, steps, swear, titles, type Captain } from '../core/captain';
+import { bond, coats, createCaptain, dyes, hats, levels, rankOf, ranks, steps, swear, titles, type Captain } from '../core/captain';
 import { HERO_BY_ID } from '../data/heroes';
 import { CHAPTERS } from '../data/chapters';
 import { secrets,encounters } from '../data/companions';
-import { portrait } from '../render/captain';
+import { dress, portrait } from '../render/captain';
 import { h } from './dom';
 import { heroFace } from './portrait';
 import { coverMusic } from './music';
@@ -27,21 +27,53 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
   }
   function edit(old?:Captain){
     const d=sheet('創建好漢');
-    let choice=old?.coat??0;
+    d.classList.add('captain-studio');
+    let look:Captain=old?{...old}:createCaptain('',0);
     const name=h('input',{placeholder:'小山風',maxlength:6,'aria-label':'江湖名號',autocomplete:'off',value:old?.name||''});
-    const grid=h('div',{class:'coat-grid'},...coats.map((label,i)=>h('button',{'aria-pressed':String(choice===i),onclick:()=>{
-      choice=i;Array.from(grid.children).forEach((el,j)=>el.setAttribute('aria-pressed',String(i===j)));
-    }},portrait({...(old??createCaptain('',i)),coat:i}),label)));
+    const stage=portrait(look);
+    const caption=h('small',{'aria-live':'polite'});
+    const panel=h('div',{class:'look-grid'});
+    const pages=['角色','衣色','頭飾'];
+    let page=0;
+    const tabs=h('div',{class:'look-tabs'},...pages.map((label,i)=>h('button',{onclick:()=>{page=i;paint()}},label)));
+    const option=(on:boolean,label:string,art:HTMLElement,next:Partial<Captain>)=>
+      h('button',{'aria-pressed':String(on),onclick:()=>{look={...look,...next};paint()}},art,label);
+    const swatch=(color?:string)=>{
+      const dot=h('i',{class:'dye'+(color?'':' plain')});
+      if(color)dot.style.background=color;
+      return dot;
+    };
+    const paint=()=>{
+      Array.from(tabs.children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===page)));
+      dress(stage,look);
+      caption.textContent=[coats[look.coat],dyes.find(x=>x.id===look.dye)?.name??'原色',hats.find(x=>x.id===look.hat)?.name??'原樣'].join(' ・ ');
+      const bare={...look,hat:undefined};
+      panel.classList.toggle('dyes',page===1);
+      panel.replaceChildren(...(page===0
+        ?coats.map((label,coat)=>option(look.coat===coat,label,portrait({...bare,coat},true),{coat}))
+        :page===1
+          ?[{id:undefined,name:'原色',color:undefined},...dyes].map(x=>option(look.dye===x.id,x.name,swatch(x.color),{dye:x.id}))
+          :[{id:undefined,name:'原樣'},...hats].map(x=>option(look.hat===x.id,x.name,portrait({...look,hat:x.id},true),{hat:x.id}))));
+    };
+    const random=()=>{
+      const pick=<T,>(list:T[])=>list[Math.floor(Math.random()*list.length)];
+      look={...look,coat:Math.floor(Math.random()*coats.length),dye:pick([undefined,...dyes])?.id,hat:pick([undefined,...hats])?.id};
+      paint();
+    };
     d.oncancel=e=>{if(!old)e.preventDefault()};
     d.append(h('small',null,'梁山泊 ・ 第一百零九席'),h('h2',null,old?'更換行裝':'好漢，報上名來！'),
-      grid,h('label',null,'江湖名號 ',name),
-      h('p',null,'暱稱限 6 字。角色依帳號保存在本機瀏覽器。'),
-      h('p',null,'你在寨門指揮，答對 3 題自動護陣，不占兵將名額。'),
+      h('div',{class:'studio'},
+        h('div',{class:'look-stage'},h('div',null,stage),caption,h('button',{onclick:random},'隨機造型')),
+        h('div',{class:'look-side'},tabs,panel)),
+      h('label',null,'江湖名號 ',name),
+      h('p',null,'暱稱限 6 字。造型只影響外觀，之後可在情義簿更換。角色依帳號保存在本機瀏覽器。'),
+      ...(old?[]:[h('p',null,'你在寨門指揮，答對 3 題自動護陣，不占兵將名額。')]),
       h('button',{class:'captain-confirm',onclick:()=>{
-        const c=createCaptain(name.value,choice);
-        book[recordKey]=old?{...old,name:c.name,coat:choice}:c;
+        const c=createCaptain(name.value,look.coat);
+        book[recordKey]={...(old??c),name:c.name,coat:look.coat,dye:look.dye,hat:look.hat};
         ctx.persist();refresh();d.close();
       }},old?'保存行裝':'上梁山'));
+    paint();
     d.showModal();
   }
   function profile(c:Captain){

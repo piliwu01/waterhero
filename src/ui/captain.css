@@ -37,3 +37,23 @@ dialog.captain-sheet{background:radial-gradient(ellipse at top,#234949,#112729 8
 .captain-path small{font-size:13px}
 .captain-path img.captain-art{width:90%;max-width:100px}
 .captain-sheet summary{color:#ffe1a0;padding:10px;cursor:pointer}
+
+/* 造型編輯：左邊大圖，右邊分頁選項 */
+dialog.captain-studio{width:min(860px,96vw)}
+.studio{display:grid;grid-template-columns:minmax(200px,.8fr) 1.2fr;gap:16px;align-items:stretch;margin:10px 0 14px}
+.look-stage{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px;border-radius:12px;background:radial-gradient(ellipse at 50% 75%,#e9d5a2,#b98f55 75%);box-shadow:inset 0 0 0 2px #5d4021}
+.look-stage>div{flex:1;display:flex;align-items:flex-end;justify-content:center;height:clamp(150px,36dvh,300px);width:100%}
+.captain-sheet .look-stage .captain-art{width:auto;height:auto;max-width:100%;max-height:100%;margin:0}
+.captain-sheet .look-stage small{color:#3a2414;font-size:16px}
+.look-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+.look-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.look-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+.look-grid.dyes{grid-template-columns:repeat(4,minmax(0,1fr))}
+.captain-sheet .look-grid button{padding:8px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.captain-sheet .look-grid .captain-art{width:clamp(56px,10dvh,84px);margin:0}
+.dye{width:clamp(38px,7dvh,56px);aspect-ratio:1;border-radius:50%;border:3px solid #fff0cc;box-shadow:inset 0 -8px 0 #0003}
+.dye.plain{background:repeating-linear-gradient(45deg,#8a7a5e 0 7px,#c9b68d 7px 14px)}
+@media(max-width:540px){
+  .studio{grid-template-columns:1fr;gap:10px}
+  .look-stage>div{height:26dvh}
+}

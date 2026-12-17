@@ -2,9 +2,26 @@ import type { Battle } from './battle';
 import { HERO_BY_ID } from '../data/heroes';
 
 export const coats=['橘貓','白貓','黑貓','柴犬','黑犬','柯基'];
+// 造型只影響外觀，不加數值。id 會寫進存檔，只增不改。
+export const dyes=[
+  {id:'red',name:'赤紅',color:'#c8503f'},
+  {id:'blue',name:'靛青',color:'#3f7fc4'},
+  {id:'green',name:'松綠',color:'#4c9c72'},
+  {id:'purple',name:'絳紫',color:'#9a62b8'},
+  {id:'gold',name:'杏黃',color:'#e0a840'},
+  {id:'ink',name:'墨灰',color:'#6d7082'},
+];
+export const hats=[
+  {id:'hat',name:'斗笠'},
+  {id:'scarf',name:'頭巾'},
+  {id:'flower',name:'簪花'},
+  {id:'scholar',name:'書生帽'},
+];
 export interface Captain {
   name:string;
   coat:number;
+  dye?:string; // 衣色編號，沒有就是原色
+  hat?:string; // 頭飾編號，沒有就是原樣
   merit:number;
   ties:Record<string,number>;
   sworn:string[];
