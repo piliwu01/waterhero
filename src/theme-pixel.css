@@ -433,6 +433,7 @@ body { background: #111821 var(--img-pattern) repeat; background-size: 128px 128
 
 /* 兵書彈窗：同種合併的數量角標 */
 .book.owned { position: relative; }
+.book.owned b { grid-column: 1 / -1; } /* 書名獨立一行排在圖示下方，不然會落到右上角被 ×2 角標蓋住 */
 .book-n { position: absolute; right: 4px; top: 4px; padding: 1px 7px; font-size: .85rem; font-weight: 800; background: #b3261e; color: #fff; box-shadow: 0 0 0 2px #ffe08a; }
 
 /* 鐘（敲鐘轉石碣）放在敲鐘大按鈕左邊：鐘和槌子橫排 */
