@@ -14,6 +14,9 @@ export function setSfxOn(on: boolean) {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* 無痕模式不能存，就只在這次有效 */ }
 }
 
+/** 音效與配樂共用同一個 AudioContext。 */
+export const audioContext = () => ctx();
+
 function ctx() {
   if (!ac) {
     try { ac = new AudioContext(); } catch { return null; }

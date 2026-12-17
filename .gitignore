@@ -25,3 +25,6 @@ desktop.ini
 
 # 老師題庫原始檔（是否公開由老師決定）
 題庫/*.xlsx
+
+# 配樂原檔（處理後的版本在 public/assets/music/）
+/music/

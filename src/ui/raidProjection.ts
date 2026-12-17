@@ -6,6 +6,7 @@ import { HERO_BY_ID } from '../data/heroes';
 import { RaidStage } from '../render/raidStage';
 import { asset,h,icon } from './dom';
 import { sfxOn,setSfxOn } from './sfx';
+import { coverMusic,musicButton } from './music';
 import '../raidProjection.css';
 
 export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Action)=>void,back:()=>void){
@@ -21,6 +22,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
   const news=h('div',{class:'rp-news'},'等待第一擊');
   const pause=h('button',{class:'raid-main raid-toggle',onclick:()=>send(current.phase==='paused'?'resume':'pause')},'暫停');
   const sound=h('button',{onclick:()=>{setSfxOn(!sfxOn());sound.textContent=sfxOn()?'音效開':'音效關'}},sfxOn()?'音效開':'音效關');
+  const music=musicButton();
   const fullscreen=h('button',{onclick:async()=>{
     try{
       if(document.fullscreenElement)await document.exitFullscreen();
@@ -30,7 +32,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
   const change=()=>{fullscreen.textContent=document.fullscreenElement?'退出全螢幕':'全螢幕'};
   document.addEventListener('fullscreenchange',change);
   const end=h('button',{onclick:()=>{if(confirm('確定現在結束本次討伐？'))send('end')}},'結束討伐');
-  const controls=h('div',{class:'rp-controls'},sound,document.fullscreenEnabled?fullscreen:null,pause,end);
+  const controls=h('div',{class:'rp-controls'},music,sound,document.fullscreenEnabled?fullscreen:null,pause,end);
   const overlay=h('div',{class:'rp-overlay',hidden:true});
   const stage=h('section',{class:'rp-stage',style:'--scene:url("'+asset('assets/bg/'+v.background+'.png')+'")'},
     canvas,
@@ -64,6 +66,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
     finished=true;
     renderer?.stop();
     const victory=current.phase==='won';
+    coverMusic(dialog,victory?'clear':'story');
     health(current.hp);
     stage.classList.add('settled');
     overlay.hidden=false;
@@ -71,7 +74,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
       h('h2',null,victory?'全班討伐成功！':'本次討伐結束'),
       h('p',null,victory?'全體參戰隊伍獲得 '+RAID_REWARD+' 點聚義點。':'全班合力造成 '+(current.max-current.hp)+' 點傷害。'),
       h('button',{class:'raid-main',onclick:back},'返回討伐大廳')));
-    controls.replaceChildren(sound,...(document.fullscreenEnabled?[fullscreen]:[]));
+    controls.replaceChildren(music,sound,...(document.fullscreenEnabled?[fullscreen]:[]));
   }
   function update(s:Snapshot){
     if(finished)return;

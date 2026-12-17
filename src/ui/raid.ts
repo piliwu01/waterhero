@@ -7,6 +7,7 @@ import { BOSSES } from '../data/enemies';
 import { VOLUMES } from '../data/volumes';
 import { asset,h } from './dom';
 import { heroFace,enemyArt } from './portrait';
+import { coverMusic } from './music';
 import type { LobbyCtx } from './lobby';
 import '../raid.css';
 
@@ -70,6 +71,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     finally{busy=false;const next=pending;pending=undefined;if(dialog.open)next?.()}
   }
   function home(){
+    coverMusic(dialog,'map');
     stop();header();last='';seen=-1;snap=null;
     const resume=code?button('回到房間 '+code,()=>send('view')):h('span');
     if(account.role==='teacher'){
@@ -132,6 +134,8 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     const clock=Math.floor(s.seconds/60)+':'+String(s.seconds%60).padStart(2,'0');
     const stamp=[s.key,s.phase,me?.total,seen].join('/');
     const waiting=s.phase==='waiting';
+    // 音樂由投影台播放，學生平板保持安靜，全班才不會各播各的。
+    coverMusic(dialog,!s.host?null:waiting?'story-tense':'raid');
     if(s.host && waiting)preloadRaid(boss.id);
     if(s.host && !waiting){
       if(!projection){

@@ -20,6 +20,7 @@ import { asset, h, icon, modal } from './dom';
 import { openHeroCard } from './heroCard';
 import { heroToken } from './portrait';
 import { openChronicle } from './chronicle';
+import { coverMusic, playMusic } from './music';
 
 export interface LobbyCtx {
   recordKey:string;
@@ -43,6 +44,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
     wrongCount.textContent=String(ctx.questions.filter(q=>save.wrongBook[q.id]).length);
   };
   refresh();
+  playMusic('map');
   root.replaceChildren(
     h(
       'div',
@@ -122,6 +124,7 @@ function gallery(save: SaveData,persist:()=>void) {
   body.append(h('h3', null, '聚義來歷（場上同組不同武將達人數就有加成）'));
   body.append(h('ul', { class: 'bond-list' }, ...BONDS.map((b) => h('li', null, h('b', null, `${b.name}：`), `${bondMembers(b)}。${b.story}（${b.thresholds.map((t, i) => `${t} 位 ${bondDesc(b, b.values[i])}`).join('；')}）`))));
   const close = modal(h('div', null, body, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')), { closable: true });
+  quietly(body);
 }
 
 /** 聚義廳：花聚義點做永久升級。 */
@@ -148,6 +151,7 @@ function hall(save: SaveData, persist: () => void, refreshLobby: () => void) {
   };
   draw();
   const close = modal(h('div', null, body, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')), { closable: true });
+  quietly(body);
 }
 
 function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
@@ -177,12 +181,17 @@ function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
     );
   }
   const close = modal(h('div', null, body, h('button', { class: 'btn primary', onclick: () => close() }, '關閉')), { closable: true });
+  quietly(body);
 }
+
+/** 停留閱讀的視窗改放安靜的配樂。 */
+const quietly = (body: HTMLElement) => coverMusic(body, 'menu');
 
 function revenge(save:SaveData,questions:Question[],persist:()=>void,back:()=>void) {
   let index=0, correct=0, bonus=0, removed=0;
   const body=h('div',{class:'revenge'});
   const close=modal(h('div',null,body,h('button',{class:'btn',onclick:()=>{close();back()}},'回錯題本')));
+  quietly(body);
   function ask(){
     const q=questions[index];
     if(!q){

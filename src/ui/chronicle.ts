@@ -3,6 +3,7 @@ import { HERO_BY_ID } from '../data/heroes';
 import { VOLUMES } from '../data/volumes';
 import { h, modal } from './dom';
 import { heroFace } from './portrait';
+import { coverMusic } from './music';
 
 export function sceneCard([speaker, title, line]: Scene, section: string) {
   return h('article', { class: 'chapter-scene' },
@@ -32,6 +33,7 @@ export function openChronicle(cleared: number[]) {
   };
   for (const v of volumes) tabs.append(h('button', { class: 'btn small', onclick: () => show(v.id) }, v.name));
   const close = modal(book, { closable: true });
+  coverMusic(book, 'menu');
   book.append(h('div', { class: 'story-head' }, h('h2', null, '梁山紀事'), h('button', { class: 'btn small', onclick: close }, '關閉')),
     h('p', null, '依《水滸傳》120 回本改寫。人物對白與戰鬥編排為遊戲創作。'), tabs, pages);
   if (volumes.length) show(volumes.at(-1)!.id);

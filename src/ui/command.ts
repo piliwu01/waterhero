@@ -5,6 +5,7 @@ import { HERO_BY_ID } from '../data/heroes';
 import { h, asset } from './dom';
 import { heroArt, enemyArt } from './portrait';
 import { playHit } from './sfx';
+import { coverMusic } from './music';
 import '../command.css';
 import './plaques.css';
 
@@ -103,6 +104,7 @@ export function openDuel(run: Run, resume: () => void) {
   const body = h('div',{class:'duel-body'});
   dialog.append(h('header',null,'敵將叫陣 ・ 三題兩勝',clock),crowd,stage,body);
   document.body.append(dialog);
+  coverMusic(dialog,'duel');
   dialog.showModal();
   let timer = 0, delay = 0;
   function close() {
@@ -182,6 +184,7 @@ export function openChallenge(run:Run,resume:()=>void) {
   if(q.image) body.append(h('img',{class:'duel-picture',src:q.image.startsWith('https://')?q.image:asset(q.image),alt:'題目附圖'}));
   body.append(...buttons);
   document.body.append(dialog);
+  coverMusic(dialog,'duel');
   dialog.showModal();
   playHit('crit');
   let locked=false;

@@ -42,6 +42,7 @@ import { CHAPTERS } from '../data/chapters';
 import { VOLUMES } from '../data/volumes';
 import { epilogue, sceneCard } from './chronicle';
 import { playHit, setSfxOn, sfxOn } from './sfx';
+import { battleTrack, gameTrack, musicButton, playMusic, preloadMusic } from './music';
 
 export interface GameCtx {
   recordKey:string;
@@ -220,6 +221,7 @@ export class GameScreen {
     clearInterval(this.timer);
     const r = this.run;
     if(r.phase!=='battle')this.cinema.set(false);
+    this.cueMusic();
     const previousView = this.view;
     this.view?.stop();
     this.view = null;
@@ -229,7 +231,7 @@ export class GameScreen {
     // 戰場畫布固定 3:2（老師指定約 1.46:1），開戰按鈕放在下方軍情欄
     const box = h('div', { class: 'battle-box' }, h('canvas', { class: 'battle-canvas', 'aria-label': '戰場' }));
     const field = h('div', { class: 'field frame' }, box);
-    if (r.phase === 'battle') box.append(h('div', { class: 'field-tools' }, this.sfxButton(), this.speedButton()));
+    if (r.phase === 'battle') box.append(h('div', { class: 'field-tools' }, musicButton('btn small'), this.sfxButton(), this.speedButton()));
     if (r.phase === 'prep' || r.phase === 'battle') box.append(this.floatHints());
     if (r.phase === 'battle') {
       this.refreshOrders = commandBar(r.battle!, field, box);
@@ -238,11 +240,28 @@ export class GameScreen {
     const stage = h('div', { class: 'stage' }, left, h('div', { class: 'right' }, field, army));
     this.el.replaceChildren(hud, stage);
     this.fitField();
-    if (r.phase === 'quiz') this.el.append(this.settlement ? this.settlementOverlay() : !r.endless && !this.bountySeen && r.wave === 0 && !r.answers.length ? this.bountyOverlay() : this.quizOverlay());
+    if (r.phase === 'quiz') this.el.append(this.settlement ? this.settlementOverlay() : this.showsBounty ? this.bountyOverlay() : this.quizOverlay());
     if (r.phase === 'won' || r.phase === 'lost') this.el.append(this.resultOverlay());
     if (r.phase === 'battle') this.startBattleView(previousView);
     else if (r.phase === 'prep') this.startDeployView();
     else this.startPreview();
+  }
+
+  /** 依目前階段換配樂，布陣時先下載這一波的戰鬥曲。 */
+  private cueMusic() {
+    const r = this.run, st = this.settlement;
+    const scene = {
+      phase: r.phase, volume: this.volume.id, endless: !!r.endless, boss: r.isBossWave, judgment: r.isJudgmentWave,
+      finale: !r.endless && this.volume.id === VOLUMES.at(-1)?.id,
+      bounty: this.showsBounty,
+      settled: st ? (st.wiped || st.lost > 0 && r.retryBoss ? 'lose' as const : 'win' as const) : undefined,
+    };
+    playMusic(gameTrack(scene));
+    if (r.phase === 'prep') preloadMusic(battleTrack(scene));
+  }
+  private get showsBounty() {
+    const r = this.run;
+    return r.phase === 'quiz' && !r.endless && !this.bountySeen && r.wave === 0 && !r.answers.length;
   }
 
   /** 布陣與戰鬥中只更新狀態列、轉輪與武將列，不動戰場畫布。 */
@@ -311,6 +330,7 @@ export class GameScreen {
           : null,
         h('button', { class: 'stat field-chip', title: `地形：${r.terrain.name}・天氣：${r.weatherInfo.name}（點一下看對各軍種的影響）`, onclick: () => this.openField() },
           fieldArt('terrain', r.terrain.id, 'ic'), r.terrain.name, fieldArt('weather', r.weather, 'ic'), r.weatherInfo.name),
+        musicButton('stat field-chip'),
       ),
     );
   }
@@ -982,7 +1002,7 @@ export class GameScreen {
     const box = h('div', { class: 'quiz briefing' });
     const overlay = h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '整備答題' },
       h('div', { class: 'quiz-banner' }, h('b', null, `${r.endless?"死守梁山 ・ ":""}第 ${r.wave + 1} 波・整備答題`),
-        h('span', null, `全軍攻擊力｜答對 3 題 ×1、4 題 ×${C.battleReadiness[4]}、全對 ×${C.battleReadiness[5]}`)),
+        h('span', null, `全軍攻擊力｜答對 3 題 ×1、4 題 ×${C.battleReadiness[4]}、全對 ×${C.battleReadiness[5]}`), musicButton('btn small')),
       box,
     );
     if (r.tianshuOffers.length) {

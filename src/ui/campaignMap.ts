@@ -8,6 +8,7 @@ import { volumeOpen } from '../save/save';
 import { atlasLayout, landscape, paintAtlas } from '../render/atlas';
 import { epilogue } from './chronicle';
 import { asset, h, icon } from './dom';
+import { coverMusic, musicButton } from './music';
 import { heroArt, heroFace } from './portrait';
 import type { LobbyCtx } from './lobby';
 
@@ -46,6 +47,7 @@ function preview(i: number, ctx: LobbyCtx) {
     v && open ? h('button', {class:'btn primary atlas-go', onclick:()=>{close();ctx.start(v);}},
       save.cleared.includes(v.id) ? '再戰此卷' : '進入關卡') : null));
   document.body.append(dialog);
+  if (open && !v) coverMusic(dialog, 'ending');
   dialog.showModal();
   if (open && v) dialog.querySelector<HTMLButtonElement>('.atlas-go')?.focus({preventScroll:true});
   dialog.scrollTop=0;
@@ -90,7 +92,7 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
   const region = h('section',{class:'atlas-region','aria-label':'水滸江山圖'},viewport);
   const bar = h('header',{class:'atlas-head'},
     h('h1',null,icon('tianshu'),'水滸江山圖'),focus,
-    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length, h('button',{class:'atlas-logout',onclick:logout},'登出')), tools);
+    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length, musicButton('atlas-logout'), h('button',{class:'atlas-logout',onclick:logout},'登出')), tools);
   const place = (el:HTMLElement, x:number,y:number)=>{
     el.style.left=100*x/map.width+'%';
     el.style.top=100*y/map.height+'%';

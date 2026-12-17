@@ -4,6 +4,7 @@ import type { PlayData } from './account';
 import { HEROES } from '../data/heroes';
 import { asset, h } from './dom';
 import { heroArt } from './portrait';
+import { musicButton, playMusic } from './music';
 
 /** 站在岩台上的好漢（左到右，中間最大）。 */
 const LINEUP = ['huarong', 'linchong', 'wusong', 'songjiang', 'luzhishen', 'wuyong', 'ruanxiaoqi'];
@@ -57,7 +58,8 @@ export function titleScreen(root: HTMLElement, onStart: (questions:PlayData) => 
     ),
     h('div', { class: 'title-bottom' }, start),
   );
-  const screen = h('div', { class: 'title-screen', role: 'main' }, stage, ui);
+  const screen = h('div', { class: 'title-screen', role: 'main' }, stage, ui, musicButton('btn small title-music'));
+  playMusic('title');
   root.replaceChildren(screen);
 
 

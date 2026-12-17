@@ -122,3 +122,5 @@
  .title-screen .title-bottom {top:5%}
  .title-screen .title-logo {visibility:hidden}
 }
+.title-screen .title-music { position:absolute; right:14px; top:14px; z-index:2; min-height:44px; }
+.music-btn { white-space:nowrap; }

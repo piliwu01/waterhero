@@ -5,6 +5,7 @@ import { secrets,encounters } from '../data/companions';
 import { portrait } from '../render/captain';
 import { h } from './dom';
 import { heroFace } from './portrait';
+import { coverMusic } from './music';
 import type { LobbyCtx } from './lobby';
 import './captain.css';
 
@@ -47,6 +48,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
     const d=sheet('情義簿');
     const rank=rankOf(c);
     const render=()=>{
+      coverMusic(d,'menu');
       const ids=[...new Set([...Object.keys(c.ties),...save.unlocked])].filter(id=>HERO_BY_ID[id]).sort((a,b)=>(c.ties[b]||0)-(c.ties[a]||0));
       d.replaceChildren(h('div',{class:'cap-row'},portrait(c),h('div',null,h('small',null,titles[rank]+' ・ '+ranks[rank]),h('h2',null,c.name+'的情義簿'), '功勳 '+c.merit+(steps[rank+1]?' ／ '+steps[rank+1]+' 晉升':' ・ 已滿階'))),
         h('details',null,h('summary',null,'查看四階行裝'),
@@ -60,6 +62,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
     };
     const detail=(id:string)=>{
       const lv=bond(c,id);
+      coverMusic(d,'bond');
       d.replaceChildren(heroFace(id,'tie-large'),h('h2',null,HERO_BY_ID[id].name+' ・ '+levels[lv]),
         h('p',null,lv?c.name+'，'+secrets[id]:'再得 '+(3-(c.ties[id]||0))+' 點情義，聽他說一段往事。'),
         h('p',null,lv>=2?'並肩護陣已開啟，發動護陣時，這位好漢多受護 1 次。':'情義 6 點解鎖並肩護陣。'),
@@ -74,6 +77,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
 
 export function meeting(c:Captain,vol:number,done:()=>void){
   const d=sheet('行前對話');
+  coverMusic(d,'story');
   const id=CHAPTERS[vol].pages[0][0], lines=encounters[vol];
   d.oncancel=e=>e.preventDefault();
   d.append(h('small',null,'梁山紀事 ・ 行前對話'),heroFace(id,'tie-large'),h('h2',null,HERO_BY_ID[id].name),
