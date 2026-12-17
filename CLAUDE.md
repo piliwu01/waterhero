@@ -2,6 +2,15 @@
 
 最後更新於 2026-12-17（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-17 創角造型編輯（已發布）
+
+- 創角與「更換行裝」改為左側大圖、右側「角色、衣色、頭飾」分頁，另有隨機造型。衣色 6 種，頭飾有斗笠、頭巾、簪花、書生帽。造型只影響外觀，四階服裝、情義簿、地圖頭像與開戰後的寨門指揮官都會套用。
+- 存檔在 `captains[recordKey]` 加選填的 `dye`、`hat`，舊角色沒有這兩欄就照用原圖。id 定義在 `src/core/captain.ts`，只增不改。
+- `src/render/captain.ts` 的 `dress` 疊圖並快取，衣服為灰階圖層乘上衣色。圖層在 `public/assets/captains/wear/`（144 檔），由 `scripts/make-captain-wear.py` 產生，需要本機 `work/outfit/raw/` 的原稿。第三階換的是披風與袖子，第四階換袍子、披風維持紅色。
+- 戴頭飾的圖高 232，比原圖 208 高，`battleView.ts` 依圖片比例畫並固定腳底。改 `PAD` 時要同步 `WEAR_PAD`。
+- 249 項測試與兩種建置通過。Chrome 模擬 390、1024、1366、1920 寬度的創角、重開、換裝、換回原樣與開戰，功勳和情義不變。390 寬度需捲動才看得到「上梁山」。實體平板未測。
+- 遊戲版本 [0fd4304](https://github.com/piliwu01/waterhero/commit/0fd4304)，Cloudflare 版本 `05f8093e-b9fd-4193-80f2-a7171c21eb83`。兩站各比對 148 檔，均與本機建置一致。
+
 ## 2026-12-17 兵書書名被角標蓋住（已發布）
 
 - 同種兵書 2 本以上時，「我的兵書」的書名會落在右上角 ×2 角標底下。`src/theme-pixel.css` 讓 `.book.owned b` 獨立一行，排在圖示下方。
