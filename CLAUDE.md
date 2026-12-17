@@ -1,6 +1,30 @@
-# 水滸英雄・梁山守寨｜Claude 與 Codex 共編交接
+# 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
 最後更新於 2026-12-17（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 目前狀態與接手方式
+
+- 2026-12-17 收工時，遊戲版本為 [0fd4304](https://github.com/piliwu01/waterhero/commit/0fd4304)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
+- 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
+
+| 使用方式 | 能做什麼 | 注意 |
+|---|---|---|
+| Codex，開啟 `D:\waterhero` | 改檔、測試、畫圖，老師同意後提交與部署 | 會自動讀 `AGENTS.md`，接著讀本檔 |
+| ChatGPT 網頁版，讀公開 GitHub | 讀程式、討論玩法、提出修改內容 | 看不到本機 `work/`、`music/` 與未推送的變更。改法需由 Codex 或 Claude 套用並測試，未測試不要宣稱完成 |
+
+給 ChatGPT 的開場白：
+
+```text
+請接手「水滸英雄・梁山守寨」教學網頁遊戲，全程使用繁體中文。
+專案：https://github.com/piliwu01/waterhero（本機位置 D:\waterhero）
+請先讀 AGENTS.md，再讀 CLAUDE.md，最後依需要查 README.md。
+先用幾句話告訴我目前進度、你能不能直接改檔與測試，再問我這次要做什麼。
+有設計分歧時列 2～3 個選項讓我選。沒有我的同意，不要提交、推送或部署。
+收工時在 CLAUDE.md 最上方補上這次的交接紀錄。
+```
+
+換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
 
 ## 2026-12-17 創角造型編輯（已發布）
 
@@ -93,7 +117,7 @@
 | 角色與劇情 | `src/core/captain.ts`、`src/data/companions.ts`、`src/data/chapters.ts`、`src/ui/captain.ts`、`src/ui/captain.css`、`src/render/captain.ts`。保留舊造型編號順序，依序為橘貓、白貓、黑貓、柴犬、黑犬、柯基。 |
 | 戰鬥 | `src/ui/game.ts` 串起答題、布陣、開戰、結算。`src/core/run.ts` 管本局流程，`src/core/battle.ts` 管即時戰鬥，`src/render/battleView.ts` 畫戰場。敲鐘留在戰場，避免重建畫布或重複發動護陣。 |
 | 軍令牌 | `src/ui/command.ts`、`src/command.css`、`src/ui/cinema.ts`、`src/ui/cinema.css`、`src/ui/plaques.css`。同時檢查放大及縮小模式。 |
-| 美術 | `public/assets/captains/` 含 24 張立繪及 24 張獨立頭像，`public/assets/ui/orders/` 含 9 張圖示。新增人物沿用原武將的貓狗像素風、側身全身比例及宋代服飾。原圖、提示詞和測試截圖在本機 `work/`，不進公開倉庫。 |
+| 美術 | `public/assets/captains/` 含 24 張立繪及 24 張獨立頭像，`wear/` 是衣色與頭飾圖層，`public/assets/ui/orders/` 含 9 張圖示。新增人物沿用原武將的貓狗像素風、側身全身比例及宋代服飾。原圖、提示詞和測試截圖在本機 `work/`，不進公開倉庫。 |
 | 其他玩法 | `src/core/endless.ts`、`src/ui/siege.ts` 管無盡。全班討伐看 `src/ui/raid.ts` 和 `server/`，題庫管理看 `src/ui/bank.ts`。 |
 
 ## 已確認的數值
@@ -104,7 +128,7 @@
 
 ## 驗證與協作
 
-- 三路守城與黑貓伏兵版本的 18 個測試檔、241 項測試全過，兩種建置及 Cloudflare 封裝檢查成功。
+- 目前版本（0fd4304）的 19 個測試檔、249 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
