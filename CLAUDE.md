@@ -2,6 +2,12 @@
 
 最後更新於 2026-12-17（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-17 兵書書名被角標蓋住（已發布）
+
+- 同種兵書 2 本以上時，「我的兵書」的書名會落在右上角 ×2 角標底下。`src/theme-pixel.css` 讓 `.book.owned b` 獨立一行，排在圖示下方。
+- 247 項測試與兩種建置通過。Chrome 模擬 390、1024、1366、1920 寬度均無重疊，實體平板未測。
+- 遊戲版本 [bca7f1e](https://github.com/piliwu01/waterhero/commit/bca7f1e)，Cloudflare 版本 `e6cbb8b0-5b8e-4aac-a485-228944d6198c`。兩站首頁、JS、CSS 與本機建置一致。
+
 ## 2026-12-17 背景配樂（已發布）
 
 - 26 首 Suno 配樂接進各畫面，處理後的 MP3 在 `public/assets/music/`（約 65 MB、128 kbps），原檔 `music/` 不進 repo。
