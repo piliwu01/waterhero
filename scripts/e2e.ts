@@ -45,9 +45,10 @@ async function phase(page: Page): Promise<string> {
 /** 天書三選一、吸收視窗：有就點第一個。 */
 async function handleModals(page: Page) {
   // 第一次布陣自動跳出的石碣規則：截一張圖後關掉
-  if (await page.locator('dialog.rule-panel').count()) {
+  // 關閉後彈窗會先播收起動畫才移除，只處理還開著的那個
+  if (await page.locator('dialog.rule-panel[open]').count()) {
     if (!ruleShot) { ruleShot = true; await sleep(350); await page.screenshot({ path: 'work/screenshots/石碣規則彈窗.png' }); }
-    await page.locator('dialog.rule-panel button', { hasText: '關閉' }).click();
+    await page.locator('dialog.rule-panel[open] button', { hasText: '關閉' }).click();
   }
   const ts = page.locator('.tianshu-card').first();
   if (await ts.count()) {
@@ -114,30 +115,33 @@ async function goPrep(page: Page) {
   await sleep(300);
 }
 
-/** 拖曳第一個我方單位到戰場左側，測試布陣拖曳。 */
+/** 自由布陣：把第一個我方單位斜著拖到布陣區另一處，測試前後、上下都能移動。 */
 /** 回傳 null＝場上沒有單位可拖（新規則下第一波可能沒連到線），不算錯誤。 */
+type DeployGame = { __wh: { game: { run: { battle: { heroes: { x: number; y: number; alive: boolean }[] } | null }; view: { px(x: number): number; py(y: number): number } } } };
 async function dragOne(page: Page): Promise<boolean | null> {
+  await page.locator('canvas').scrollIntoViewIfNeeded(); // 手機上拉霸後畫面可能捲到下面
+  // 用戰場本身的換算取腳底位置，再往上取身體中段，才點得到角色
   const pos = await page.evaluate(() => {
-    const g = (window as unknown as { __wh: { game: { run: { battle: { heroes: { x: number; y: number; alive: boolean }[] } | null } } } }).__wh.game;
+    const g = (window as unknown as DeployGame).__wh.game;
     const h = g.run.battle?.heroes.find((u) => u.alive);
-    return h ? { x: h.x, y: h.y } : null;
+    if (!h) return null;
+    const r = document.querySelector('canvas')!.getBoundingClientRect();
+    return { x: h.x, y: h.y, sx: r.left + g.view.px(h.x), sy: r.top + g.view.py(h.y) - r.height * 0.06 };
   });
   if (!pos) return null;
-  const before = await page.evaluate(() => (window as unknown as { __wh: { game: { run: { battle: { heroes: { x: number; alive: boolean }[] } } } } }).__wh.game.run.battle.heroes.map((u) => u.x));
-  await page.locator('canvas').scrollIntoViewIfNeeded(); // 手機上拉霸後畫面可能捲到下面
+  const before = await page.evaluate(() => (window as unknown as DeployGame).__wh.game.run.battle!.heroes.map((u) => [u.x, u.y]));
   const box = (await page.locator('canvas').boundingBox())!;
-  const gateW = box.width * 0.09;
-  const sx = box.x + gateW + (pos.x / 100) * (box.width - gateW - 24);
-  const sy = box.y + box.height * 0.55 + (pos.y / 100) * box.height * 0.45 - 10;
-  await page.mouse.move(sx, sy);
+  const dx = (pos.x > 20 ? -1 : 1) * box.width * 0.1; // 往布陣框中間拖
+  const dy = (pos.y > 50 ? -1 : 1) * box.height * 0.08; // 同時往上或往下
+  await page.mouse.move(pos.sx, pos.sy);
   await page.mouse.down();
-  const dir = pos.x > 27 ? -1 : 1; // 往框的中間拖
-  await page.mouse.move(sx + dir * box.width * 0.12, sy, { steps: 5 });
+  await page.mouse.move(pos.sx + dx, pos.sy + dy, { steps: 5 });
   await sleep(120);
   await page.locator('canvas').screenshot({ path: `${OUT}/${page.viewportSize()!.width}-拖曳發光.png` });
   await page.mouse.up();
-  const after = await page.evaluate(() => (window as unknown as { __wh: { game: { run: { battle: { heroes: { x: number; alive: boolean }[] } } } } }).__wh.game.run.battle.heroes.map((u) => u.x));
-  return after.some((x, i) => Math.abs(before[i] - x) > 3); // 有單位被拖動
+  const after = await page.evaluate(() => (window as unknown as DeployGame).__wh.game.run.battle!.heroes.map((u) => [u.x, u.y]));
+  // 有單位被拖動，而且前後、上下都有位移
+  return after.some(([x, y], i) => Math.abs(before[i][0] - x) > 3 && Math.abs(before[i][1] - y) > 3);
 }
 
 async function startBattle(page: Page) {
