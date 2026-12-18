@@ -26,7 +26,12 @@
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
 
-## 2026-12-18 命中音改用 Kenney 音效檔（已發布）
+## 2026-12-18 撤回 Kenney 音效檔（本機，待發布）
+
+- 老師在正式站聽過後覺得不好聽，要求還原為合成聲版本。以 `git revert` 撤回 36e2a76，刪除 `public/assets/sfx/`，`sfx.ts`、`battleView.ts` 與 9ee1066 相同。下一段的音檔紀錄已不適用，只供回溯，原始音效包仍在本機 `work/sfx-kenney/`。
+- 252 項測試與兩種建置通過。
+
+## 2026-12-18 命中音改用 Kenney 音效檔（已撤回）
 
 - 老師試聽後同意。`public/assets/sfx/` 放 16 個 Kenney Impact Sounds（CC0，附 `LICENSE-kenney.txt`），轉成 96 kbps 單聲道 MP3，共約 76 KB：刀 `blade-*`（impactMetal_light）、槍 `spear-*`（impactMetal_medium）、拳棒 `blunt-*`（impactPunch_medium）、箭 `arrow-*`（impactGeneric_light）、法術 `magic-*`（impactGlass_light）、重擊加層 `heavy-*`（impactSoft_medium）。依長度、起音、頻譜量測挑選。
 - `src/ui/sfx.ts` 的 `preloadStrikes` 在戰場建立時整檔下載並解碼（正式站不支援分段下載），`playStrike` 優先播音檔、同兵器輪流換檔，我方挨打時低通 1800 Hz。爪牙沒有合適音檔，與未載好時都退回合成聲。檔案清單在 `SAMPLE_FILES`，換檔時同步更新。
