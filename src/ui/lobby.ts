@@ -54,7 +54,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
       map.region,
       h('nav', {class:'atlas-dock', 'aria-label':'大廳功能'},
         h('button', {onclick: () => openChronicle(save.cleared)}, icon('books'), '梁山紀事'),
-        h('button', {onclick: () => gallery(save,ctx.persist)}, icon('gallery'), '好漢圖鑑', h('small',null,save.unlocked.length+' / '+HEROES.length)),
+        h('button', {onclick: () => gallery(ctx)}, icon('gallery'), '好漢圖鑑', h('small',null,save.unlocked.length+' / '+HEROES.length)),
         h('button', {onclick: () => hall(save, ctx.persist, () => { merit.textContent = String(save.merit) })}, icon('gate'), '聚義廳', merit),
         h('button', {onclick: () => wrongBook(save, ctx.questions,()=>{ctx.persist();refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
@@ -68,7 +68,8 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   return map.dispose;
 }
 
-function gallery(save: SaveData,persist:()=>void) {
+function gallery({save, persist, recordKey}: LobbyCtx) {
+  const captain = save.captains?.[recordKey];
   const c = collection(save);
   const unlockAt = (id: string) => {
     if (INITIAL_HEROES.includes(id)) return '';
@@ -76,7 +77,7 @@ function gallery(save: SaveData,persist:()=>void) {
     const lead = VOLUMES.find((x) => x.leads.includes(id));
     return [v ? `通過${v.name}〈${v.title}〉解鎖` : '', lead ? `${lead.name}主角，直接可用` : ''].filter(Boolean).join('；');
   };
-  const body = h('div', { class: 'gallery' }, h('h2', null, '好漢圖鑑'), h('p', { class: 'note' }, '點選已收服的好漢，查看完整招式效果、來歷和各星級數值。'));
+  const body = h('div', { class: 'gallery' }, h('h2', null, '好漢圖鑑'), h('p', { class: 'note' }, '點選已收服的好漢，查看招式、來歷與星級數值，也能提前欣賞覺醒形態。'));
   body.append(
     h('details',{class:'records'},h('summary',null,'八卷戰績與成就'),
       h('p',null,'每卷通關記錄最高評價。整備全對得吳用「文曲星」，城防無損得金城不破軍旗，單挑全勝得林沖「擂臺霸主」。'),
@@ -109,7 +110,7 @@ function gallery(save: SaveData,persist:()=>void) {
       list.append(
         h(
           got ? 'button' : 'div',
-          got ? { class: 'gallery-item', title: '查看招式效果和詳細數值', onclick: () => openHeroCard(hero.id,{collection:c,onChange:()=>{refresh();persist();}}) } : { class: 'gallery-item locked' },
+          got ? { class: 'gallery-item', title: '查看武將資料與覺醒形態', onclick: () => openHeroCard(hero.id,{captain,collection:c,onChange:()=>{refresh();persist();}}) } : { class: 'gallery-item locked' },
           got ? portrait : h('div', { class: 'token token-md silhouette' }, '？'),
           h('b', null, got ? hero.name : '？？？'),
           got ? appearance : h('small', null, RARITY[hero.rarity]),

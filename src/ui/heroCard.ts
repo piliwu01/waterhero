@@ -10,10 +10,13 @@ import { previewUltimate } from './previewUltimate';
 import { ULTIMATES } from '../data/ultimates';
 import { h, modal } from './dom';
 import { heroToken } from './portrait';
+import type { Captain } from '../core/captain';
+import { awakeningPage } from './awakeningPage';
 
 const RARITY = { legend: '傳奇', elite: '精英', common: '普通' } as const;
 
 export interface HeroCardOpts {
+  captain?: Captain;
   collection?: Collection;
   onChange?: () => void;
   /** 目前張數（在一卷中）；沒有＝圖鑑，只看各星級。 */
@@ -113,6 +116,8 @@ export function openHeroCard(heroId: string, opts: HeroCardOpts = {}) {
         h('p', { class: 'note' }, `${f.name}：${f.role}`),
       ),
     ),
+  );
+  const details = h('div', {class:'hc-details'},
     closet,
     ...COMBOS.filter(c=>c.pair.some(id=>id===heroId)).map(c=>h('div',{class:'hc-skill'},
       h('span',{class:'tag'},'組合技'),h('b',null,c.name),
@@ -124,7 +129,21 @@ export function openHeroCard(heroId: string, opts: HeroCardOpts = {}) {
     skillBox('alt'),
     ultBox(),
     bonds.length ? h('p', { class: 'hc-bonds' }, h('b', null, '聚義來歷：'), bonds.map((b) => b.name).join('、')) : '',
-    h('button', { class: 'btn primary', onclick: () => close() }, '關閉'),
   );
+  if (!opts.copies) {
+    const panel = h('div');
+    const basic = h('button', {onclick:()=>select(false)}, '武將資料');
+    const spirit = h('button', {onclick:()=>select(true)}, '覺醒形態');
+    function select(active:boolean) {
+      basic.setAttribute('aria-pressed', String(!active));
+      spirit.setAttribute('aria-pressed', String(active));
+      details.hidden = active;
+      panel.hidden = !active;
+      if (active && !panel.firstChild) panel.append(awakeningPage(heroId,opts.captain));
+    }
+    select(false);
+    body.append(h('div',{class:'hc-switch'},basic,spirit),panel);
+  }
+  body.append(details,h('button', { class: 'btn primary', onclick: () => close() }, '關閉'));
   const close = modal(body, { closable: true });
 }
