@@ -2,6 +2,12 @@
 
 最後更新於 2026-12-18（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-18 武將覺醒與戰鬥進化（已發布）
+
+- 老師選 A、C，不做山寨經營。26 位好漢結義後完成試煉，自動解鎖稱號、戰場披風、星環、能力與剋敵加成。沿用角色圖、招式圖與武俠音效編排。新增 3 星流派、猛虎、洪水、寶箱、每局一次逆轉與 8 卷通關後的隱藏魔王問答及戰旗。舊存檔相容，詳見 README.md。試煉、戰旗放在各帳號本機 captain 的 trials、seals、banner。
+- 本次改動的檔案為 README.md、CLAUDE.md、src/core 下的 awakening、battle、captain、run，src/render 下的 awakening、battleView，src/ui 下的 awakening.ts、awakening.css、captain.ts、command.ts、game.ts、guide.ts、sfx.ts 及 tests/awakening.test.ts。
+- 22 檔 263 項測試、靜態與線上建置通過。Chrome 本機模擬 390、1024、1366、1920 寬度，指定戰況驗證選流派、收虎、洪水、逆轉、隱藏問答、授旗、情義簿及覺醒重播。腳本 work/ac-check3.mjs，測試伺服器已關。尚未用實體平板或真實班級試玩，未完整測試長期難度。已推送 GitHub main 並部署 [a392a4c](https://github.com/piliwu01/waterhero/commit/a392a4c)，Cloudflare 版本 5a9aa8dd-5ffb-4837-8f88-2bdf23656176。正式站首頁、2 個 JS、CSS、音效檔及來源紀錄共 6 檔與本機一致。
+
 ## 2026-12-18 武俠版全角色音效（已發布）
 
 - 2026-12-18 已推送 GitHub main 並部署遊戲版本 [7695b18](https://github.com/piliwu01/waterhero/commit/7695b18)，Cloudflare 版本 `c713f82a-51c5-4e58-ae4d-50a0b1528d79`。發布前重跑 255 項測試及兩種建置通過。正式站首頁、2 個 JS、CSS、音效及來源檔共 6 檔與本機建置逐位元組一致，Chrome 成功解碼 37.6 秒音效。未使用真實學生帳號試玩。
@@ -17,7 +23,7 @@
 
 ## 目前狀態與接手方式
 
-- 目前正式站與 GitHub 的遊戲版本為 7695b18，已啟用全角色武俠音效。
+- 目前正式站與 GitHub 的遊戲版本為 a392a4c，已啟用武將覺醒與戰鬥進化。
 - 實體平板待確認創角造型的點選與換色速度、混戰音效、配樂音量與 iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -192,7 +198,7 @@
 
 ## 驗證與協作
 
-- 目前版本（7695b18）的 21 個測試檔、255 項測試全過，兩種建置成功並已部署。
+- 目前版本（a392a4c）的 22 個測試檔、263 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
