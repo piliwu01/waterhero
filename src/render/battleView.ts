@@ -1741,7 +1741,7 @@ export class BattleView {
     ctx.restore();
   }
 
-  private drawSprite(x: number, y: number, size: number, opts: { color: string; label: string; art: HTMLImageElement | null; flipped: boolean; flashed: boolean; ghost?: number; squash?: number; glow?: boolean; rot?: number; sx?: number; sy?: number; smear?: number }) {
+  private drawSprite(x: number, y: number, size: number, opts: { color: string; label: string; art: HTMLImageElement | null; flipped: boolean; flashed: number; ghost?: number; squash?: number; glow?: boolean; rot?: number; sx?: number; sy?: number; smear?: number }) {
     const { ctx } = this, u = this.unit;
     ctx.save();
     if (opts.ghost) ctx.globalAlpha = opts.ghost;
@@ -1776,8 +1776,8 @@ export class BattleView {
         ctx.restore();
       }
       ctx.drawImage(opts.art, -size / 2, -size, size, size);
-      if (opts.flashed) {
-        ctx.globalAlpha *= 0.7;
+      if (opts.flashed > 0) {
+        ctx.globalAlpha *= opts.flashed;
         ctx.drawImage(whiteOf(opts.art), -size / 2, -size, size, size);
       }
       ctx.restore();
@@ -1829,14 +1829,23 @@ export class BattleView {
     return { dx: 7 * (1 - e), rot: 0.26 * (1 - e), sx: 1 + 0.1 * (1 - e), sy: 1 - 0.08 * (1 - e), attack: k < 0.65, smear: k < 0.3 ? 0.7 - k * 2 : 0 };
   }
 
-  /** 挨打：往後彈開再回來，同時壓扁。 */
+  /** 挨打閃白：前 50 毫秒幾乎全白，再於 90 毫秒內淡回原色；重擊白得更久。 */
+  private flashOf(uid: number, now: number) {
+    const k = this.knock.get(uid), at = this.flash.get(uid);
+    if (at === undefined) return 0;
+    const hold = k?.heavy && k.t === at ? 80 : 50, fade = 90, t = now - at;
+    if (t < 0 || t >= hold + fade) return 0;
+    return t < hold ? 0.95 : 0.95 * (1 - (t - hold) / fade);
+  }
+
+  /** 挨打：瞬間往後彈開再緩緩回位，同時壓扁（只影響畫面，不改戰鬥位置）。 */
   private recoil(uid: number, now: number) {
     const k = this.knock.get(uid);
     if (!k) return { dx: 0, squash: 0 };
-    const len = k.heavy ? 220 : 140, t = (now - k.t) / len;
+    const len = k.heavy ? 260 : 180, t = (now - k.t) / len;
     if (t >= 1) return { dx: 0, squash: 0 };
     const e = (1 - t) * (1 - t);
-    return { dx: k.dir * e * (k.heavy ? 6 : 3), squash: t < 0.5 ? (k.heavy ? 1 : 0.6) * (1 - t * 2) : 0 };
+    return { dx: k.dir * e * (k.heavy ? 4.5 : 2.5), squash: t < 0.5 ? (k.heavy ? 1 : 0.6) * (1 - t * 2) : 0 };
   }
 
   /** 頭頂骨頭血條：寬度不超過頭部，只在交戰中（3 秒內出手或挨打）或被點選時顯示。 */
@@ -1956,10 +1965,10 @@ export class BattleView {
     const k = this.recoil(h.uid, now);
     const ps = this.pose(h.uid, h.range, now);
     const left = h.alive && this.facesLeft(h, this.battle.enemies, false);
-    const dx = (left ? -ps.dx : ps.dx) * u + k.dx * u;
+    const dx = (left ? -ps.dx : ps.dx) * u;
     const moving = h.alive && now - (this.lunge.get(h.uid) ?? 0) > 1200;
     const bob = Math.round(Math.abs(Math.sin(now / (moving ? 160 : 300) + h.uid))) * u;
-    let x = this.sxOf(h) + Math.max(-u, Math.min(u, dx)), y = this.syOf(h) - bob;
+    let x = this.sxOf(h) + Math.max(-u, Math.min(u, dx)) + k.dx * u, y = this.syOf(h) - bob;
     const raid = this.raids.get(h.uid);
     if (raid) {
       const progress = (now - raid.born) * Math.min(this.speed, 1.5) / 480;
@@ -2007,7 +2016,7 @@ export class BattleView {
       }
       ctx.filter = looks[look][1];
     }
-    this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: now - (this.flash.get(h.uid) ?? 0) < 70, ghost, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
+    this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: this.flashOf(h.uid, now), ghost, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
     if (look && look !== 'plain') ctx.restore();
     if (!h.alive) return;
     const ground = this.syOf(h);
@@ -2094,9 +2103,9 @@ export class BattleView {
     const heavyBody = e.boss ? 0.35 : 1; // 魔王比較重，擊退少一點
     const ps = this.pose(e.uid, e.def.range, now);
     const left = this.facesLeft(e, this.battle.heroes, true);
-    const dx = (left ? -ps.dx : ps.dx) * u * (e.boss ? 0.6 : 1) + k.dx * u * heavyBody;
+    const dx = (left ? -ps.dx : ps.dx) * u * (e.boss ? 0.6 : 1);
     const step = Math.round(Math.abs(Math.sin(now / 160 + e.uid))) * u;
-    const x = this.sxOf(e) + Math.max(-u, Math.min(u, dx)), y = this.syOf(e) - (e.engaged ? 0 : step);
+    const x = this.sxOf(e) + Math.max(-u, Math.min(u, dx)) + k.dx * u * heavyBody, y = this.syOf(e) - (e.engaged ? 0 : step);
     const color = e.boss ? '#2b2b2b' : e.def.tags.includes('ship') ? '#1f4e79' : e.def.tags.includes('beast') ? '#7a5a3a' : '#6d4c41';
     const lift = e.engaged ? 0 : step;
     const art = (ps.attack ? loadImage(enemyAttackArt(e.def.id)) : null) ?? loadImage(enemyArt(e.def.id));
@@ -2105,7 +2114,7 @@ export class BattleView {
       this.ctx.save();
       this.ctx.filter='sepia(.55) saturate(2.6) drop-shadow(0 0 7px #ff3c0a)';
     }
-    this.drawSprite(x, y, size, { color, label: e.def.name.slice(0, 1), art, flipped: left, flashed: now - (this.flash.get(e.uid) ?? 0) < 70, squash: k.squash * heavyBody, rot: ps.rot * (e.boss ? 0.5 : 1), sx: ps.sx, sy: ps.sy, smear: ps.smear });
+    this.drawSprite(x, y, size, { color, label: e.def.name.slice(0, 1), art, flipped: left, flashed: this.flashOf(e.uid, now), squash: k.squash * heavyBody, rot: ps.rot * (e.boss ? 0.5 : 1), sx: ps.sx, sy: ps.sy, smear: ps.smear });
     if(e===this.battle.enraged) this.ctx.restore();
     const ground = this.syOf(e);
     // 魔王的血條改在畫面上方（drawBossBar），頭頂不再畫小血條
