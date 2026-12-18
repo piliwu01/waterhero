@@ -10,7 +10,8 @@ import { SIGILS } from '../data/sigils';
 import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
 import { enemyArt, heroArt, loadImage } from '../ui/portrait';
-import { playHit } from '../ui/sfx';
+import { playHit, playStrike } from '../ui/sfx';
+import { enemyWeapon, heroWeapon } from './weapon';
 import { hpFood } from './hpFood';
 import { drawSkillFx, FX_DUR, SKILL_FX, skillFxPath } from './skillFx';
 
@@ -605,7 +606,11 @@ export class BattleView {
     if (heavy) {
       this.hitStop(boss ? HIT_STOP.bossHit : HIT_STOP.crit, now);
     }
-    playHit(!heroSide ? 'hurt' : heavy ? 'crit' : 'hit');
+    // 依出手者的兵器分聲：刀「鏘」、槍「刺」、拳棒「咚」、箭「咻噗」、法術「叮」、野獸「嘶咬」
+    const foe = heroSide ? null : this.battle.enemies.find((e) => e.uid === ev.fromUid);
+    if (attacker) playStrike(heroWeapon(attacker), heavy);
+    else if (foe) playStrike(enemyWeapon(foe), heavy, true);
+    else playHit(!heroSide ? 'hurt' : heavy ? 'crit' : 'hit');
   }
 
   /** 倒下：敵人被打飛、我方化作殘影；魔王倒下要停久一點。 */

@@ -116,6 +116,66 @@ export function playHit(kind: HitSound) {
   }
 }
 
+/** 兵器類別：決定命中時的打擊聲。 */
+export type Weapon = 'blade' | 'spear' | 'blunt' | 'arrow' | 'magic' | 'claw';
+const strikeAt: Record<string, number> = {};
+
+/**
+ * 依兵器分聲的命中音：刀劍「鏘」、槍矛「刺」、拳棒鞭「咚」、箭與暗器「咻噗」、法術「叮」、野獸「嘶咬」。
+ * 每下音高隨機微調，混戰連續命中才不會像機關槍；重擊再疊一層低頻撞擊。
+ * ally＝我方挨打，整體壓低、偏悶，和我方出手分得出來。
+ */
+export function playStrike(weapon: Weapon, heavy: boolean, ally = false) {
+  if (!sfxOn()) return;
+  const key = weapon + (ally ? '-ally' : '');
+  const now = performance.now();
+  if (now - (strikeAt[key] ?? 0) < (heavy ? 35 : 55)) return;
+  strikeAt[key] = now;
+  const a = ctx();
+  if (!a) return;
+  const t = a.currentTime;
+  const p = 0.92 + Math.random() * 0.16; // 音高微調
+  const V = 0.5 * (ally ? 0.7 : 1);
+  const bright = ally ? 0.55 : 1; // 我方挨打時把高頻壓低
+  switch (weapon) {
+    case 'blade': // 鏘：金屬撞擊，兩個不和諧泛音很快消失
+      noise(a, t, 0.045, 0.5 * V, 'highpass', 3200 * bright);
+      tone(a, t, 'triangle', 1850 * p * bright, 1500 * p * bright, 0.13, 0.16 * V);
+      tone(a, t, 'square', 2760 * p * bright, 2400 * p * bright, 0.07, 0.035 * V);
+      tone(a, t, 'sine', 160 * p, 70, 0.07, 0.4 * V);
+      break;
+    case 'spear': // 刺：銳利的破風，接短促的戳入
+      noise(a, t, 0.035, 0.45 * V, 'bandpass', 2600 * p * bright);
+      tone(a, t + 0.012, 'triangle', 720 * p, 380 * p, 0.06, 0.22 * V);
+      tone(a, t + 0.012, 'sine', 240 * p, 110, 0.08, 0.45 * V);
+      break;
+    case 'blunt': // 咚：拳棒鞭的悶擊，低頻重、帶一點碎裂感
+      noise(a, t, 0.09, 0.6 * V, 'lowpass', 750);
+      tone(a, t, 'sine', 135 * p, 48, 0.16, 0.85 * V);
+      tone(a, t, 'square', 260 * p, 95, 0.045, 0.06 * V);
+      break;
+    case 'arrow': // 咻噗：短短的破空聲，接著命中的悶響
+      noise(a, t, 0.03, 0.22 * V, 'highpass', 5200 * bright);
+      noise(a, t + 0.03, 0.05, 0.45 * V, 'lowpass', 1000);
+      tone(a, t + 0.03, 'sine', 300 * p, 130, 0.06, 0.4 * V);
+      break;
+    case 'magic': // 叮：上揚的亮音加細碎閃光
+      tone(a, t, 'sine', 880 * p, 1320 * p, 0.12, 0.22 * V);
+      tone(a, t + 0.03, 'triangle', 1760 * p, 1760 * p, 0.16, 0.07 * V);
+      noise(a, t, 0.08, 0.18 * V, 'bandpass', 3400);
+      break;
+    case 'claw': // 嘶咬：粗糙的撕裂聲
+      noise(a, t, 0.08, 0.55 * V, 'bandpass', 1300 * p);
+      tone(a, t, 'sawtooth', 210 * p, 90, 0.07, 0.07 * V);
+      tone(a, t, 'sine', 170 * p, 70, 0.09, 0.4 * V);
+      break;
+  }
+  if (heavy) { // 重擊：多一層低頻轟擊與尾音
+    noise(a, t, 0.12, 0.55 * V, 'lowpass', 1100);
+    tone(a, t, 'sine', 120 * p, 38, 0.24, 0.85 * V);
+  }
+}
+
 /** 和一般打擊聲共用靜音設定，依絕技使用不同音色、音高與節奏。 */
 export function playSignature(notes:readonly number[], motif:import('../data/ultimateScenes').Motif) {
   if(!sfxOn()) return;
