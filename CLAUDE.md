@@ -4,7 +4,7 @@
 
 ## 目前狀態與接手方式
 
-- 2026-12-18 收工時，遊戲版本為 [cb5aec3](https://github.com/piliwu01/waterhero/commit/cb5aec3)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 2026-12-18 收工時，遊戲版本為 [c0908b9](https://github.com/piliwu01/waterhero/commit/c0908b9)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
 - 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -25,6 +25,15 @@
 ```
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
+
+## 2026-12-18 三路改為自由 2D 混戰（已發布）
+
+- 老師選定：敵兵成群湧入、近戰衝向最近敵人、保留隱形前線、布陣區內任意擺。下方「三路守城」「布陣站位落地」「支援後歸隊」等紀錄已不適用，只供回溯。
+- `src/core/battle.ts`：刪除 `LANES`、`laneOf`、`moveSupport`、換路邏輯。`gap` 以畫面距離計（y 乘 `yScale` 0.3，頭目上下先扣 `bossBand` 30）。`walk` 斜走、`separate` 讓同陣營主要往上下散開（`bodyGap` 4.5）。近戰出手距離多 `meleeSlack` 2。`sameRow` 改為上下 `band` 20 內，供隱形前線與橫掃、穿透類招式使用。`formPacks` 把 2.5 秒內的小兵每 3 隻編一群，同一高度、0.25 秒間隔出場。
+- `src/render/battleView.ts`：`updateSpread` 改為照模擬位置平滑跟隨，布陣框拿掉分路線與路名。`game.ts`、`guide.ts`、`soldierJobs.ts`、README 移除三路文字，轉職清單改以上方、中間、下方標示。
+- 難度：混戰集火較快，敵兵血量乘 `mixHp` 1.1。8 卷各 60 局，答對 50%／80%／90% 過關率為 71.3／97.4／98.8%，舊版 70.6／97.3／99.3%。
+- 248 項測試與兩種建置通過。Chrome 模擬 1366 寬度可見斜衝圍攻、遠程留後。390 寬度、實體平板與拖曳手感未測。`scripts/e2e.ts` 的拖曳座標仍是舊三路版本，未重跑。
+- 遊戲版本 [c0908b9](https://github.com/piliwu01/waterhero/commit/c0908b9)。
 
 ## 2026-12-18 命中閃白與擊退（已發布）
 
@@ -144,7 +153,7 @@
 
 ## 驗證與協作
 
-- 目前版本（cb5aec3）的 19 個測試檔、249 項測試全過，兩種建置成功並已部署。
+- 目前版本（c0908b9）的 19 個測試檔、248 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
