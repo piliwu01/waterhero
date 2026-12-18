@@ -4,7 +4,7 @@
 
 ## 目前狀態與接手方式
 
-- 2026-12-18 收工時，遊戲版本為 [713abbf](https://github.com/piliwu01/waterhero/commit/713abbf)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 2026-12-18 收工時，遊戲版本為 [9ee1066](https://github.com/piliwu01/waterhero/commit/9ee1066)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
 - 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -25,6 +25,13 @@
 ```
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
+
+## 2026-12-18 命中音依兵器分聲（已發布）
+
+- `src/ui/sfx.ts` 新增 `playStrike(weapon, heavy, ally)`，合成刀「鏘」、槍「刺」、拳棒鞭「咚」、箭「咻噗」、法術「叮」、爪牙「嘶咬」六種聲音。音高每下隨機 ±8%，重擊多一層低頻。各兵器分開計算最短間隔，敵人打我方時音量較小、高頻壓低。
+- `src/render/weapon.ts` 依原著兵器分類武將（名單外近戰當刀、遠程當箭），小兵看轉職與陣營，敵兵看 beast、ranged、cavalry 標籤。`battleView.ts` 的 `impact` 改呼叫 `playStrike`。新增兵器分類或武將時同步 `HERO_WEAPON`。
+- 新增 `tests/weapon.test.ts`，252 項測試與兩種建置通過。瀏覽器實際播放 24 種組合無錯誤，但音色與音量未經人耳確認，實體平板未測。
+- 遊戲版本 [9ee1066](https://github.com/piliwu01/waterhero/commit/9ee1066)。
 
 ## 2026-12-18 手機江山圖按鈕與 e2e（已發布）
 
@@ -159,7 +166,7 @@
 
 ## 驗證與協作
 
-- 目前版本（713abbf）的 19 個測試檔、248 項測試全過，兩種建置成功並已部署。
+- 目前版本（9ee1066）的 20 個測試檔、252 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
