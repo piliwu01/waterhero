@@ -942,8 +942,10 @@ export class Battle {
     this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: u.name, kind: u.kind, targets: [...new Set(targets)], raidPoint, ally });
   }
 
-  // 換列途中不攻擊，兩軍分處不同列時只由我方過去，避免互換位置。
+  // 換列時斜著邊走邊打：路線以目的地那一路計算，兩軍分處不同列時只由我方過去，避免互換位置。
   private crossing = new Map<number, number>();
+  /** 換路途中，近戰要離目標橫列這麼近才出手（遠程不限）。 */
+  private static readonly CROSS_HIT = 14;
 
   private moveSupport(dt: number) {
     const allies = this.heroes.filter(h => h.alive);
@@ -993,8 +995,18 @@ export class Battle {
     }
   }
 
+  /** 單位所屬的路：換路途中算目的地那一路。 */
+  private rowOf(u: HeroUnit | EnemyUnit) {
+    return this.crossing.get(u.uid) ?? u.y;
+  }
+
   private sameRow(a: HeroUnit, b: EnemyUnit) {
-    return !this.crossing.has(a.uid) && !this.crossing.has(b.uid) && (!!b.boss || a.y === b.y);
+    return !!b.boss || this.rowOf(a) === this.rowOf(b);
+  }
+
+  /** 普攻判定：同路，且換路途中的近戰要先靠近目標橫列。 */
+  private canHit(h: HeroUnit, e: EnemyUnit, ranged: boolean) {
+    return this.sameRow(h, e) && (ranged || !!e.boss || Math.abs(h.y - e.y) <= Battle.CROSS_HIT);
   }
 
   private nearestEnemy(h: HeroUnit) {
@@ -1009,7 +1021,7 @@ export class Battle {
   private pickTarget(h: HeroUnit): EnemyUnit | undefined {
     // 普攻限定同列，優先攻擊最前面的敵人。
     const reach = this.reach(h.range, h.soldierJob);
-    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.sameRow(h, e) && Math.abs(e.x - h.x) <= reach);
+    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.canHit(h, e, h.range >= 10) && Math.abs(e.x - h.x) <= reach);
     if (!inRange.length) return undefined;
     const skill = this.mech(h);
     if (skill === 'hundredPaces') {
@@ -1188,7 +1200,7 @@ export class Battle {
     let best: HeroUnit | undefined, bd = Infinity;
     const reach = this.enemyReach(e);
     for (const h of this.heroes) {
-      if (!h.alive || !this.sameRow(h, e)) continue;
+      if (!h.alive || !this.canHit(h, e, e.def.range >= 10)) continue;
       const d = Math.abs(e.x - h.x);
       if (d <= reach && d < bd) [best, bd] = [h, d];
     }
@@ -1256,7 +1268,7 @@ export class Battle {
         e.burn.next = this.time + 0.6;
         if (!e.alive) continue;
       }
-      if (this.time < e.stunUntil || this.crossing.has(e.uid)) continue;
+      if (this.time < e.stunUntil) continue;
       e.cd -= dt * (this.time < e.hasteUntil ? 1.3 : 1);
       // 倒戈：站在原地，攻擊身邊的其他敵人（傷害算在吳用身上）
       if (this.charmed(e)) {
@@ -1298,7 +1310,6 @@ export class Battle {
     // 我方：射程內有敵人就攻擊，否則一直往前推進（不後退）
     for (const h of this.heroes) {
       if (!h.alive) continue;
-      if (this.crossing.has(h.uid)) continue;
       this.heroSkillTick(h, dt);
       this.ultTick(h);
       if (this.time < (h.lassoUntil ?? 0)) continue; // 被套索套住：站著不動

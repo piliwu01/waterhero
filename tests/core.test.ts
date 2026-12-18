@@ -270,8 +270,8 @@ describe('戰鬥', () => {
     expect(b.bossRemaining).toBe(enemy === 'tiger');
   });
 
-  it('換列支援途中雙方不能普攻，抵達後才能交戰', () => {
-    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 35, y: 80 }], {
+  it('換列支援斜著走，靠近目標橫列就能邊走邊打', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 20, y: 80 }], {
       spawns: [{ enemy: 'wolf', count: 1, delay: 0, gap: 1 }],
     }), new Rng(7));
     while (!b.enemies.length && b.time < 5) b.step();
@@ -279,13 +279,19 @@ describe('戰鬥', () => {
     e.x = h.x + C.battle.meleeGap;
     e.cd = h.cd = 0;
     expect(h.y).toBeGreaterThan(e.y);
-    while (h.y !== e.y && b.time < 5) {
-      expect(h.lastAttack).toBe(-1);
-      expect(e.lastAttack).toBe(-1);
+    const startX = h.x;
+    let hitWhileCrossing = false;
+    while (h.y !== e.y && !b.done && b.time < 5) {
+      // 離目標橫列還遠時不出手
+      if (Math.abs(h.y - e.y) > 14) {
+        expect(h.lastAttack).toBe(-1);
+        expect(e.lastAttack).toBe(-1);
+      }
       b.step();
+      if (h.y !== e.y && h.lastAttack > 0) hitWhileCrossing = true;
     }
-    expect(h.y).toBe(e.y);
-    expect(e.lastAttack).toBeGreaterThan(0);
+    expect(hitWhileCrossing).toBe(true);
+    expect(h.x).toBeGreaterThanOrEqual(startX);
   });
 
   it('混合兵種滿編預設每路一將一兵，手動可集中同路', () => {
@@ -324,7 +330,7 @@ describe('戰鬥', () => {
     const b = new Battle(setup(['wusong','likui','linchong'].map((heroId,i) =>
       ({heroId, copies:1,x:35,y:20+30*i})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
     while (!b.enemies.length && b.time < 5) b.step();
-    b.enemies[0].x = 42;
+    b.enemies[0].x = 35 + C.battle.meleeGap;
     for (const h of b.heroes) h.cd = 0;
     b.step();
     expect(b.heroes.map(h => h.y)).toEqual([20,50,80]);
@@ -356,7 +362,7 @@ describe('戰鬥', () => {
     ], { scale: 10, spawns: [{ enemy: 'wolf', count: 3, delay: 0, gap: 0 }] }), new Rng(5));
     while (b.enemies.length < 3 && b.time < 5) b.step();
     expect(b.enemies.map(e => e.y)).toEqual([20,50,80]);
-    for (const e of b.enemies) { e.x = 43; e.cd = 0; }
+    for (const e of b.enemies) { e.x = 35 + C.battle.meleeGap; e.cd = 0; }
     const [front, reserve, lower] = b.heroes;
     front.cd = reserve.cd = lower.cd = b.heroes[3].cd = 0;
     b.step();
@@ -1062,7 +1068,7 @@ describe('本波軍心', () => {
       while (!battle.enemies.length && !battle.done) battle.step();
       const [hero] = battle.heroes, [enemy] = battle.enemies;
       const soldier = battle.summonSoldier('bu', { x: 35, y: 20 })!;
-      enemy.x = 42;
+      enemy.x = 35 + C.battle.meleeGap;
       enemy.stunUntil = 999;
       hero.cd = soldier.cd = 0;
       battle.step();

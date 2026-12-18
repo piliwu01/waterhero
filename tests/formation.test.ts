@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Battle, emptyBuffs } from '../src/core/battle';
 import { Rng } from '../src/core/rng';
+import { C } from '../src/data/constants';
 import { BattleView } from '../src/render/battleView';
 import { DOGS, hpFood } from '../src/render/hpFood';
 import { HERO_BY_ID } from '../src/data/heroes';
@@ -35,7 +36,7 @@ describe('最後一擊特寫', () => {
       const { battle, view } = scenario(390, 1, 1, enemy);
       while (!battle.enemies.length) battle.step();
       const target = battle.enemies[0];
-      target.x = battle.heroes[0].x + 8;
+      target.x = battle.heroes[0].x + C.battle.meleeGap;
       target.hp = 1;
       battle.heroes[0].cd = 0;
       battle.step();
@@ -56,7 +57,7 @@ describe('最後一擊特寫', () => {
     const { battle, view } = scenario(390, 1, 2);
     while (!battle.enemies.length) battle.step();
     battle.enemies[0].hp = 1;
-    battle.enemies[0].x = battle.heroes[0].x + 8;
+    battle.enemies[0].x = battle.heroes[0].x + C.battle.meleeGap;
     battle.heroes[0].cd = 0;
     battle.step();
     expect(battle.enemies[0].alive).toBe(false);
