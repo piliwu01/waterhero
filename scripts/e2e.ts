@@ -27,7 +27,9 @@ async function checkLayout(page: Page, size: string, step: string, issues: Issue
     for (const el of document.querySelectorAll<HTMLElement>('button, .cell, .slot, canvas')) {
       const b = el.getBoundingClientRect();
       if (b.width === 0) continue;
-      if (b.right > vw + 1 || b.left < -1) out.push(`${el.className || el.tagName} 超出畫面（${Math.round(b.left)}～${Math.round(b.right)}）`);
+      // 江山圖預設放大、可拖曳捲動，地圖內的元素本來就會超出視窗，不算超出畫面（按鈕大小照查）
+      const scrollable = !!el.closest('.atlas-viewport');
+      if (!scrollable && (b.right > vw + 1 || b.left < -1)) out.push(`${el.className || el.tagName} 超出畫面（${Math.round(b.left)}～${Math.round(b.right)}）`);
       if (el.tagName === 'BUTTON' && b.height < 43 && !el.closest('.modal')) out.push(`按鈕太小：${(el.textContent ?? '').trim().slice(0, 12)}（高 ${Math.round(b.height)}）`);
     }
     return { overflowX, out: [...new Set(out)].slice(0, 8) };
