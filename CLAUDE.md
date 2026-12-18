@@ -4,7 +4,7 @@
 
 ## 目前狀態與接手方式
 
-- 2026-12-18 收工時，遊戲版本為 [36e2a76](https://github.com/piliwu01/waterhero/commit/36e2a76)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 2026-12-18 收工時，遊戲版本為 [03e47b9](https://github.com/piliwu01/waterhero/commit/03e47b9)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
 - 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -26,10 +26,10 @@
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
 
-## 2026-12-18 撤回 Kenney 音效檔（本機，待發布）
+## 2026-12-18 撤回 Kenney 音效檔（已發布）
 
 - 老師在正式站聽過後覺得不好聽，要求還原為合成聲版本。以 `git revert` 撤回 36e2a76，刪除 `public/assets/sfx/`，`sfx.ts`、`battleView.ts` 與 9ee1066 相同。下一段的音檔紀錄已不適用，只供回溯，原始音效包仍在本機 `work/sfx-kenney/`。
-- 252 項測試與兩種建置通過。
+- 252 項測試與兩種建置通過。遊戲版本 [03e47b9](https://github.com/piliwu01/waterhero/commit/03e47b9)。
 
 ## 2026-12-18 命中音改用 Kenney 音效檔（已撤回）
 
@@ -179,7 +179,7 @@
 
 ## 驗證與協作
 
-- 目前版本（36e2a76）的 20 個測試檔、252 項測試全過，兩種建置成功並已部署。
+- 目前版本（03e47b9）的 20 個測試檔、252 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
