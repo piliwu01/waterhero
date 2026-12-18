@@ -1,10 +1,10 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-17（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-18（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
 ## 目前狀態與接手方式
 
-- 2026-12-17 收工時，遊戲版本為 [0fd4304](https://github.com/piliwu01/waterhero/commit/0fd4304)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 2026-12-18 收工時，遊戲版本為 [976922e](https://github.com/piliwu01/waterhero/commit/976922e)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
 - 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -25,6 +25,15 @@
 ```
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
+
+## 2026-12-18 近戰貼身與換路斜走（已發布）
+
+- 參考 SlotBound 影片的衝鋒感。近戰間距 `meleeGap` 8→5、隱形前線 `frontGap` 7→4（`src/data/constants.ts`），兩軍貼近、圖略重疊。
+- `src/core/battle.ts`：換路不再停攻。`rowOf` 讓換路中的單位歸屬目的地那一路，`sameRow` 改用它，所以邊換路邊往前推進，走成斜線。`canHit` 規定近戰離目標橫列 `CROSS_HIT`（14）內才出手，遠程不限。敵兵同規則。
+- 測試裡寫死 8 的距離改用 `C.battle.meleeGap`（core、formation），換路測試改為驗證「靠近即可邊走邊打」。測試迴圈要加 `!b.done`，否則戰鬥結束時間不前進會卡住。
+- 249 項測試與兩種建置通過。8 卷新舊各 60 局模擬平均差 0.5 個百分點，答對 50% 時卷一 69→75%、卷三 70→76%，其餘差 3 個百分點內。Chrome 模擬 1366 寬度第 1 波可見柯基由下路斜衝上路。實體平板與小螢幕擁擠程度未看。
+- 遊戲版本 [976922e](https://github.com/piliwu01/waterhero/commit/976922e)。
+- 可接續：命中閃白與輕微擊退加強打擊感。
 
 ## 2026-12-17 創角造型編輯（已發布）
 
@@ -128,7 +137,7 @@
 
 ## 驗證與協作
 
-- 目前版本（0fd4304）的 19 個測試檔、249 項測試全過，兩種建置成功並已部署。
+- 目前版本（976922e）的 19 個測試檔、249 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
