@@ -3,7 +3,6 @@ import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
 import type { BellResult } from '../core/emergency';
 import { looks } from '../core/collection';
-import { LANES, laneName, laneOf } from '../core/battle';
 import type { Battle, BattleEvent, EnemyUnit, HeroUnit } from '../core/battle';
 import { C } from '../data/constants';
 import { FACTIONS } from '../data/factions';
@@ -132,7 +131,7 @@ export class BattleView {
   private emergencyUnits=new Set<number>();
   private promotions=new Map<number,number>();
 
-  /** 三路從寨門出發，不改動判定與下波陣形。 */
+  /** 援軍從寨門出發，不改動判定與下波陣形。 */
   reinforce(result:BellResult){
     const lanes=new Map<number,number>();
     for(const uid of result.restored)this.emergencyUnits.add(uid);
@@ -141,9 +140,9 @@ export class BattleView {
       if(!unit)continue;
       this.emergencyUnits.add(uid);
       if(this.calm)continue;
-      const lane=laneOf(unit.y), n=lanes.get(lane)??0;
-      lanes.set(lane,n+1);
-      this.displayed.set(uid,{x:L.gateR-n*.13,y:.77+(lane-50)*.0015,lane});
+      const band=Math.round(unit.y/25), n=lanes.get(band)??0;
+      lanes.set(band,n+1);
+      this.displayed.set(uid,{x:L.gateR-n*.13,y:this.py(unit.y)/this.hgt});
     }
     for(const uid of result.promotions){
       this.emergencyUnits.add(uid);
@@ -360,7 +359,7 @@ export class BattleView {
     return { sx: ev.clientX - r.left, sy: ev.clientY - r.top };
   }
 
-  /** 布陣的腳底落點。背景地面約從畫布高 57% 開始，三路都要踩在地面上。 */
+  /** 布陣的腳底落點。背景地面約從畫布高 57% 開始，站位都要踩在地面上。 */
   private deployY(y: number) {
     return this.hgt * (.775 + (y - 50) * .0045);
   }
@@ -1491,29 +1490,12 @@ export class BattleView {
     ctx.lineWidth = u;
     ctx.setLineDash([u * 3, u * 2]);
     ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.beginPath();
-    for (const lane of LANES.slice(0, -1)) {
-      const y = this.deployY(lane + 15);
-      ctx.moveTo(x0, y);
-      ctx.lineTo(x1, y);
-    }
-    ctx.stroke();
     ctx.setLineDash([]);
-    const font = Math.max(12, Math.min(19, this.hgt * .052));
-    ctx.font = `bold ${font}px ${SANS}`;
-    ctx.textBaseline = 'middle';
-    for (const lane of LANES) {
-      const y = this.deployY(lane);
-      ctx.fillStyle = '#322016e6';
-      ctx.fillRect(x1 + 4, y - font * .75, font * 2.6, font * 1.5);
-      ctx.fillStyle = '#ffe9a6';
-      ctx.fillText(laneName(lane), x1 + 4 + font * .3, y);
-    }
     ctx.restore();
   }
 
   // 用相對座標保存上一幀的站位，視窗縮放時可以直接換算。
-  private displayed = new Map<number, { x: number; y: number; lane: number }>();
+  private displayed = new Map<number, { x: number; y: number }>();
   /** 布陣結束時畫布會重建，同一場戰鬥從原來的落腳點出發。 */
   inheritFormation(previous: BattleView) {
     if (this.battle !== previous.battle) return;
@@ -1522,8 +1504,6 @@ export class BattleView {
     this.formationScale = previous.formationScale;
   }
   private layoutTime = 0;
-  private layoutWidth = 0;
-  private layoutHeight = 0;
   private sxOf(u: { uid: number; x: number }) {
     const p = this.displayed.get(u.uid);
     return p ? p.x * this.w : this.px(u.x);
@@ -1533,100 +1513,19 @@ export class BattleView {
     return p ? p.y * this.hgt : this.py(u.y);
   }
 
-  /** 每列各自分配橫向空間。上下列靠近，讓相同橫向位置的兩個角色略為重疊。 */
+  /** 自由混戰：照模擬的位置畫，只做平滑移動；頭目登場時從右邊走進來。 */
   private updateSpread() {
     type Unit = HeroUnit | EnemyUnit;
     const width = this.w, height = this.hgt;
     if (!width || !height) return;
-    const heroes = this.battle.heroes.filter(h => h.alive);
-    const enemies = this.battle.enemies.filter(e => e.alive);
-    // 兩批敵人間的清場空檔，沿用上一幀的位置與大小。
-    if (!enemies.length && this.battle.enemies.length && width === this.layoutWidth && height === this.layoutHeight
-      && heroes.every(h => this.displayed.has(h.uid))) {
-      this.layoutTime = this.battle.time;
-      return;
-    }
-    this.layoutWidth = width;
-    this.layoutHeight = height;
-    const boss = enemies.find(e => e.boss);
+    this.formationScale = 1;
     const prep = this.battle.time === 0 && !!this.deploy;
-    const left = prep ? this.px(C.battle.deployX) : width * 0.025;
-    const right = prep ? this.px(C.battle.placeMaxX) : width - left;
-    const bodyWidth = (u: Unit) => this.sizeOf(u, 1) * ('def' in u ? 0.94 : u.heroId ? 1 : 0.73);
-    const span = (units: Unit[]) => units.reduce((sum, u) => sum + bodyWidth(u), 0);
-    const visualLanes = new Map<number, number>();
-    const slotX = new Map<number, number>();
-    const spreadMelee = (units: Unit[], direction: number) => {
-      // 同一處優先保留實際路線，再將擠在一起的近戰分散到空位。
-      const melee = units.filter(u => 'def' in u ? !u.boss && u.def.range < 10 : u.range < 10)
-        .sort((a, b) => direction * (a.x - b.x) || a.uid - b.uid);
-      for (let i = 0; i < melee.length;) {
-        const start = i++;
-        while (i < melee.length) {
-          const a = melee[i - 1], b = melee[i];
-          const gap = Math.abs(this.px(a.x) - this.px(b.x));
-          if (gap > Math.max(this.px(C.battle.meleeGap) - this.px(0), (bodyWidth(a) + bodyWidth(b)) / 2)) break;
-          i++;
-        }
-        if (i === start + 1) continue;
-        const group = melee.slice(start, i);
-        const positions = group.map(u => u.x);
-        // 速度略快的近戰追上同伴時，沿用畫面上的前後順序，避免兩人反覆互穿。
-        group.sort((a, b) => direction * (this.sxOf(a) - this.sxOf(b)) || a.uid - b.uid);
-        const counts = new Map<number, number>(LANES.map(lane => [lane, 0]));
-        const extra: Unit[] = [];
-        for (const [index, u] of group.entries()) {
-          slotX.set(u.uid, positions[index]);
-          const lane = laneOf(u.y);
-          if (counts.get(lane)) extra.push(u);
-          else {
-            visualLanes.set(u.uid, lane);
-            counts.set(lane, 1);
-          }
-        }
-        for (const u of extra) {
-          const min = Math.min(...counts.values());
-          const choices = LANES.filter(y => counts.get(y) === min);
-          const prev = this.displayed.get(u.uid)?.lane;
-          const lane = choices.find(y => y === prev) ?? choices.sort((a,b) => Math.abs(a-u.y)-Math.abs(b-u.y))[0];
-          visualLanes.set(u.uid, lane);
-          counts.set(lane, min + 1);
-        }
-      }
-    };
-    if (!prep && enemies.length) {
-      // 多路各自交戰時按真實路線排隊，只有集中圍攻時才借用空排。
-      const concentrated = (units: Unit[]) => units.every(u => laneOf(u.y) === laneOf(units[0].y));
-      if (concentrated(enemies.filter(e => !e.boss))) spreadMelee(heroes, -1);
-      if (concentrated(heroes)) spreadMelee(enemies, 1);
-    }
-    const displayLane = (u: Unit) => visualLanes.get(u.uid) ?? laneOf(u.y);
-    const targetX = (u: Unit) => slotX.get(u.uid) ?? u.x;
-    const rows = LANES.map(lane => {
-      const allies = heroes.filter(h => displayLane(h) === lane).sort((a, b) => targetX(b) - targetX(a) || this.sxOf(b) - this.sxOf(a) || a.uid - b.uid);
-      const foes = enemies.filter(e => !e.boss && displayLane(e) === lane).sort((a, b) => targetX(a) - targetX(b) || this.sxOf(a) - this.sxOf(b) || a.uid - b.uid);
-      const split = boss ? foes.filter(e => targetX(e) < boss.x || targetX(e) === boss.x && e.uid < boss.uid).length : foes.length;
-      return { allies, before: foes.slice(0, split), after: foes.slice(split) };
-    });
-    const frontSpace = Math.max(...rows.map(r => span(r.allies) + span(r.before)));
-    const backSpace = Math.max(...rows.map(r => span(r.after)));
-    const bossSpace = boss ? this.sizeOf(boss, 1) * 1.04 : 0;
-    const scale = Math.min(1, (right - left) / Math.max(1, frontSpace + bossSpace + backSpace));
-    this.formationScale = scale;
-    const bossLeft = boss ? Math.min(right - (bossSpace + backSpace) * scale,
-      Math.max(left + frontSpace * scale, this.px(boss.x) - bossSpace * scale / 2)) : right;
-
     const elapsed = Math.max(0, Math.min(0.08, this.battle.time - this.layoutTime));
     this.layoutTime = this.battle.time;
     const ease = 1 - Math.exp(-12 * elapsed);
-    const rowY = (u: Unit) => {
-      if (prep) return this.deployY(laneOf(u.y));
-      const y = visualLanes.get(u.uid) ?? u.y;
-      return this.py(y);
-    };
     const place = (u: Unit, x: number, y: number) => {
       const prev = this.displayed.get(u.uid);
-      // 排完隊才移動，任何邊界、換列和補位都不能繞過最後的速度限制。
+      // 平滑跟上模擬位置，速度有上限，換位與補位都不會瞬移。
       if (prev && !prep && this.entrance?.uid !== u.uid) {
         const dx = x - prev.x * width, dy = y - prev.y * height;
         const distance = Math.hypot(dx, dy);
@@ -1635,49 +1534,21 @@ export class BattleView {
         x = prev.x * width + dx * fraction;
         y = prev.y * height + dy * fraction;
       }
-      this.displayed.set(u.uid, { x: x / width, y: y / height, lane: displayLane(u) });
+      this.displayed.set(u.uid, { x: x / width, y: y / height });
     };
-    const arrange = (units: Unit[], direction: number, start: number, end: number) => {
-      let remaining = span(units) * scale;
-      let edge = start * direction;
-      let entryEdge = start;
-      for (const unit of units) {
-        const space = bodyWidth(unit) * scale;
-        const desired = this.px(targetX(unit));
-        const preferred = direction * desired - space / 2;
-        edge = Math.max(edge, Math.min(preferred, end * direction - remaining));
-        let x = direction * (edge + space / 2);
-        // 援軍從隊尾走進畫面，前一名還沒走開時不在他身上生成。
-        if (direction === 1 && !this.displayed.has(unit.uid) && unit.x >= C.battle.spawnX - 1) {
-          x = Math.max(x, entryEdge + space / 2);
-        }
-        place(unit, x, rowY(unit));
-        entryEdge = this.sxOf(unit) + space / 2;
-        edge += space;
-        remaining -= space;
+    for (const h of this.battle.heroes) if (h.alive) place(h, this.px(h.x), this.py(h.y));
+    for (const e of this.battle.enemies) {
+      if (!e.alive) continue;
+      if (e.boss) {
+        const end = this.px(e.x);
+        const entry = this.entrance;
+        const start = width + this.sizeOf(e, 1) * 0.52;
+        place(e, entry?.uid === e.uid ? end + (start - end) * (1 - entry.progress) ** 1.5 : end, this.py(e.y));
+      } else {
+        // 剛出場的敵兵從畫面右緣外走進來
+        if (!this.displayed.has(e.uid) && e.x >= C.battle.spawnX - 1) this.displayed.set(e.uid, { x: (width + this.sizeOf(e, 1) * 0.5) / width, y: this.py(e.y) / height });
+        place(e, this.px(e.x), this.py(e.y));
       }
-    };
-    // 三路共用前線，避免其中一路只有敵兵時，整排突然往左補空位。
-    const front = Math.max(left, ...heroes.map(h => this.px(h.x)));
-    const rear = Math.min(bossLeft, ...enemies.map(e => this.px(e.x)));
-    const sharedLine = Math.min(bossLeft - Math.max(...rows.map(r => span(r.before))) * scale,
-      Math.max(left + Math.max(...rows.map(r => span(r.allies))) * scale, (front + rear) / 2));
-    for (const { allies, before, after } of rows) {
-      const shared = visualLanes.has(allies[0]?.uid) || visualLanes.has(before[0]?.uid);
-      const midpoint = shared ? sharedLine :
-        ((allies.length ? this.px(allies[0].x) : left) + (before.length ? this.px(before[0].x) : bossLeft)) / 2;
-      const line = prep ? right : Math.min(bossLeft - span(before) * scale,
-        Math.max(left + span(allies) * scale, midpoint));
-      arrange(allies, -1, line, left);
-      arrange(before, 1, line, bossLeft);
-      arrange(after, 1, bossLeft + bossSpace * scale, right);
-    }
-    if (boss) {
-      const end = bossLeft + bossSpace * scale / 2;
-      const entry = this.entrance;
-      const start = width + bossSpace * scale / 2;
-      const x = entry?.uid === boss.uid ? end + (start - end) * (1 - entry.progress) ** 1.5 : end;
-      place(boss, x, height * 0.84);
     }
     // 倒下的角色與特效沿用最後站位，直到模擬移除該單位。
     const present = new Set([...this.battle.heroes, ...this.battle.enemies].map(u => u.uid));

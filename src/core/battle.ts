@@ -14,9 +14,8 @@ import { SOLDIER_JOBS, type SoldierJob } from '../data/soldierJobs';
 import { ULTIMATES, type Ultimate, type UltKind } from '../data/ultimates';
 
 const B = C.battle;
-export const LANES = [20, 50, 80] as const;
-export const laneOf = (y: number) => y < 35 ? LANES[0] : y < 65 ? LANES[1] : LANES[2];
-export const laneName = (y: number) => ['上路', '中路', '下路'][LANES.indexOf(laneOf(y))];
+/** 縱向在畫面上比較扁：y 差距乘上這個比例，才和 x 格數同一把尺。 */
+const YK = B.yScale;
 
 export interface WaveBuffs {
   haste: boolean;
@@ -173,7 +172,7 @@ export class Battle {
   slainElite = 0;
   /** 地形＋天氣（合併後）。 */
   readonly field: Required<FieldMods>;
-  private queue: { at: number; id: string; ambush: boolean }[] = [];
+  private queue: { at: number; id: string; ambush: boolean; y?: number; dx?: number }[] = [];
   private nextUid = 1;
   /** 開戰光環特效已經播過。 */
   private aurasShown = false;
@@ -366,6 +365,27 @@ export class Battle {
         return Number(!!BOSSES[a.id]) - Number(!!BOSSES[b.id]) || a.at - b.at;
       return a.at - b.at;
     });
+    this.formPacks();
+  }
+
+  /** 成群湧入：原定時間相近的小兵編成一群，從同一個高度一起衝進來。 */
+  private formPacks() {
+    let pack: { start: number; y: number; n: number } | null = null;
+    for (const q of this.queue) {
+      if (BOSSES[q.id]) { pack = null; continue; }
+      if (q.ambush) { q.y = 15 + this.rng.next() * 70; continue; }
+      if (!pack || pack.n >= B.pack || q.at - pack.start > B.packWindow) pack = { start: q.at, y: 28 + this.rng.next() * 44, n: 0 };
+      const offset = [0, -13, 13][pack.n] ?? 0;
+      q.at = pack.start + pack.n * 0.25;
+      q.y = Math.max(8, Math.min(92, pack.y + offset + (this.rng.next() - 0.5) * 6));
+      q.dx = pack.n * 2.5;
+      pack.n++;
+    }
+    this.queue.sort((a, b) => {
+      if (this.setup.bossAfterClearSeconds !== undefined)
+        return Number(!!BOSSES[a.id]) - Number(!!BOSSES[b.id]) || a.at - b.at;
+      return a.at - b.at;
+    });
   }
 
   /** 武將目前使用的招式（原招式，或 ★★ 後改學的典故招式）。 */
@@ -452,12 +472,9 @@ export class Battle {
     const base = melee ? (general ? 36 : 42) : general ? 18 : 24;
     // 在自己的前／後排挑一個離其他人最遠的空位（避免新召喚的好漢疊在同一點）
     const others = this.heroes.filter((h) => h.alive);
-    // 先均分同類名額，再挑空位。手動布陣及上波留存的位置不受限制。
-    const counts = LANES.map(y => others.filter(h => !!h.heroId === general && laneOf(h.homeY) === y).length);
-    const available = LANES.filter((_, i) => counts[i] === Math.min(...counts));
     let best = { x: base, y: 50 }, bestD = -1;
     for (const dx of [0, 7, -7]) {
-      for (const y of available) {
+      for (const y of [50, 30, 70, 15, 85]) {
         const x = Math.max(B.deployX, Math.min(B.placeMaxX, base + dx));
         // 縱向在畫面上比較扁，距離換算時 y 打折
         const d = others.length ? Math.min(...others.map((h) => Math.hypot(h.x - x, (h.y - y) * 0.45))) : 99 - Math.abs(dx);
@@ -492,7 +509,6 @@ export class Battle {
   private addGeneral(heroId: string, copies: number, x?: number, y?: number) {
     const spot = x === undefined || y === undefined ? this.defaultSpot(HERO_BY_ID[heroId].faction, true) : { x, y };
     const u = this.makeGeneral(heroId, copies, spot.x, spot.y);
-    if (this.time > 0) u.y = laneOf(u.y);
     this.heroes.push(u);
     this.events.push({ t: 'summon', uid: u.uid, general: true });
     return u;
@@ -528,7 +544,6 @@ export class Battle {
       hp: maxHp, maxHp, atk: s.atk * drill, interval: s.interval, range: this.fieldRange(s.range), speed: this.fieldSpeed(faction),
       cd: 0.2 + this.rng.next() * 0.5, alive: true, hits: 0, kills: 0, skillCd: 0, bornAt: this.time, lastAttack: -1,
     };
-    if (this.time > 0) u.y = laneOf(u.y);
     this.heroes.push(u);
     if (at?.job) this.assignSoldierJob(u, at.job);
     this.events.push({ t: 'summon', uid: u.uid, general: false });
@@ -607,7 +622,6 @@ export class Battle {
     return this.queue.length + this.enemies.filter((e) => e.alive).length;
   }
 
-  private nextLane = 0;
   private clearedAt: number | null = null;
 
   private spawn(id: string, x: number, y?: number, summoned = false) {
@@ -616,8 +630,8 @@ export class Battle {
     const def: Enemy = boss ?? (name ? { ...ENEMIES[id], name } : ENEMIES[id]);
     const s = boss ? (this.setup.bossScale ?? 1) : this.setup.scale * (summoned ? 0.6 : 1) * (this.setup.judgment ? C.judgment.scaleMult : 1);
     const e: EnemyUnit = {
-      uid: this.nextUid++, def, boss, x, y: boss ? 50 : y === undefined ? LANES[this.nextLane++ % LANES.length] : laneOf(y),
-      hp: def.hp * s, maxHp: def.hp * s, atk: def.atk * Math.sqrt(s) * (this.setup.judgment ? C.judgment.atkMult : 1), cd: def.interval, engaged: false,
+      uid: this.nextUid++, def, boss, x, y: boss ? 50 : y === undefined ? 20 + this.rng.next() * 60 : Math.max(5, Math.min(95, y)),
+      hp: def.hp * s * B.mixHp, maxHp: def.hp * s * B.mixHp, atk: def.atk * Math.sqrt(s) * (this.setup.judgment ? C.judgment.atkMult : 1), cd: def.interval, engaged: false,
       slowUntil: 0, stunUntil: 0, hasteUntil: 0, skillTimers: boss ? boss.skills.map((sk) => sk.every) : [], alive: true, lastAttack: -1,
     };
     this.enemies.push(e);
@@ -942,97 +956,77 @@ export class Battle {
     this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: u.name, kind: u.kind, targets: [...new Set(targets)], raidPoint, ally });
   }
 
-  // 換列時斜著邊走邊打：路線以目的地那一路計算，兩軍分處不同列時只由我方過去，避免互換位置。
-  private crossing = new Map<number, number>();
-  /** 換路途中，近戰要離目標橫列這麼近才出手（遠程不限）。 */
-  private static readonly CROSS_HIT = 14;
-
-  private moveSupport(dt: number) {
-    const allies = this.heroes.filter(h => h.alive);
-    for (const h of allies) if (!this.crossing.has(h.uid)) h.y = laneOf(h.y);
-    const foes = this.enemies.filter(e => e.alive && !this.charmed(e));
-    const occupied = (units: (HeroUnit | EnemyUnit)[], lane: number) =>
-      units.some(u => (this.crossing.get(u.uid) ?? u.y) === lane);
-    const shared = LANES.some(y => occupied(allies, y) && occupied(foes, y));
-    const boss = foes.some(e => e.boss);
-    for (const unit of [...allies, ...foes]) {
-      const enemy = 'def' in unit;
-      if (enemy && unit.boss) continue;
-      let dest = this.crossing.get(unit.uid);
-      if (!dest) {
-        unit.y = laneOf(unit.y);
-        const opponents = enemy ? allies : foes;
-        // 支援完就歸隊：剩頭目或等下一批敵兵時，眼前沒有小兵要擋就回原本布陣的那一路。
-        if (!enemy && (boss || !foes.length)) {
-          const home = laneOf(unit.homeY);
-          if (home !== unit.y && !occupied(foes.filter(e => !e.boss), unit.y)) this.crossing.set(unit.uid, dest = home);
-        }
-        if (!dest) {
-          if (!opponents.length || occupied(opponents, unit.y)) continue;
-          if (enemy) {
-            if (!shared && !boss) continue;
-          } else {
-            // 自己這路還有敵兵待出場時留守。
-            let index = this.nextLane;
-            const incoming = this.queue.some(q => !BOSSES[q.id] && LANES[index++ % LANES.length] === unit.y);
-            if (boss || incoming) continue;
-          }
-          // 援軍鎖定對方目的地，跨過中路時不中斷。等距時優先支援人少的一路。
-          const targets = LANES.filter(y => occupied(opponents, y));
-          const support = enemy ? foes : allies;
-          const strength = (y: number) => support.filter(u => (this.crossing.get(u.uid) ?? u.y) === y).length;
-          dest = targets.sort((a, b) => Math.abs(a - unit.y) - Math.abs(b - unit.y) || strength(a) - strength(b))[0];
-          if (dest === undefined) continue;
-          this.crossing.set(unit.uid, dest);
-        }
-      }
-      if (enemy ? unit.stunUntil > this.time : (unit.lassoUntil ?? 0) > this.time) continue;
-      const job = 'soldierJob' in unit ? unit.soldierJob : undefined;
-      const crossingSpeed = job === 'horseArcher' ? 1.45 : job === 'cutter' && this.setup.terrain === 'marsh' ? 1.65 : 1;
-      const step = dt * 55 * crossingSpeed;
-      unit.y += Math.sign(dest - unit.y) * Math.min(step, Math.abs(dest - unit.y));
-      if (unit.y === dest) this.crossing.delete(unit.uid);
-    }
+  /** 兩個單位在畫面上的距離（以 x 格計）。頭目身形大，上下差距先扣掉一段。 */
+  private gap(a: HeroUnit | EnemyUnit, b: HeroUnit | EnemyUnit) {
+    const boss = ('boss' in a && !!a.boss) || ('boss' in b && !!b.boss);
+    const dy = Math.max(0, Math.abs(a.y - b.y) - (boss ? B.bossBand : 0));
+    return Math.hypot(a.x - b.x, dy * YK);
   }
 
-  /** 單位所屬的路：換路途中算目的地那一路。 */
-  private rowOf(u: HeroUnit | EnemyUnit) {
-    return this.crossing.get(u.uid) ?? u.y;
-  }
-
+  /** 同一橫帶（上下差距在 band 內）：橫掃、穿透類招式和隱形前線用。 */
   private sameRow(a: HeroUnit, b: EnemyUnit) {
-    return !!b.boss || this.rowOf(a) === this.rowOf(b);
+    return !!b.boss || Math.abs(a.y - b.y) <= B.band;
   }
 
-  /** 普攻判定：同路，且換路途中的近戰要先靠近目標橫列。 */
-  private canHit(h: HeroUnit, e: EnemyUnit, ranged: boolean) {
-    return this.sameRow(h, e) && (ranged || !!e.boss || Math.abs(h.y - e.y) <= Battle.CROSS_HIT);
-  }
-
+  /** 離這位好漢最近的敵人（自由混戰：近戰衝過去、遠程找射得到的）。 */
   private nearestEnemy(h: HeroUnit) {
-    let first: EnemyUnit | undefined;
+    let best: EnemyUnit | undefined, bd = Infinity;
     for (const e of this.enemies) {
-      if (!e.alive || this.charmed(e) || !this.sameRow(h, e)) continue;
-      if (!first || e.x < first.x) first = e;
+      if (!e.alive || this.charmed(e)) continue;
+      const d = this.gap(h, e);
+      if (d < bd) [best, bd] = [e, d];
     }
-    return first;
+    return best;
+  }
+
+  /** 換位移動的機動加成：馬弓手較快，沼澤裡的刀手也快。 */
+  private mobility(u: HeroUnit | EnemyUnit) {
+    const job = 'soldierJob' in u ? u.soldierJob : undefined;
+    return job === 'horseArcher' ? 1.45 : job === 'cutter' && this.setup.terrain === 'marsh' ? 1.65 : 1;
+  }
+
+  /** 朝目標點走一步（畫面距離計速；y 方向依 YK 換算）。 */
+  private walk(u: HeroUnit | EnemyUnit, gx: number, gy: number, v: number) {
+    const dx = gx - u.x, dy = (gy - u.y) * YK, d = Math.hypot(dx, dy);
+    if (d < 1e-6) return;
+    const k = Math.min(1, v / d);
+    u.x += dx * k;
+    u.y = Math.max(5, Math.min(95, u.y + (dy * k) / YK));
+  }
+
+  /** 同陣營互相讓開，不疊成一團：主要往上下散開。 */
+  private separate(units: (HeroUnit | EnemyUnit)[]) {
+    const g = B.bodyGap;
+    for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
+      const a = units[i], b = units[j];
+      if (('boss' in a && a.boss) || ('boss' in b && b.boss)) continue;
+      const dx = b.x - a.x, dy = (b.y - a.y) * YK, d = Math.hypot(dx, dy);
+      if (d >= g) continue;
+      const push = (g - d) / 2;
+      // 主要往上下散開（像圍上去），橫向只推一點；同高度時依編號決定誰上誰下，避免每格亂跳
+      const ny = Math.abs(dy) > 1e-3 ? Math.sign(dy) : a.uid < b.uid ? 1 : -1, nx = d < 1e-3 ? 0 : dx / d;
+      a.x -= nx * push * 0.3; b.x += nx * push * 0.3;
+      a.y = Math.max(5, Math.min(95, a.y - (ny * push * 0.9) / YK));
+      b.y = Math.max(5, Math.min(95, b.y + (ny * push * 0.9) / YK));
+    }
   }
 
   private pickTarget(h: HeroUnit): EnemyUnit | undefined {
-    // 普攻限定同列，優先攻擊最前面的敵人。
-    const reach = this.reach(h.range, h.soldierJob);
-    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.canHit(h, e, h.range >= 10) && Math.abs(e.x - h.x) <= reach);
+    // 自由混戰：打得到的敵人裡，優先打最近的。
+    const base = this.reach(h.range, h.soldierJob);
+    const reach = base + (base < 10 ? B.meleeSlack : 0);
+    const inRange = this.enemies.filter((e) => e.alive && !this.charmed(e) && this.gap(h, e) <= reach);
     if (!inRange.length) return undefined;
     const skill = this.mech(h);
     if (skill === 'hundredPaces') {
       const vip = inRange.filter((e) => e.def.tags.includes('elite') || e.boss);
-      if (vip.length) return vip.reduce((a, b) => (a.x < b.x ? a : b));
+      if (vip.length) return vip.reduce((a, b) => (this.gap(h, a) <= this.gap(h, b) ? a : b));
     }
     if (skill === 'repeatingBow') {
       const rng = inRange.filter((e) => e.def.tags.includes('ranged'));
-      if (rng.length) return rng.reduce((a, b) => (a.x < b.x ? a : b));
+      if (rng.length) return rng.reduce((a, b) => (this.gap(h, a) <= this.gap(h, b) ? a : b));
     }
-    return inRange.reduce((a, b) => (a.x < b.x ? a : b));
+    return inRange.reduce((a, b) => (this.gap(h, a) <= this.gap(h, b) ? a : b));
   }
 
   private heroAttack(h: HeroUnit) {
@@ -1195,25 +1189,28 @@ export class Battle {
     return Math.max(B.meleeGap, this.fogRange(this.fieldRange(e.def.range)));
   }
 
-  /** 敵兵打得到的我方單位：同一橫列、前後都算，挑最近的。 */
+  /** 敵兵打得到的我方單位：挑最近的。 */
   private enemyTarget(e: EnemyUnit): HeroUnit | undefined {
     let best: HeroUnit | undefined, bd = Infinity;
-    const reach = this.enemyReach(e);
+    const base = this.enemyReach(e);
+    const reach = base + (base < 10 ? B.meleeSlack : 0);
     for (const h of this.heroes) {
-      if (!h.alive || !this.canHit(h, e, e.def.range >= 10)) continue;
-      const d = Math.abs(e.x - h.x);
+      if (!h.alive) continue;
+      const d = this.gap(h, e);
       if (d <= reach && d < bd) [best, bd] = [h, d];
     }
     return best;
   }
 
-  /** 敵兵先找同列最前方的我軍，頭目可接戰三路。 */
+  /** 敵兵要衝過去的我軍：離自己最近的那位。 */
   private enemyFoe(e: EnemyUnit) {
-    let first: HeroUnit | undefined;
+    let best: HeroUnit | undefined, bd = Infinity;
     for (const h of this.heroes) {
-      if (h.alive && this.sameRow(h, e) && (!first || h.x > first.x)) first = h;
+      if (!h.alive) continue;
+      const d = this.gap(h, e);
+      if (d < bd) [best, bd] = [h, d];
     }
-    return first;
+    return best;
   }
 
   endReason: 'cleared' | 'wiped' | 'timeout' | null = null;
@@ -1240,15 +1237,14 @@ export class Battle {
       }
       this.clearedAt = null;
       const q = this.queue.shift()!;
-      this.spawn(q.id, q.ambush ? B.ambushX : B.spawnX);
+      this.spawn(q.id, (q.ambush ? B.ambushX : B.spawnX) + (q.dx ?? 0), q.y);
     }
 
     this.incidentTick();
     if (this.duel) return;
     this.triggerPair();
     this.burnZone();
-    this.moveSupport(dt);
-    // 敵兵：面前有我方就停下攻擊，否則前進
+    // 敵兵：打得到我方就停下攻擊，否則朝最近的我軍衝過去
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.boss) {
@@ -1273,7 +1269,7 @@ export class Battle {
       // 倒戈：站在原地，攻擊身邊的其他敵人（傷害算在吳用身上）
       if (this.charmed(e)) {
         e.engaged = false;
-        const foe = this.enemies.filter((x) => x.alive && x !== e && (x.y === e.y || x.boss) && !this.charmed(x) && Math.abs(x.x - e.x) <= 12).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
+        const foe = this.enemies.filter((x) => x.alive && x !== e && (Math.abs(x.y - e.y) <= B.band || x.boss) && !this.charmed(x) && Math.abs(x.x - e.x) <= 12).sort((a, b) => Math.abs(a.x - e.x) - Math.abs(b.x - e.x))[0];
         const wu = this.heroes.find((x) => x.heroId === 'wuyong');
         if (foe && wu && e.cd <= 0) {
           this.damageEnemy(foe, e.atk * 2, wu);
@@ -1296,14 +1292,17 @@ export class Battle {
         }
         continue;
       }
-      // 同列近戰各自接敵，友軍不會阻擋其他單位進入射程。
+      // 自由混戰：朝最近的我軍斜衝過去，停在打得到的距離。頭目只前後移動。
       const foe = this.enemyFoe(e);
       if (!foe) continue;
       const v = this.enemySpeed(e) * dt;
-      const stand = Math.max(B.frontGap, this.enemyReach(e) * 0.9);
-      const stop = foe.x + stand;
-      if (e.x - foe.x > stand) e.x = Math.min(e.x, Math.max(stop, e.x - v));
-      else if (foe.x - e.x > stand) e.x = Math.min(foe.x - stand, e.x + v);
+      const reach = this.enemyReach(e);
+      const stand = Math.max(B.frontGap, reach * 0.9);
+      if (this.gap(foe, e) > stand) {
+        const ranged = reach >= 10;
+        const gy = e.boss ? e.y : ranged && Math.abs(foe.y - e.y) * YK <= reach * 0.7 ? e.y : foe.y;
+        this.walk(e, foe.x + stand, gy, v);
+      }
       e.x = Math.max(B.gateX + 2, e.x);
     }
 
@@ -1324,10 +1323,18 @@ export class Battle {
       if (h.cd < 0) h.cd = 0;
       const ahead = this.nearestEnemy(h);
       if (!ahead) continue;
-      const stop = ahead.x - Math.max(B.frontGap, this.reach(h.range, h.soldierJob) * 0.9);
-      if (h.x < stop) h.x = Math.min(stop, h.x + h.speed * dt);
+      // 近戰斜衝向最近的敵人；遠程留在後方，射不到才往前或上下挪。
+      const reach = this.reach(h.range, h.soldierJob);
+      const stand = Math.max(B.frontGap, reach * 0.9);
+      if (this.gap(h, ahead) <= stand) continue;
+      const ranged = reach >= 10;
+      const gy = ahead.boss || (ranged && Math.abs(ahead.y - h.y) * YK <= reach * 0.7) ? h.y : ahead.y;
+      this.walk(h, ahead.x - stand, gy, h.speed * dt * this.mobility(h));
+      h.x = Math.max(B.deployX, h.homeX - B.chaseBack, h.x);
     }
 
+    this.separate(this.heroes.filter(h => h.alive));
+    this.separate(this.enemies.filter(e => e.alive));
     this.holdFrontLine();
 
     if (this.heroes.length > 80) this.heroes = this.heroes.filter((h) => h.alive || h.heroId);
@@ -1369,15 +1376,18 @@ export class Battle {
    */
   private holdFrontLine() {
     const g = B.frontGap;
+    // 只看上下 band 範圍內的對手：同一橫帶裡誰都不能越過對方最前面的人。
     for (const h of this.heroes) {
       if (!h.alive) continue;
-      const front = this.nearestEnemy(h);
-      if (front) h.x = Math.max(B.deployX, Math.min(h.x, front.x - g));
+      let front = Infinity;
+      for (const e of this.enemies) if (e.alive && !this.charmed(e) && this.sameRow(h, e)) front = Math.min(front, e.x);
+      if (front < Infinity) h.x = Math.max(B.deployX, Math.min(h.x, front - g));
     }
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const front = this.enemyFoe(e);
-      if (front) e.x = Math.max(e.x, front.x + g);
+      let front = -Infinity;
+      for (const h of this.heroes) if (h.alive && this.sameRow(h, e)) front = Math.max(front, h.x);
+      if (front > -Infinity) e.x = Math.max(e.x, front + g);
     }
   }
 

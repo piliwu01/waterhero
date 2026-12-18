@@ -270,31 +270,22 @@ describe('戰鬥', () => {
     expect(b.bossRemaining).toBe(enemy === 'tiger');
   });
 
-  it('換列支援斜著走，靠近目標橫列就能邊走邊打', () => {
-    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 20, y: 80 }], {
+  it('自由混戰：近戰斜衝向最近的敵人，靠近就出手', () => {
+    const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 20, y: 85 }], {
       spawns: [{ enemy: 'wolf', count: 1, delay: 0, gap: 1 }],
     }), new Rng(7));
     while (!b.enemies.length && b.time < 5) b.step();
     const h = b.heroes[0], e = b.enemies[0];
-    e.x = h.x + C.battle.meleeGap;
-    e.cd = h.cd = 0;
-    expect(h.y).toBeGreaterThan(e.y);
-    const startX = h.x;
-    let hitWhileCrossing = false;
-    while (h.y !== e.y && !b.done && b.time < 5) {
-      // 離目標橫列還遠時不出手
-      if (Math.abs(h.y - e.y) > 14) {
-        expect(h.lastAttack).toBe(-1);
-        expect(e.lastAttack).toBe(-1);
-      }
-      b.step();
-      if (h.y !== e.y && h.lastAttack > 0) hitWhileCrossing = true;
-    }
-    expect(hitWhileCrossing).toBe(true);
-    expect(h.x).toBeGreaterThanOrEqual(startX);
+    e.y = 20; e.x = 60; e.stunUntil = 999;
+    const start = { x: h.x, y: h.y };
+    while (h.lastAttack < 0 && b.time < 8) b.step();
+    expect(h.lastAttack).toBeGreaterThan(0);
+    // 同時往前、往上移動（斜線），而不是先換路再前進
+    expect(h.x).toBeGreaterThan(start.x + 10);
+    expect(h.y).toBeLessThan(start.y - 30);
   });
 
-  it('混合兵種滿編預設每路一將一兵，手動可集中同路', () => {
+  it('滿編預設近戰在前、遠程在後，上下散開；手動可集中', () => {
     const b = new Battle(setup([], {generalCap:3, soldierCap:3}), new Rng(7));
     b.summonSoldier('ma');
     b.summonGeneral('wusong',1);
@@ -302,80 +293,49 @@ describe('戰鬥', () => {
     b.summonGeneral('huarong',1);
     b.summonGeneral('likui',1);
     b.summonSoldier('shui');
-    for (const y of [20,50,80]) {
-      const row = b.heroes.filter(h => h.homeY === y);
-      expect(row).toHaveLength(2);
-      expect(row.filter(h => h.heroId)).toHaveLength(1);
-    }
+    const wusong = b.heroes.find(h => h.heroId === 'wusong')!, huarong = b.heroes.find(h => h.heroId === 'huarong')!;
+    expect(wusong.homeX).toBeGreaterThan(huarong.homeX);
+    expect(new Set(b.heroes.map(h => Math.round(h.homeY))).size).toBeGreaterThan(2);
     for (const h of b.heroes) b.moveUnit(h.uid, 24, 50);
     expect(b.heroes.every(h => h.homeY === 50)).toBe(true);
   });
 
-  it('只剩中路一人時，上下敵軍換到中路一起接戰', () => {
+  it('上中下來敵都會衝向唯一的我軍並一起接戰', () => {
     const b = new Battle(setup([{heroId:'wusong', copies:1, x:35, y:50}], {
       spawns:[{enemy:'shield',count:3,delay:0,gap:0}],
     }), new Rng(5));
     while (b.enemies.length < 3 && b.time < 5) b.step();
-    for (const e of b.enemies) e.x = 42;
-    const arrival = b.time + .65;
-    while (b.time < arrival && !b.done) b.step();
-    expect(b.enemies.map(e => e.y)).toEqual([50,50,50]);
-    const until = arrival + b.enemies[0].def.interval;
+    b.enemies.forEach((e, i) => { e.x = 50; e.y = [15, 50, 85][i]; });
+    b.heroes[0].hp = 99999;
+    const until = b.time + 4;
     while (b.time < until && !b.done) b.step();
     expect(b.enemies.every(e => e.lastAttack > 0)).toBe(true);
-    expect(b.heroes[0].homeY).toBe(50);
+    // 圍上來的敵兵互相讓開，不會疊在同一點
+    const ys = b.enemies.map(e => e.y).sort((a, c) => a - c);
+    expect(Math.min(ys[1] - ys[0], ys[2] - ys[1])).toBeGreaterThan(5);
   });
 
-  it('頭目居中，三路都能原地接戰', () => {
+  it('頭目身形大，上中下的我軍都能原地接戰', () => {
     const b = new Battle(setup(['wusong','likui','linchong'].map((heroId,i) =>
       ({heroId, copies:1,x:35,y:20+30*i})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
     while (!b.enemies.length && b.time < 5) b.step();
     b.enemies[0].x = 35 + C.battle.meleeGap;
     for (const h of b.heroes) h.cd = 0;
     b.step();
-    expect(b.heroes.map(h => h.y)).toEqual([20,50,80]);
     expect(b.heroes.every(h => h.lastAttack > 0)).toBe(true);
   });
 
-  it('支援擠到同一路後，剩頭目時各自歸隊，手動集中的照舊', () => {
-    const b = new Battle(setup([20,50,80].map((y,i) =>
-      ({heroId:['wusong','likui','linchong'][i], copies:1, x:35, y})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
-    while (!b.enemies.length && b.time < 5) b.step();
-    b.enemies[0].x = 70;
-    for (const h of b.heroes) h.y = 20;
-    const until = b.time + 1.3;
-    while (b.time < until) b.step();
-    expect(b.heroes.map(h => h.y)).toEqual([20,50,80]);
-
-    const c = new Battle(setup(['wusong','likui','linchong'].map(heroId =>
-      ({heroId, copies:1, x:35, y:20})), {scale:10,spawns:[{enemy:'tiger',count:1,delay:0,gap:1}]}),new Rng(8));
-    while (c.time < 3) c.step();
-    expect(c.heroes.map(h => h.y)).toEqual([20,20,20]);
-  });
-
-  it('三路分別交戰，同列後方近戰進入射程即可一起攻擊', () => {
-    const b = new Battle(setup([
-      { heroId: 'wusong', copies: 1, x: 35, y: 20 },
-      { heroId: 'linchong', copies: 1, x: 25, y: 20 },
-      { heroId: 'likui', copies: 1, x: 35, y: 80 },
-      { heroId: 'luzhishen', copies: 1, x: 35, y: 50 },
-    ], { scale: 10, spawns: [{ enemy: 'wolf', count: 3, delay: 0, gap: 0 }] }), new Rng(5));
-    while (b.enemies.length < 3 && b.time < 5) b.step();
-    expect(b.enemies.map(e => e.y)).toEqual([20,50,80]);
-    for (const e of b.enemies) { e.x = 35 + C.battle.meleeGap; e.cd = 0; }
-    const [front, reserve, lower] = b.heroes;
-    front.cd = reserve.cd = lower.cd = b.heroes[3].cd = 0;
-    b.step();
-    const hits = b.drainEvents().filter(ev => ev.t === 'hit');
-    expect(hits).toHaveLength(6);
-    for (const hit of hits) {
-      const units = [...b.heroes, ...b.enemies];
-      expect(units.find(u => u.uid === hit.fromUid)?.y).toBe(units.find(u => u.uid === hit.toUid)?.y);
-    }
-    expect(reserve.lastAttack).toBe(-1);
-    for (let i = 0; i < 100 && reserve.lastAttack < 0; i++) b.step();
-    expect(front.alive).toBe(true);
-    expect(reserve.lastAttack).toBeGreaterThan(0);
+  it('敵兵成群湧入：時間相近的小兵從同一個高度一起出場', () => {
+    const b = new Battle(setup([{ heroId: 'huarong', copies: 1 }], {
+      spawns: [{ enemy: 'wolf', count: 6, delay: 0, gap: 0.8 }],
+    }), new Rng(3));
+    const q = b['queue'] as { at: number; y?: number }[];
+    expect(q).toHaveLength(6);
+    const first = q.slice(0, 3), second = q.slice(3);
+    expect(first[2].at - first[0].at).toBeLessThan(1);
+    const spread = (g: { y?: number }[]) => Math.max(...g.map(x => x.y!)) - Math.min(...g.map(x => x.y!));
+    expect(spread(first)).toBeLessThan(35);
+    expect(second[0].at).toBeGreaterThan(first[0].at);
   });
 
   it('清場模式下，晚到的小兵不被魔王擋在佇列後方', () => {
@@ -403,7 +363,7 @@ describe('戰鬥', () => {
     expect(b.enemies[1]?.def.id).toBe('tiger');
   });
 
-  it('武松和三名步兵同列圍攻猛虎，四人都能持續出手', () => {
+  it('武松和三名步兵圍攻猛虎，四人都能持續出手', () => {
     const b = new Battle(setup([{ heroId: 'wusong', copies: 1, x: 35, y: 80 }], {
       soldiers: [28, 21, 14].map(x => ({ faction: 'bu', x, y: 80 })),
       spawns: [{ enemy: 'tiger', count: 1, delay: 0, gap: 1 }],
@@ -417,7 +377,7 @@ describe('戰鬥', () => {
     expect(b.enemies[0].alive).toBe(true);
   });
 
-  it('隱形前線：各列分別維持敵我間距', () => {
+  it('隱形前線：同一橫帶內維持敵我間距', () => {
     for (const seed of [1, 2, 3]) {
       const b = new Battle(setup([{ heroId: 'luzhishen', copies: 1 }, { heroId: 'huarong', copies: 1 }, { heroId: 'wusong', copies: 1 }]), new Rng(seed));
       while (!b.done) {
@@ -425,7 +385,7 @@ describe('戰鬥', () => {
         const hs = b.heroes.filter((h) => h.alive), es = b.enemies.filter((e) => e.alive);
         if (!hs.length || !es.length) continue;
         for (const h of hs) for (const e of es) {
-          if (h.y === e.y || e.boss) expect(e.x - h.x).toBeGreaterThanOrEqual(C.battle.frontGap - 1e-8);
+          if (Math.abs(h.y - e.y) <= C.battle.band || e.boss) expect(e.x - h.x).toBeGreaterThanOrEqual(C.battle.frontGap - 1e-8);
         }
       }
     }
@@ -1069,6 +1029,7 @@ describe('本波軍心', () => {
       const [hero] = battle.heroes, [enemy] = battle.enemies;
       const soldier = battle.summonSoldier('bu', { x: 35, y: 20 })!;
       enemy.x = 35 + C.battle.meleeGap;
+      enemy.y = 20;
       enemy.stunUntil = 999;
       hero.cd = soldier.cd = 0;
       battle.step();
@@ -1118,7 +1079,7 @@ describe('宋代兵種轉職', () => {
     expect(run.eligibleSoldiers).toHaveLength(0);
   });
 
-  const duel = (job: SoldierJob, enemy: string, terrain?: BattleSetup['terrain'], distance = 8) => {
+  const duel = (job: SoldierJob, enemy: string, terrain?: BattleSetup['terrain'], distance: number = C.battle.meleeGap) => {
     const b = new Battle({
       generals: [], soldiers: [{ faction: SOLDIER_JOBS[job].faction, x: 32, y: 20, job }],
       spawns: [{ enemy, count: 1, delay: 0, gap: 0 }],
@@ -1126,7 +1087,7 @@ describe('宋代兵種轉職', () => {
     }, new Rng(42));
     while (!b.enemies.length && !b.done) b.step();
     const [h] = b.heroes, [e] = b.enemies;
-    h.x = 32; e.x = 32 + distance;
+    h.x = 32; e.x = 32 + distance; e.y = h.y;
     return { b, h, e };
   };
 
@@ -1169,16 +1130,17 @@ describe('宋代兵種轉職', () => {
     expect(damage(bow)).toBeCloseTo(bow.h.atk * (1 - bow.e.def.armor));
   });
 
-  it('騎射手射得更遠且換列更快，走舸與鬥艦在水泊發揮專長', () => {
+  it('騎射手射得更遠且移動更快，走舸與鬥艦在水泊發揮專長', () => {
     const horse = duel('horseArcher', 'villager');
     const archer = duel('archer', 'villager');
     const cutter = duel('cutter', 'villager', 'marsh');
     const cutterOnLand = duel('cutter', 'villager', 'plain');
     expect(horse.h.range).toBeGreaterThan(C.soldiers.ma.range);
-    const move = ({ b, h }: ReturnType<typeof duel>) => {
-      h.y = 80;
+    const move = ({ b, h, e }: ReturnType<typeof duel>) => {
+      e.x = h.x + 70; e.stunUntil = 999;
+      const x = h.x;
       b.step();
-      return 80 - h.y;
+      return h.x - x;
     };
     expect(move(horse)).toBeGreaterThan(move(archer));
     expect(move(cutter)).toBeGreaterThan(move(cutterOnLand));

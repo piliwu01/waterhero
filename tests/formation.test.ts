@@ -37,6 +37,7 @@ describe('最後一擊特寫', () => {
       while (!battle.enemies.length) battle.step();
       const target = battle.enemies[0];
       target.x = battle.heroes[0].x + C.battle.meleeGap;
+      target.y = battle.heroes[0].y;
       target.hp = 1;
       battle.heroes[0].cd = 0;
       battle.step();
@@ -58,6 +59,7 @@ describe('最後一擊特寫', () => {
     while (!battle.enemies.length) battle.step();
     battle.enemies[0].hp = 1;
     battle.enemies[0].x = battle.heroes[0].x + C.battle.meleeGap;
+    battle.enemies[0].y = battle.heroes[0].y;
     battle.heroes[0].cd = 0;
     battle.step();
     expect(battle.enemies[0].alive).toBe(false);
@@ -108,7 +110,7 @@ describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
     expect(max).toBeLessThanOrEqual(0.025001);
   });
 
-  it.each([[1, 3], [3, 1]])('%i 對 %i 三名近戰分三排合圍、皆有命中', (a, b) => {
+  it.each([[1, 3], [3, 1]])('%i 對 %i 三名近戰上下散開合圍、皆有命中', (a, b) => {
     const { battle, view } = scenario(width, a, b);
     const hits = new Set<number>();
     for (let i = 0; i < (a === 3 ? 210 : 255); i++) {
@@ -121,28 +123,30 @@ describe.each([1366, 390])('戰場寬度 %i 的逐幀站位', width => {
     expect(hits.size).toBe(3);
     const units = a === 3 ? battle.heroes : battle.enemies;
     const ys = units.map(u => view['syOf'](u)).sort((a,b) => a-b);
-    expect(Math.min(ys[1]-ys[0],ys[2]-ys[1])).toBeGreaterThan(width * .03);
+    // 上下散開但允許略為重疊（混戰感），不能疊在同一點
+    expect(Math.min(ys[1]-ys[0],ys[2]-ys[1])).toBeGreaterThan(width * .012);
   });
 
-  it('第四名近戰在前排倒下後補位', () => {
+  it('前排倒下後，後方敵兵補上來', () => {
     const {battle,view} = scenario(width,1,4);
     battle.heroes[0].hp = 99999;
     for (let i=0;i<320;i++) {
       battle.step();
       view['updateSpread']();
     }
-    const units = battle.enemies;
-    const pair = units.filter(u => units.some(v => v !== u && Math.abs(view['syOf'](u)-view['syOf'](v)) < 1));
-    expect(pair).toHaveLength(2);
-    const [front,reserve] = pair.sort((a,b) => view['sxOf'](a)-view['sxOf'](b));
-    const x = view['sxOf'](front), initialGap = Math.abs(view['sxOf'](reserve) - x);
-    expect(initialGap).toBeGreaterThan(width * 0.08);
-    front.alive = false;
-    for (let i = 0; i < 15; i++) {
+    const alive = battle.enemies.filter(e => e.alive).sort((a,b) => view['sxOf'](a)-view['sxOf'](b));
+    expect(alive.length).toBeGreaterThan(1);
+    const front = alive[0], reserve = alive[alive.length - 1];
+    const hero = battle.heroes[0];
+    const initialGap = Math.hypot(view['sxOf'](reserve) - view['sxOf'](hero), view['syOf'](reserve) - view['syOf'](hero));
+    const x = view['sxOf'](front);
+    for (const e of alive.slice(0, -1)) e.alive = false;
+    for (let i = 0; i < 30; i++) {
       battle.step();
       view['updateSpread']();
     }
-    expect(Math.abs(view['sxOf'](reserve) - x)).toBeLessThan(initialGap / 2);
+    const gap = Math.hypot(view['sxOf'](reserve) - view['sxOf'](hero), view['syOf'](reserve) - view['syOf'](hero));
+    expect(gap).toBeLessThan(initialGap);
     expect(view['sxOf'](front)).toBe(x);
   });
 });

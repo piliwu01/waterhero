@@ -6,7 +6,7 @@ import { Cinema } from './cinema';
 import { openGuide } from './guide';
 import { collection } from '../core/collection';
 import { commandBar, openDuel, openChallenge } from './command';
-import { Battle, emptyBuffs, laneName, laneOf } from '../core/battle';
+import { Battle, emptyBuffs } from '../core/battle';
 import { moraleOf, type DrawnQuestion, type Question } from '../core/quiz';
 import { Rng } from '../core/rng';
 import { starOf } from '../core/roster';
@@ -657,11 +657,12 @@ export class GameScreen {
     let close = () => {};
     const title = h('h3', null, '精銳小兵轉職');
     const cancel = h('button', { class: 'btn', onclick: () => close() }, '取消');
-    const eligible = [...r.eligibleSoldiers].sort((a, b) => laneOf(a.homeY) - laneOf(b.homeY) || b.homeX - a.homeX);
+    const spotName = (y: number) => y < 38 ? '上方' : y < 62 ? '中間' : '下方';
+    const eligible = [...r.eligibleSoldiers].sort((a, b) => a.homeY - b.homeY || b.homeX - a.homeX);
     const list = h('div', { class: 'pick-list' });
     for (const [index, soldier] of eligible.entries()) {
-      const lane = laneName(soldier.homeY);
-      const order = eligible.slice(0, index).filter(h => laneOf(h.homeY) === laneOf(soldier.homeY)).length + 1;
+      const lane = spotName(soldier.homeY);
+      const order = eligible.slice(0, index).filter(h => spotName(h.homeY) === lane).length + 1;
       const spot = `${lane}・第 ${order} 名可轉職小兵`;
       const name = C.soldiers[soldier.faction].name;
       list.append(h('button', { class: 'pick', onclick: () => {
@@ -808,8 +809,8 @@ export class GameScreen {
         ['商店練兵','花銀兩提升一個陣營的小兵。每級攻擊與血量增加 '+Math.round(C.barracks.perLv*100)+'%，最多 '+C.barracks.prices.length+' 級，整卷有效。'],
         ['九天玄女授天書','石碣每累計轉 '+C.tianshu.every+' 次，可從 3 本天書挑 1 本。若都不想要，可加考 1 題，答對就換 3 本。越到後面越容易遇到天罡級天書。'],
         ['看天氣再布陣','本卷地形為「'+r.terrain.name+'」。每波答題前會決定晴、陰、雨、雪，影響不同軍種。點上方地形天氣查看加成與限制。']]],
-      ['三路守城','gate',[
-        ['上、中、下三路互相支援','滿編預設每路 1 將 1 兵，可拖曳調整。普攻限同路，換路時暫停攻擊。三路都能攻擊頭目。'],
+      ['兩軍混戰','gate',[
+        ['自由布陣、近身混戰','布陣區內可任意拖曳站位，下一波沿用。開戰後近戰衝向最近的敵人，遠程留在後方射擊。敵兵成群湧入，誰都不能越過對方前排繞到身後。'],
         ['守住就有獎勵','敵人只追我方部隊。全軍覆沒扣 '+C.wipePenalty+' 點城防，歸零就失守。時間到仍有人存活就算守住，獲得 '+C.waveReward.flawless+' 兩。每擊倒 '+C.waveReward.killsPerSilver+' 名敵兵加 1 兩，每名精英加 '+C.waveReward.elite+' 兩。'],
         ['緊急敲鐘','戰鬥中每波可再敲 '+C.emergency.perWave+' 次鐘，比布陣時貴 '+C.emergency.surcharge+' 兩，援軍直接上場。']]],
       ['軍令與單挑','battle',[
@@ -978,7 +979,7 @@ export class GameScreen {
     const r = this.run;
     if (!canvas || !r.battle) return;
     this.view = new BattleView(canvas, r.battle, this.volume.background, () => {}, this.quality);
-    this.view.preview = '上、中、下三路，拖曳調整站位';
+    this.view.preview = '拖曳調整站位：近戰在前、遠程在後';
     this.view.setDeploy((uid, x, y) => r.moveUnit(uid, x, y));
     this.view.idle();
   }

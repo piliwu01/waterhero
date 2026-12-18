@@ -82,9 +82,7 @@ function battle(id:string) {
   const c=collection(freshSave());
   const b=new Battle({generals:[{heroId:id,copies:1}],spawns:[{enemy:'guard',count:2,gap:0,delay:0}],collection:c,
     gateHp:20,scale:10,weaknessRevealed:false,buffs:emptyBuffs()},new Rng(7));
-  for(let n=0;n<90&&!b.enemies.length;n++) b.step();
-  for(let n=0;n<45 && b['crossing'].size;n++) b.step();
-  expect(b['crossing'].size).toBe(0);
+  for(let n=0;n<90&&b.enemies.length<2;n++) b.step();
   const h=b.heroes[0];
   b.enemies.forEach((e,i)=>{e.x=h.x+7+i*3;e.y=h.y});
   return {b,c,h};
