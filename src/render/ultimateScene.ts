@@ -38,7 +38,7 @@ export class UltimateShow {
     if(!this.active)return;
     const [, ,motif,notes]=SCENES[this.id];
     this.duration=this.queue.length>1?1150:1480;
-    playSignature(notes,motif);
+    playSignature(notes,motif,this.id,this.duration);
   }
   draw(ctx:CanvasRenderingContext2D,w:number,h:number,look?:Look,density=1){
     if(this.playing)drawScene(ctx,w,h,this.id,this.elapsed/this.duration,this.calm,look,density);

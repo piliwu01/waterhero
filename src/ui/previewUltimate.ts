@@ -4,7 +4,8 @@ import { ULTIMATES } from '../data/ultimates';
 import { HERO_BY_ID } from '../data/heroes';
 import { drawScene,warmScene } from '../render/ultimateScene';
 import { h } from './dom';
-import { playSignature } from './sfx';
+import { stopBank } from './wuxia';
+import { playSignature, warmStrikes } from './sfx';
 
 export function previewUltimate(heroId:string,look?:Look){
   const id=heroId as SceneId;
@@ -19,10 +20,15 @@ export function previewUltimate(heroId:string,look?:Look){
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   warmScene(id);
   let raf=0;
-  function play(){
+  let generation=0;
+  async function play(){
+    const token=++generation;
+    stopBank();
+    await Promise.race([warmStrikes(),new Promise(resolve=>setTimeout(resolve,350))]);
+    if(!dialog.open || token!==generation)return;
     cancelAnimationFrame(raf);
     const start=performance.now();
-    playSignature(notes,motif);
+    playSignature(notes,motif,id,1700);
     function draw(now:number){
       if(!dialog.open)return;
       const t=Math.max(0,(now-start)/1700);
@@ -33,7 +39,7 @@ export function previewUltimate(heroId:string,look?:Look){
     }
     raf=requestAnimationFrame(draw);
   }
-  dialog.onclose=()=>{cancelAnimationFrame(raf);dialog.remove()};
+  dialog.onclose=()=>{stopBank();cancelAnimationFrame(raf);dialog.remove()};
   document.body.append(dialog);
   dialog.showModal();
   play();

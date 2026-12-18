@@ -1,4 +1,8 @@
-// 戰場打擊音效：用 Web Audio 現場合成，不另載音檔。
+import type { Voice } from '../data/voices';
+import type { Motif, SceneId } from '../data/ultimateScenes';
+import { bossCall, loadBank, signature, stopBank, strike, swing } from './wuxia';
+
+// 武俠音效未就緒時，用 Web Audio 現場合成。
 // 狀態存在 localStorage，戰場右下角的喇叭鈕可以關掉。
 
 const KEY = 'waterhero.sfx';
@@ -11,7 +15,21 @@ export function sfxOn() {
   try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; }
 }
 export function setSfxOn(on: boolean) {
+  if(!on) stopBank();
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* 無痕模式不能存，就只在這次有效 */ }
+}
+
+export function warmStrikes() {
+  const a=sfxOn() && ctx();
+  if(a) return loadBank(a);
+}
+export function playSwing(voice:Voice, ms:number, enemy:boolean) {
+  const a=sfxOn() && ctx();
+  if(a) { void loadBank(a); swing(a,voice,ms,enemy); }
+}
+export function playBossCall(voice:Voice) {
+  const a=sfxOn() && ctx();
+  if(a) bossCall(a,voice);
 }
 
 /** 音效與配樂共用同一個 AudioContext。 */
@@ -125,8 +143,10 @@ const strikeAt: Record<string, number> = {};
  * 每下音高隨機微調，混戰連續命中才不會像機關槍；重擊再疊一層低頻撞擊。
  * ally＝我方挨打，整體壓低、偏悶，和我方出手分得出來。
  */
-export function playStrike(weapon: Weapon, heavy: boolean, ally = false) {
+export function playStrike(weapon: Weapon, heavy: boolean, ally = false, voice?:Voice, boss=false) {
   if (!sfxOn()) return;
+  const audio=ctx();
+  if(audio && voice && strike(audio,voice,heavy,ally,boss)) return;
   const key = weapon + (ally ? '-ally' : '');
   const now = performance.now();
   if (now - (strikeAt[key] ?? 0) < (heavy ? 35 : 55)) return;
@@ -177,10 +197,11 @@ export function playStrike(weapon: Weapon, heavy: boolean, ally = false) {
 }
 
 /** 和一般打擊聲共用靜音設定，依絕技使用不同音色、音高與節奏。 */
-export function playSignature(notes:readonly number[], motif:import('../data/ultimateScenes').Motif) {
+export function playSignature(notes:readonly number[], motif:Motif, id:SceneId, ms:number) {
   if(!sfxOn()) return;
   const a=ctx();
   if(!a)return;
+  if(signature(a,id,motif,notes,ms)) return;
   const t=a.currentTime;
   const heavy=['quake','tiger','bolt','fire','slash','whirl'].includes(motif);
   const bright=['stars','coin','heal','snow'].includes(motif);

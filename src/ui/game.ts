@@ -41,7 +41,7 @@ import { portrait } from '../render/captain';
 import { CHAPTERS } from '../data/chapters';
 import { VOLUMES } from '../data/volumes';
 import { epilogue, sceneCard } from './chronicle';
-import { playHit, setSfxOn, sfxOn } from './sfx';
+import { playHit, setSfxOn, sfxOn, warmStrikes } from './sfx';
 import { battleTrack, gameTrack, musicButton, playMusic, preloadMusic } from './music';
 
 export interface GameCtx {
@@ -152,6 +152,7 @@ export class GameScreen {
   private parts: { hud: HTMLElement; left: HTMLElement; army: HTMLElement } | null = null;
 
   constructor(root: HTMLElement, private volume: Volume, private ctx: GameCtx) {
+    void warmStrikes();
     this.run = new Run(volume, ctx.questions, [...ctx.save.unlocked], new Rng(), ctx.save.hall);
     this.cinema = new Cinema(this.el,this.run,this.onResize);
     this.run.collection = collection(ctx.save);

@@ -10,7 +10,9 @@ import { SIGILS } from '../data/sigils';
 import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
 import { enemyArt, heroArt, loadImage } from '../ui/portrait';
-import { playHit, playStrike } from '../ui/sfx';
+import { friendlyVoice, hostileVoice } from '../data/voices';
+import { stopBank } from '../ui/wuxia';
+import { playHit, playStrike, playSwing, playBossCall } from '../ui/sfx';
 import { enemyWeapon, heroWeapon } from './weapon';
 import { hpFood } from './hpFood';
 import { drawSkillFx, FX_DUR, SKILL_FX, skillFxPath } from './skillFx';
@@ -329,6 +331,7 @@ export class BattleView {
   }
 
   stop() {
+    stopBank();
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
     this.setDeploy(null);
@@ -455,6 +458,11 @@ export class BattleView {
           // 近戰：先蓄力後仰，刀揮到才算打中（特效、數字、音效都等那一下）
           this.shots.push({ x0: from.x, y0: from.y, side: ev.from, born: now, dur: SWING.windup / this.swingRate, ev, killed: false, melee: true });
         } else this.impact(ev, now);
+        if(from) {
+          const voice='def' in from ? hostileVoice(from.def.id,enemyWeapon(from))
+            : friendlyVoice(from.heroId,from.soldierJob,heroWeapon(from),from.faction);
+          playSwing(voice,this.shots[this.shots.length-1].dur,ev.from==='enemy');
+        }
       } else if (ev.t === 'death') {
         // 同一目標可能同時被數人擊中，死亡事件緊接在致命的那一擊之後。
         const pending = this.shots.slice().reverse().find(s => s.ev.toUid === ev.uid);
@@ -480,6 +488,7 @@ export class BattleView {
         this.onUlt(ev, now);
       } else if (ev.t === 'skill') {
         const u = ev.side === 'hero' ? this.battle.heroes.find((h) => h.uid === ev.uid) : this.battle.enemies.find((e) => e.uid === ev.uid);
+        if(u && 'def' in u && u.boss) playBossCall(hostileVoice(u.def.id,enemyWeapon(u)));
         if (u) this.floaters.push({ x: u.x, y: u.y - 20, text: ev.name, color: ev.side === 'hero' ? '#ffe08a' : '#ff9b9b', born: now, big: true });
       }
     }
@@ -608,8 +617,13 @@ export class BattleView {
     }
     // 依出手者的兵器分聲：刀「鏘」、槍「刺」、拳棒「咚」、箭「咻噗」、法術「叮」、野獸「嘶咬」
     const foe = heroSide ? null : this.battle.enemies.find((e) => e.uid === ev.fromUid);
-    if (attacker) playStrike(heroWeapon(attacker), heavy);
-    else if (foe) playStrike(enemyWeapon(foe), heavy, true);
+    if (attacker) {
+      const w=heroWeapon(attacker);
+      playStrike(w,heavy,false,friendlyVoice(attacker.heroId,attacker.soldierJob,w,attacker.faction));
+    } else if (foe) {
+      const w=enemyWeapon(foe);
+      playStrike(w,heavy,true,hostileVoice(foe.def.id,w),!!foe.boss);
+    }
     else playHit(!heroSide ? 'hurt' : heavy ? 'crit' : 'hit');
   }
 
