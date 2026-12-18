@@ -4,7 +4,7 @@
 
 ## 目前狀態與接手方式
 
-- 2026-12-18 收工時，遊戲版本為 [9ee1066](https://github.com/piliwu01/waterhero/commit/9ee1066)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
+- 2026-12-18 收工時，遊戲版本為 [36e2a76](https://github.com/piliwu01/waterhero/commit/36e2a76)，正式站與 GitHub 相同，遊戲程式沒有未完成的修改。
 - 沒有已指定的下一個開發項目，先問老師要做什麼。待確認的是實體平板：創角造型的點選與換色速度、配樂音量、iPad 播放。
 - 特殊配件是否用功勳或通關解鎖，老師尚未決定。背飾試過小樣，會被尾巴擋住，暫不做。
 
@@ -25,6 +25,14 @@
 ```
 
 換回 Claude 時，說「開工，先看 ChatGPT 改了什麼」。Claude 會先比對 Git 與這份手冊。
+
+## 2026-12-18 命中音改用 Kenney 音效檔（已發布）
+
+- 老師試聽後同意。`public/assets/sfx/` 放 16 個 Kenney Impact Sounds（CC0，附 `LICENSE-kenney.txt`），轉成 96 kbps 單聲道 MP3，共約 76 KB：刀 `blade-*`（impactMetal_light）、槍 `spear-*`（impactMetal_medium）、拳棒 `blunt-*`（impactPunch_medium）、箭 `arrow-*`（impactGeneric_light）、法術 `magic-*`（impactGlass_light）、重擊加層 `heavy-*`（impactSoft_medium）。依長度、起音、頻譜量測挑選。
+- `src/ui/sfx.ts` 的 `preloadStrikes` 在戰場建立時整檔下載並解碼（正式站不支援分段下載），`playStrike` 優先播音檔、同兵器輪流換檔，我方挨打時低通 1800 Hz。爪牙沒有合適音檔，與未載好時都退回合成聲。檔案清單在 `SAMPLE_FILES`，換檔時同步更新。
+- 原始音效包與試聽頁在本機 `work/sfx-kenney/`（`listen.html` 全部候選、`picks.html` 精選）。
+- 252 項測試與兩種建置通過，瀏覽器確認 16 檔載入成功、播放路徑正確。老師已在本機試聽，實體平板未測。
+- 遊戲版本 [36e2a76](https://github.com/piliwu01/waterhero/commit/36e2a76)。
 
 ## 2026-12-18 命中音依兵器分聲（已發布）
 
@@ -166,7 +174,7 @@
 
 ## 驗證與協作
 
-- 目前版本（9ee1066）的 20 個測試檔、252 項測試全過，兩種建置成功並已部署。
+- 目前版本（36e2a76）的 20 個測試檔、252 項測試全過，兩種建置成功並已部署。
 - 本機以模擬帳號及快轉戰局驗證創角、對話、護陣、結義、換帳號、戰場切換與軍令牌版面。尚未以真實班級帳號在實體平板完成整堂課試玩。若安排課堂試玩，建議觀察共用平板換帳號、直向文字、低效能裝置與軍令操作。
 - 共編開始先執行 `git status -sb`、`git log -3 --oneline`、`git diff`、`git diff --cached`。若另一方有未提交工作，先確認分工，保留對方變更。特別注意 `src/ui/game.ts`、`src/main.ts`、`src/save/save.ts` 等共用檔。
 - 驗證用 `npm.cmd test`、`npm.cmd run build`、`npm.cmd run build:online`。版面測試可用 `npm.cmd run e2e`，只模擬登入。本機入口使用 `/waterhero/`。測試完關閉伺服器。
