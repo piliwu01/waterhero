@@ -10,7 +10,7 @@ import { SIGILS } from '../data/sigils';
 import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
 import { enemyArt, heroArt, loadImage } from '../ui/portrait';
-import { playHit, playStrike } from '../ui/sfx';
+import { playHit, playStrike, preloadStrikes } from '../ui/sfx';
 import { enemyWeapon, heroWeapon } from './weapon';
 import { hpFood } from './hpFood';
 import { drawSkillFx, FX_DUR, SKILL_FX, skillFxPath } from './skillFx';
@@ -185,6 +185,7 @@ export class BattleView {
   constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void, private quality = new AutoQuality()) {
     this.ctx = canvas.getContext('2d')!;
     warmField();
+    preloadStrikes();
     this.resize();
     // 版面改變（例如左欄內容變高變矮）時跟著調整畫布解析度，不然畫面會被拉伸
     if (typeof ResizeObserver === 'function') {

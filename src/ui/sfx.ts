@@ -1,6 +1,8 @@
 // 戰場打擊音效：用 Web Audio 現場合成，不另載音檔。
 // 狀態存在 localStorage，戰場右下角的喇叭鈕可以關掉。
 
+import { asset } from './dom';
+
 const KEY = 'waterhero.sfx';
 let ac: AudioContext | null = null;
 const lastAt: Record<string, number> = {};
@@ -120,6 +122,56 @@ export function playHit(kind: HitSound) {
 export type Weapon = 'blade' | 'spear' | 'blunt' | 'arrow' | 'magic' | 'claw';
 const strikeAt: Record<string, number> = {};
 
+// Kenney Impact Sounds（CC0）的命中音檔，在 public/assets/sfx/。爪牙沒有合適的音檔，維持合成。
+// heavy 是重擊時疊在底下的低頻加層。檔案沒載好前（或載入失敗）自動用下面的合成聲。
+const SAMPLE_FILES: Record<string, string[]> = {
+  blade: ['001', '002', '004'], spear: ['001', '002', '004'], blunt: ['000', '001', '003'],
+  arrow: ['001', '003', '004'], magic: ['001', '002'], heavy: ['000', '002'],
+};
+const samples: Record<string, AudioBuffer[]> = {};
+const lastSample: Record<string, number> = {};
+let samplesRequested = false;
+
+/** 整檔抓下來再解碼（正式站不支援分段下載），開戰時呼叫一次即可。 */
+export function preloadStrikes() {
+  if (samplesRequested) return;
+  const a = ctx();
+  if (!a) return;
+  samplesRequested = true;
+  for (const [kind, ids] of Object.entries(SAMPLE_FILES)) {
+    Promise.all(ids.map(id => fetch(asset(`assets/sfx/${kind}-${id}.mp3`))
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+      .then(b => a.decodeAudioData(b))))
+      .then(list => { samples[kind] = list; })
+      .catch(() => { /* 載入失敗就一直用合成聲 */ });
+  }
+}
+
+/** 同一種兵器輪流換檔，不連續播同一個。 */
+function pickSample(kind: string) {
+  const list = samples[kind];
+  if (!list?.length) return null;
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === lastSample[kind]) i = (i + 1) % list.length;
+  lastSample[kind] = i;
+  return list[i];
+}
+
+function playSample(a: AudioContext, buf: AudioBuffer, t: number, rate: number, vol: number, muffle: boolean) {
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  const g = a.createGain();
+  g.gain.value = vol;
+  if (muffle) { // 我方挨打：壓掉高頻，聽起來比較悶
+    const f = a.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1800;
+    src.connect(f).connect(g).connect(a.destination);
+  } else src.connect(g).connect(a.destination);
+  src.start(t);
+}
+
 /**
  * 依兵器分聲的命中音：刀劍「鏘」、槍矛「刺」、拳棒鞭「咚」、箭與暗器「咻噗」、法術「叮」、野獸「嘶咬」。
  * 每下音高隨機微調，混戰連續命中才不會像機關槍；重擊再疊一層低頻撞擊。
@@ -137,6 +189,15 @@ export function playStrike(weapon: Weapon, heavy: boolean, ally = false) {
   const p = 0.92 + Math.random() * 0.16; // 音高微調
   const V = 0.5 * (ally ? 0.7 : 1);
   const bright = ally ? 0.55 : 1; // 我方挨打時把高頻壓低
+  preloadStrikes();
+  const buf = pickSample(weapon);
+  if (buf) {
+    playSample(a, buf, t, p, (ally ? 0.28 : 0.42), ally);
+    const boom = heavy ? pickSample('heavy') : null;
+    if (boom) playSample(a, boom, t, p * 0.95, ally ? 0.4 : 0.6, false);
+    else if (heavy) tone(a, t, 'sine', 120 * p, 38, 0.24, 0.85 * V);
+    return;
+  }
   switch (weapon) {
     case 'blade': // 鏘：金屬撞擊，兩個不和諧泛音很快消失
       noise(a, t, 0.045, 0.5 * V, 'highpass', 3200 * bright);
