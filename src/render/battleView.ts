@@ -1,3 +1,5 @@
+import { styleOf,paths,spirits } from '../core/awakening';
+import { burst,type Burst,drawStandard, insignia, tide, tiger } from './awakening';
 import { cloudLayer, fireZone, flame, stamp, warmField } from './fieldArt';
 import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
@@ -295,7 +297,7 @@ export class BattleView {
         if (!this.entrance) {
           const events=this.battle.drainEvents();
           for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId);
-          const blocked=!!(this.battle.duel || this.battle.challenge ||
+          const blocked=!!(this.battle.duel || this.battle.challenge || this.battle.rescue ||
             (!this.battle.done && this.show.active && this.canvas.parentElement?.querySelector('.bell-report:not([hidden]),.pair-cut:not([hidden])')));
           this.show.advance(elapsed*1000,blocked);
           // 最後一擊若同時觸發絕技，先播完特寫，再從命中那一刻播放波末鏡頭。
@@ -590,6 +592,7 @@ export class BattleView {
   }
 
   /** 打中的那一刻：閃白、擊退、刀光、火花、跳數字、音效。 */
+  private bursts:Burst[]=[];
   private impact(ev: HitEvent, now: number) {
     const t = this.targetOf(ev);
     if (!t) return;
@@ -603,7 +606,9 @@ export class BattleView {
     this.knock.set(ev.toUid, { t: now, dir: heroSide ? 1 : -1, heavy });
     const x = this.sxOf(t), y = this.syOf(t) - size * 0.45;
     const attacker = heroSide ? this.battle.heroes.find((h) => h.uid === ev.fromUid) : null;
-    const color = heroSide ? (ev.crit ? '#ffd23f' : attacker ? FACTIONS[attacker.faction].color : '#ffffff') : '#ff5a4a';
+    const element=attacker&&styleOf(attacker);
+    if(element&&!this.calm&&this.bursts.length<10)this.bursts.push({key:element,x,y,size,born:now});
+    const color = element ? paths[element][2] : heroSide ? (ev.crit ? '#ffd23f' : attacker ? FACTIONS[attacker.faction].color : '#ffffff') : '#ff5a4a';
     if (this.slashes.length < 24) this.slashes.push({ x, y, r: size * (heavy ? 0.55 : 0.4), rot: -1.2 + Math.random() * 0.9, born: now, color, heavy });
     const n = Math.round((heavy ? 12 : 5) * this.quality.particles);
     for (let i = 0; i < n && this.sparks.length < 180; i++) {
@@ -989,6 +994,7 @@ export class BattleView {
       ctx.restore();
     }
     this.drawGate(now);
+    if(this.battle.banner)drawStandard(ctx,this.battle.banner,this.w,this.hgt,this.calm?0:now/1000);
     if(this.captain?.complete && this.captain.naturalWidth){
       const size=Math.round(Math.min(this.hgt*.19,this.w*.085));
       ctx.save();
@@ -1005,7 +1011,9 @@ export class BattleView {
       const height = this.hgt;
       ctx.save();
       const t=this.calm?0:now;
-      if (b.incident === 'fire') {
+      if(b.incident==='flood')tide(ctx,this.w,height,t/1000);
+      else if(b.incident==='tigerRun')tiger(ctx,this.w,height,t/1000,!!b.treasure);
+      else if (b.incident === 'fire') {
         const x=this.px(b.fireX-15);
         fireZone(ctx,x,this.px(b.fireX+15)-x,height,t,this.quality.particles);
       } else if (b.incident === 'fog') {
@@ -1040,6 +1048,12 @@ export class BattleView {
     for (const label of labels) label();
     this.preloadFx();
     this.drawFx(now);
+    if(this.bursts.length)this.bursts=this.bursts.filter(f=>{
+      const age=(now-f.born)/350;
+      if(age>=1)return false;
+      burst(ctx,f,age);
+      return true;
+    });
     this.drawSkillFxAll(now);
     this.drawWeather(now);
     if (this.quality.level === 0) this.drawGrade();
@@ -1842,7 +1856,7 @@ export class BattleView {
   /** 我方倒下的時刻。殘影淡出後就不再畫，免得看起來還佔著那一路。 */
   private fallen = new Map<number, number>();
   private ghostOf(h: HeroUnit, now: number) {
-    if (h.alive) return undefined;
+    if (h.alive) {this.fallen.delete(h.uid);return undefined;}
     if (!this.fallen.has(h.uid)) this.fallen.set(h.uid, now);
     return 0.45 * Math.max(0, 1 - (now - this.fallen.get(h.uid)!) / 900);
   }
@@ -1869,12 +1883,35 @@ export class BattleView {
         y -= u * travel;
       }
     }
+    if(h.heroId&&h.awakened&&h.alive&&!this.calm&&this.battle.time-h.bornAt<1.45){
+      const phase=(this.battle.time-h.bornAt)/1.45;
+      const mark=loadImage(skillFxPath(HERO_BY_ID[h.heroId].skill.id));
+      if(mark?.naturalWidth){
+        const s=size*(1.1+phase*.65);
+        this.ctx.save();this.ctx.globalAlpha=.75*Math.sin(Math.PI*phase);
+        this.ctx.drawImage(mark,x-s/2,y-s*.95,s,s);
+        this.ctx.restore();
+      }
+    }
     const label = hero ? hero.name.slice(-1) : FACTIONS[h.faction].short;
     const art = hero ? loadImage(heroArt(hero.id)) : loadImage(`assets/soldiers/${h.faction}.png`);
     const strikeArt = ps.attack && h.alive ? loadImage(attackArt(hero?.id, h.faction)) : null;
     if (h.alive) this.feet.set(h.uid, { x, y: y + bob, size, lift: bob, art: strikeArt ?? art, flipped: left, alpha: 0.32 });
     const look = hero && this.battle.setup.collection?.wearing[hero.id];
     const ctx = this.ctx;
+    if(h.alive){
+      insignia(ctx,x,y,size,h,this.calm?0:now/1000);
+      if(this.battle.time<this.battle.immuneUntil){
+        ctx.save();ctx.strokeStyle='#ffe78e';ctx.lineWidth=3;ctx.beginPath();
+        ctx.arc(x,y-size*.43,size*.55,0,Math.PI*2);ctx.stroke();ctx.restore();
+      }
+      if(h.heroId&&h.awakened&&this.battle.time-h.bornAt<1.45&&!this.deploy){
+        ctx.save();ctx.textAlign='center';ctx.font='bold '+Math.max(14,Math.round(size*.18))+'px '+SERIF;
+        ctx.strokeStyle='#291b12';ctx.lineWidth=4;ctx.fillStyle='#ffe486';
+        const text=spirits[h.heroId].title;
+        ctx.strokeText(text,x,y-size*1.3);ctx.fillText(text,x,y-size*1.3);ctx.restore();
+      }
+    }
     if (look && look !== 'plain') {
       ctx.save();
       const awakened = look === 'heaven' || look === 'monk';

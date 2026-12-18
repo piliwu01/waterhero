@@ -34,7 +34,8 @@ export interface SoldierPosition {
 }
 
 export type Order = 'assault' | 'guard' | 'heal';
-export type Incident = 'fire' | 'fog' | 'raid' | 'cart' | 'guest' | 'duel';
+import { spirits, styleOf, type Path } from './awakening';
+export type Incident = 'tigerRun' | 'flood' | 'chest' | 'fire' | 'fog' | 'raid' | 'cart' | 'guest' | 'duel';
 export interface BattleSetup {
   collection?: Collection;
   incidents?: true | Incident;
@@ -100,6 +101,8 @@ export interface HeroUnit {
   speed: number;
   cd: number;
   alive: boolean;
+  path?:Path;
+  awakened?:boolean;
   hits: number;
   kills: number;
   skillCd: number;
@@ -133,6 +136,7 @@ export interface EnemyUnit {
   alive: boolean;
   lastAttack: number;
   /** 火焰灼燒（秦明、阮小五的絕技）：剩幾跳、下一跳時間、每跳傷害、施放者 */
+  ember?: { left:number; next:number; dmg:number; src:number };
   burn?: { left: number; next: number; dmg: number; src: number };
   /** 吳用「智賺玉麒麟」：這個時間以前倒戈，替梁山打其他敵人 */
   charmUntil?: number;
@@ -195,14 +199,77 @@ export class Battle {
   guest?: HeroUnit;
   duel?: { hero: HeroUnit; boss: EnemyUnit; count: number; wins: number; streak: number };
   private planned?: Incident;
+  paths:Record<string,Path>={};
+  masters=new Set<string>();
+  banner?:number;
+  allowRescue=false;
+  rescue=false;
+  rescueSpent=false;
+  immuneUntil=0;
+  treasure='';
+  private pulse=0;
+
+  empower(){
+    for(const h of this.heroes) if(h.heroId){
+      h.path=this.paths[h.heroId];
+      h.awakened=this.masters.has(h.heroId);
+    }
+  }
+
+  answerRescue(ok:boolean){
+    if(!this.rescue)return;
+    this.rescue=false;
+    if(!ok){this.checkEnd();return}
+    this.immuneUntil=this.time+3;
+    for(const h of this.heroes){
+      h.hp=h.maxHp*.45;
+      h.alive=true;
+      h.cd=.1;
+      h.lassoUntil=0;
+      this.events.push({t:'summon',uid:h.uid,general:!!h.heroId});
+    }
+    const team=this.heroes.filter(h=>h.heroId);
+    if(!team.length)team.push(this.heroes[0]);
+    const lead=team[0];
+    for(const h of team){
+      this.events.push({t:'skill',side:'hero',uid:h.uid,name:'絕境合擊'});
+      for(const e of this.enemies)if(e.alive)this.damageEnemy(e,h.atk*1.5/Math.sqrt(team.length),h,true);
+    }
+    this.events.push({t:'skill',side:'hero',uid:lead.uid,name:'同心反攻・無敵 3 秒'});
+  }
+
+  takeChance(){
+    if(this.done||!this.incidentLeft||this.treasure)return;
+    if(this.incident==='tigerRun'){
+      if(++this.cartHits>=3)this.treasure='猛虎助戰';
+    }else if(this.incident==='chest'){
+      if(this.rng.chance(.5)){
+        this.orders+=40;
+        this.treasure='軍令 +40';
+      }else{
+        this.cartSilver=25;
+        this.treasure='銀兩 +25';
+      }
+    }
+  }
+
+  private tigerTick(){
+    if(this.incident!=='tigerRun'||!this.incidentLeft||this.time<this.pulse)return;
+    this.pulse=this.time+1.35;
+    const h=this.heroes.find(u=>u.alive);
+    const e=this.enemies.find(u=>u.alive&&!this.charmed(u));
+    if(!h||!e)return;
+    this.damageEnemy(e,h.atk*(this.treasure?1.6:.6),h);
+    if(!this.treasure && this.time>=this.immuneUntil) h.hp=Math.max(1,h.hp-h.maxHp*.04);
+  }
 
   get incidentLeft() {
-    const duration = this.incident === 'cart' ? 7 : this.incident === 'fog' ? 8 : this.incident === 'fire' ? 6 : 3;
+    const duration = this.incident==='tigerRun'||this.incident==='chest'||this.incident==='flood'?8:this.incident === 'cart' ? 7 : this.incident === 'fog' ? 8 : this.incident === 'fire' ? 6 : 3;
     return this.incident ? Math.max(0, this.incidentAt + duration - this.time) : 0;
   }
 
   canOrder(order: Order) {
-    if (this.done || this.duel || this.challenge || this.orders < 40 || !this.aliveCount) return false;
+    if (this.done || this.rescue || this.duel || this.challenge || this.orders < 40 || !this.aliveCount) return false;
     if (order === 'heal') return this.heroes.some(h => h.alive && h.hp < h.maxHp);
     return this.time >= (order === 'assault' ? this.assaultUntil : this.guardUntil);
   }
@@ -297,7 +364,7 @@ export class Battle {
       const leader = boss?.boss ?? (pending && BOSSES[pending.id]);
       if (this.setup.incidents !== true) this.planned = this.setup.incidents;
       else if (leader && (!leader.mid || this.rng.chance(0.5))) this.planned = 'duel';
-      else this.planned = this.rng.pick(['fire','fog','raid','cart','guest'] as const);
+      else this.planned = this.rng.pick(['fire','fog','raid','cart','guest','tigerRun','flood','chest'] as const);
     }
     if (this.openingCallPending || (this.planned === 'duel' && !boss)) return;
     if (this.planned !== 'duel' && this.time < 3) return;
@@ -312,7 +379,12 @@ export class Battle {
       this.incident = 'guest';
     }
     const front = Math.max(...this.heroes.filter(h => h.alive).map(h => h.x));
-    if (this.incident === 'raid') {
+    if(this.incident==='flood'){
+      for(const e of this.enemies)if(e.alive&&!e.boss){
+        e.x=Math.min(B.spawnX,e.x+15);
+        e.slowUntil=this.time+3;
+      }
+    }else if (this.incident === 'raid') {
       this.raiderUid = this.spawn('raider', Math.max(B.ambushX, front + B.frontGap), enemy.y < 50 ? 80 : 20, true).uid;
     } else if (this.incident === 'guest') {
       const ids = Object.keys(HERO_BY_ID).filter(id => !this.heroes.some(h => h.heroId === id));
@@ -328,6 +400,7 @@ export class Battle {
     for (const u of [...this.heroes, ...this.enemies]) {
       if (!u.alive || Math.abs(u.x - this.fireX) > 15) continue;
       const foe = 'def' in u;
+      if(!foe && this.time<this.immuneUntil)continue;
       u.hp -= u.maxHp * .04 * (!foe && this.time < this.guardUntil ? .5 : 1);
       if (u.hp <= 0) {
         u.alive = false;
@@ -502,6 +575,7 @@ export class Battle {
     return {
       uid: this.nextUid++, heroId, faction: h.faction, star, x, y, homeX: x, homeY: y,
       hp: maxHp, maxHp, atk: h.atk * sm * P, interval: h.interval, range: this.fieldRange(h.range), speed: this.fieldSpeed(h.faction),
+      path:this.paths[heroId], awakened:this.masters.has(heroId),
       cd: 0.3 + this.rng.next() * 0.4, alive: true, hits: 0, kills: 0, skillCd: 3, bornAt: this.time, lastAttack: -1,
     };
   }
@@ -650,6 +724,7 @@ export class Battle {
     if (h.faction === 'ma' && this.hasSkill('auraMa')) mult += 0.1;
     mult += this.bond('atk') + (h.range < 10 ? this.bond('atkMelee') : this.bond('atkRanged')) + (h.faction === 'shui' ? this.bond('shuiAtk') : 0);
     if (e.boss) mult += this.bond('boss');
+    if(h.awakened&&e.def.tags.includes(spirits[h.heroId!].target))mult*=1.12;
     if (h.heroId && buffs.focusHeroId === h.heroId) mult += 0.5;
     mult += this.sigil(h, 'might') * SIGIL_VALUE.might;
     mult += (this.field.atk[h.faction] ?? 0) + (h.range >= 10 ? this.field.rangedAtk : 0);
@@ -687,6 +762,7 @@ export class Battle {
 
   private damageEnemy(e: EnemyUnit, dmg: number, h: HeroUnit, crit = false) {
     if (!e.alive) return;
+    if(h.faction==='shui'&&this.incident==='flood'&&this.incidentLeft)dmg*=1.35;
     dmg *= this.setup.allyAttackMultiplier ?? 1;
     if (this.setup.finalChallenge && !this.enraged && e.boss && !e.boss.mid) {
       dmg=Math.min(dmg,Math.max(0,e.hp-e.maxHp*.5));
@@ -708,6 +784,8 @@ export class Battle {
 
   private damageHero(h: HeroUnit, dmg: number, e: EnemyUnit) {
     if (!h.alive) return;
+    if(this.time<this.immuneUntil)return;
+    if(h.awakened&&spirits[h.heroId!].power==='guard')dmg*=.82;
     if (h.faction === 'bu') dmg *= 1 - this.synergy('bu');
     dmg *= 1 - this.bond('dmgTaken');
     dmg *= Math.max(0.4, 1 - this.sigil(h, 'iron') * SIGIL_VALUE.iron);
@@ -1039,10 +1117,11 @@ export class Battle {
     const ult = h.heroId && h.star >= 3 && !h.ultDone && (!this.setup.manualUlt || h.ultArmed) ? ULTIMATES[h.heroId] : undefined;
     const boost = ult?.mode === 'firstStrike' ? ult.power ?? 1 : 1;
     if (boost > 1) { h.ultDone = true; h.ultArmed = false; }
+    const power=h.awakened?spirits[h.heroId!].power:undefined;
     const hitOnce = (e: EnemyUnit, factor = 1) => {
       const r = this.heroDamage(h, e);
       crit ||= r.crit || boost > 1;
-      this.damageEnemy(e, r.dmg * factor * boost, h, r.crit || boost > 1);
+      this.damageEnemy(e, r.dmg * factor * boost * (power==="rage" && h.hp<h.maxHp*.5 ? 1.45 : 1), h, r.crit || boost > 1);
       if (skill === 'shortLife' && this.rng.chance(0.2)) { e.stunUntil = this.time + 1; stun = true; }
       if (skill === 'whiteStreak') e.slowUntil = this.time + 2;
       if (h.soldierJob === 'warship' && this.setup.terrain === 'marsh') e.slowUntil = Math.max(e.slowUntil, this.time + 1.5);
@@ -1074,6 +1153,26 @@ export class Battle {
     if (item === 'repeat' && target.alive && this.rng.chance(.25)) hitOnce(target,.6);
     if (item === 'recover') h.hp = Math.min(h.maxHp,h.hp+h.maxHp*.02);
     h.hits++;
+    const path=styleOf(h), third=h.hits%3===0;
+    const splash=(count:number,mult:number)=>{
+      const foes=this.enemies.filter(e=>e!==target&&e.alive&&!this.charmed(e));
+      foes.sort((a,b)=>this.gap(target,a)-this.gap(target,b));
+      for(const e of foes.slice(0,count))this.damageEnemy(e,this.heroDamage(h,e).dmg*mult,h);
+    };
+    if(path==='storm')splash(2,.28);
+    if(path==='frost')target.slowUntil=Math.max(target.slowUntil,this.time+1.5);
+    if(third&&(power==='frost'||path==='frost'))target.stunUntil=Math.max(target.stunUntil,this.time+(power==='frost'?1:0)+(path==='frost'?.6:0));
+    if(path==='blaze'||(power==='fire'&&third)){
+      const dmg=this.heroDamage(h,target).dmg*((path==='blaze'?.09:0)+(power==='fire'&&third?.18:0));
+      target.ember={left:3,next:target.ember?.next??this.time+.6,dmg,src:h.uid};
+    }
+    if(power==='storm'&&third)splash(2,.65);
+    if(power==='rain'&&h.hits%4===0)splash(4,.4);
+    if(power==='chase'&&!target.alive)splash(1,.8);
+    if(power==='heal'&&h.hits%4===0){
+      const low=this.heroes.filter(u=>u.alive).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+      if(low)low.hp=Math.min(low.maxHp,low.hp+.1*low.maxHp);
+    }
     if (boost > 1) this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: ult!.name, kind: ult!.kind, targets: [target.uid] });
     // 招式特效：每次攻擊都會用到的招式（畫面會節流），或條件成立才發動的招式
     const tags = target.def.tags;
@@ -1219,7 +1318,7 @@ export class Battle {
   get timedOut() { return this.endReason === 'timeout'; }
 
   step(dt = B.dt) {
-    if (this.done || this.duel || this.challenge) return;
+    if (this.done || this.duel || this.challenge || this.rescue) return;
     this.time += dt;
     // 開戰時：光環型招式（及時雨、智多星、立地太歲…）播一次特效
     if (!this.aurasShown) {
@@ -1244,6 +1343,7 @@ export class Battle {
     if (this.duel) return;
     this.triggerPair();
     this.burnZone();
+    this.tigerTick();
     // 敵兵：打得到我方就停下攻擊，否則朝最近的我軍衝過去
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1255,6 +1355,13 @@ export class Battle {
             this.bossSkill(e, sk.id, sk.name);
           }
         });
+      }
+      if(e.ember&&this.time>=e.ember.next){
+        const src=this.heroes.find(h=>h.uid===e.ember!.src);
+        if(src)this.damageEnemy(e,e.ember.dmg,src);
+        e.ember.next=this.time+.6;
+        if(--e.ember.left<=0)e.ember=undefined;
+        if(!e.alive)continue;
       }
       // 火焰灼燒：每 0.6 秒一跳
       if (e.burn && e.burn.left > 0 && this.time >= e.burn.next) {
@@ -1312,7 +1419,7 @@ export class Battle {
       this.heroSkillTick(h, dt);
       this.ultTick(h);
       if (this.time < (h.lassoUntil ?? 0)) continue; // 被套索套住：站著不動
-      h.cd -= dt * this.heroSpeedMult(h);
+      h.cd -= dt * this.heroSpeedMult(h) * (h.awakened&&spirits[h.heroId!].power==='haste'?1.16:1);
       if (this.pickTarget(h)) {
         if (h.cd <= 0) {
           this.heroAttack(h);
@@ -1351,6 +1458,10 @@ export class Battle {
     if (this.enemiesLeft === 0) {
       this.endReason = 'cleared';
     } else if (this.time > B.graceSeconds && this.aliveCount === 0) {
+      if(this.allowRescue&&!this.rescueSpent&&this.heroes.length&&this.time<B.maxSeconds){
+        this.rescue=this.rescueSpent=true;
+        return;
+      }
       this.endReason = 'wiped';
       const dmg = Math.min(this.gateHp, C.wipePenalty);
       this.gateHp -= dmg;
@@ -1393,7 +1504,8 @@ export class Battle {
 
   runToEnd(): void {
     while (!this.done) {
-      if (this.challenge) this.answerChallenge(false);
+      if(this.rescue)this.answerRescue(false);
+      else if (this.challenge) this.answerChallenge(false);
       else if (this.duel) this.duelAnswer(false);
       else this.step();
       this.events.length = 0;

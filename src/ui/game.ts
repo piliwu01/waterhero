@@ -1,3 +1,5 @@
+import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening';
+import { choosePath, celebrate, guardianButton } from './awakening';
 import { siegeResult, chooseUpgrade, siegeSummary } from './siege';
 import { beatsBest, siegeScore } from '../core/endless';
 import { grade, grades, recordGrade, feats } from '../core/progress';
@@ -707,7 +709,7 @@ export class GameScreen {
         refresh();
         this.update();
         if (r.needsMerge) this.openMerge();
-        else if (r.pendingBranch.length) this.openBranch();
+        else if (r.pendingBranch.length || r.pendingPath) this.openBranch();
       } }, heroToken(hero.id, { size: 'sm', star: copies ? starOf(copies) : undefined, face: true }),
         h('small', null, `${RAR[hero.rarity]}・💰${price}`), copies ? h('small', { class: 'dim' }, '已在隊上（升星）') : null));
     }
@@ -833,7 +835,7 @@ export class GameScreen {
       list.append(h('div', { class: `general-wrap${locked ? ' locked' : ''}` }, h('button', {
         class: `general${fresh ? ' fresh' : ''}`, title: `${sk.name}：${sk.desc}${starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? `\n🔥 絕技「${ULTIMATES[g.heroId].name}」：${ULTIMATES[g.heroId].desc}` : ''}（點一下看數值）`, 'aria-label': `${HERO_BY_ID[g.heroId].name}的詳細數值`,
         onclick: () => openHeroCard(g.heroId, { collection:r.collection, copies: g.copies, starMult: r.has('xingxiu') ? 1.8 : C.army.starMult, usingAlt: r.altSkill.has(g.heroId), branchDecided: r.branchDecided.has(g.heroId) }),
-      }, heroToken(g.heroId, { size: 'sm', star: starOf(g.copies), face: true }), h('small', { class: `skill-tag${r.altSkill.has(g.heroId) ? ' alt' : ''}` }, sk.name), starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? h('small', { class: 'skill-tag ult' }, `🔥${ULTIMATES[g.heroId].name}`) : null, this.sigilBadges(g.heroId)),
+      }, heroToken(g.heroId, { size: 'sm', star: starOf(g.copies), face: true }), h('small', { class: `skill-tag${r.altSkill.has(g.heroId) ? ' alt' : ''}` }, sk.name+(r.paths[g.heroId]&&starOf(g.copies)>=3?'・'+paths[r.paths[g.heroId]][0]:'')+(awakened(this.captain,g.heroId)?'・覺':'')), starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? h('small', { class: 'skill-tag ult' }, `🔥${ULTIMATES[g.heroId].name}`) : null, this.sigilBadges(g.heroId)),
         h('button', { class: `lock-btn${locked ? ' on' : ''}`, title: locked ? '已鎖定：不會被吸收（點一下解除）' : '鎖定主力，避免被吸收', 'aria-label': `${locked ? '解除鎖定' : '鎖定'}${HERO_BY_ID[g.heroId].name}`, onclick: (ev: Event) => {
           r.toggleLock(g.heroId);
           const btn = ev.currentTarget as HTMLElement;
@@ -941,6 +943,18 @@ export class GameScreen {
   /** 升到 ★★：原招式或典故招式二選一。 */
   private openBranch() {
     const r = this.run;
+    if(!r.pendingBranch.length && r.pendingPath){
+      const id=r.pendingPath, view=r.phase==='battle'?this.view:null;
+      if(view)view.paused=true;
+      choosePath(id,key=>{
+        r.paths[id]=key;
+        r.battle?.empower();
+        this.update();
+        if(r.pendingPath)this.openBranch();
+        else if(view&&!this.closeDuel)view.paused=false;
+      });
+      return;
+    }
     const id = r.pendingBranch[0];
     if (!id) return;
     const hero = HERO_BY_ID[id];
@@ -951,7 +965,7 @@ export class GameScreen {
       toast(`${hero.name}${alt ? `改學「${hero.alt.name}」` : `專精「${hero.skill.name}」`}`, 2400);
       close();
       this.update();
-      if (r.pendingBranch.length) this.openBranch();
+      if (r.pendingBranch.length || r.pendingPath) this.openBranch();
       else if(view&&!this.closeDuel)view.paused=false;
     };
     const card = (alt: boolean) => {
@@ -1205,7 +1219,7 @@ export class GameScreen {
             if (r.needsMerge) this.openMerge();
             else {
               if (this.view) this.view.paused = false;
-              if (r.pendingBranch.length) this.openBranch();
+              if (r.pendingBranch.length || r.pendingPath) this.openBranch();
             }
           } }, heroToken(id, { size: 'sm', star: starOf(r.army.copies.get(id) ?? 1), face: true }), locked ? h('small', null, '🔒 鎖定') : null, this.sigilBadges(id));
         })),
@@ -1282,12 +1296,18 @@ export class GameScreen {
     if (r.grid && !r.collected) {
       r.collect();
       this.afterCollect();
+      if(r.needsMerge||r.pendingBranch.length||r.pendingPath||r.tianshuOffers.length)return;
     }
     if (r.needsMerge) return this.openMerge();
-    if (r.pendingBranch.length) return this.openBranch();
+    if (r.pendingBranch.length || r.pendingPath) return this.openBranch();
     if (this.cascading) return;
     if (r.tianshuOffers.length) return this.openTianshu();
     const battle=r.startBattle();
+    battle.paths=r.paths;
+    battle.allowRescue=!r.rescueUsed;
+    battle.banner=this.captain?.banner;
+    battle.masters=new Set(Object.keys(spirits).filter(id=>awakened(this.captain,id)));
+    battle.empower();
     if(this.captain)this.partners=rally(this.captain,battle,r.waveCorrect);
     this.battleHintsOpen = false;
     this.cinema.set(true);
@@ -1438,7 +1458,7 @@ export class GameScreen {
     this.ruleToasts(['chengsheng', 'xushi']);
     this.update();
     if (r.needsMerge) this.openMerge();
-    else if (r.pendingBranch.length) this.openBranch();
+    else if (r.pendingBranch.length || r.pendingPath) this.openBranch();
     else if (r.cascadeReady) this.runCascade();
     else if (r.tianshuOffers.length && r.phase === 'prep') this.openTianshu();
   }
@@ -1475,8 +1495,13 @@ export class GameScreen {
         if(speaker && attempted===1 && decision){
           this.news=HERO_BY_ID[speaker].name+'：「'+c.name+'，'+encounters[this.volume.id][decision+2]+'」 '+this.news;
         }
+        const progress=train(c,b,r.waveCorrect);
+        if(progress)this.news+='　'+progress;
+        const newIds=c.sworn.filter(id=>!b.masters.has(id)&&awakened(c,id));
+        if(newIds.length)celebrate(newIds[0],newIds.slice(1));
         this.ctx.persist();
       }
+      if(b.rescueSpent)r.rescueUsed=true;
       r.endBattle();
       const lost=b.breaches;
       if(r.endless){
@@ -1495,7 +1520,7 @@ export class GameScreen {
         const wr = r.waveReward!;
         const rows: [string, number][] = [];
         if (bellSilver) rows.push(['緊急敲鐘', bellSilver]);
-        if (b.cartSilver) rows.push(['截獲糧草車', b.cartSilver]);
+        if (b.cartSilver) rows.push([b.incident==='chest'?'神秘寶箱':'截獲糧草車', b.cartSilver]);
         if (wr.gate) rows.push(['守城獎金（守住這一波）', wr.gate]);
         if (wr.merit) rows.push([`戰功（擊倒 ${wr.slain}${wr.elite ? `、精英 ${wr.elite}` : ''}）`, wr.merit]);
         if (wr.interest) rows.push(['錢袋篇利息', wr.interest]);
@@ -1558,9 +1583,9 @@ export class GameScreen {
       this.tickHud();
       this.refreshOrders?.();
       this.cinema.refresh(view.showingUlt);
-      if ((view.duelReady || r.battle?.challenge) && !this.closeDuel && r.collected && !r.needsMerge && !r.pendingBranch.length) {
+      if ((view.duelReady || r.battle?.challenge || r.battle?.rescue) && !this.closeDuel && r.collected && !r.needsMerge && !r.pendingBranch.length && !r.pendingPath) {
         view.paused = true;
-        this.closeDuel = (r.battle?.challenge ? openChallenge : openDuel)(r, () => {
+        this.closeDuel = (r.battle?.challenge||r.battle?.rescue ? openChallenge : openDuel)(r, () => {
           this.closeDuel = undefined;
           view.paused = false;
         });
@@ -1641,6 +1666,9 @@ export class GameScreen {
     const pct = Math.round(r.accuracy * 100);
     return h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '全卷結算' }, h('div', { class: `result frame ${won ? 'won' : 'lost'}` },
       h('h2', null, won ? `${this.volume.name}〈${this.volume.title}〉過關！` : r.gate <= 0 ? '城防歸零，梁山失守……' : `沒能打倒${r.boss.name}……`),
+      this.captain&&hiddenReady(won,report.correct,report.questions)?
+        guardianButton(r,this.captain,this.volume.id,ids=>{recordWrong(this.ctx.save,ids);this.ctx.persist()}):
+        won?h('p',{class:'note'},'整備答對率達 90% 可挑戰隱藏魔王，贏取限定戰旗。'):null,
       h('div',{class:'rank-card'},h('strong',null,won?rank+'　'+title:'C　再接再厲'),
         h('div',null,'整備 '+report.correct+' / '+report.questions+'　城防損失 '+report.loss+'　單挑 '+(r.duels?r.victories+' 勝 / '+r.duels+' 場':'未觸發')),
         report.earned.length?h('small',null,report.earned.map(id=>feats[id]).join('　◆　')):null),

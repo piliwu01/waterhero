@@ -1,0 +1,75 @@
+import {expect,it} from 'vitest';
+import { Battle,emptyBuffs,type Incident } from '../src/core/battle';
+import { Rng } from '../src/core/rng';
+import { createCaptain } from '../src/core/captain';
+import { awakened,train,spirits,hiddenReady,styleOf,type Path } from '../src/core/awakening';
+import { HEROES } from '../src/data/heroes';
+
+function battle(incidents?:Incident,id='linchong'){
+  const b=new Battle({incidents,generals:[{heroId:id,copies:4}],
+    spawns:[{enemy:'shield',count:3,gap:.1,delay:0}],scale:10,buffs:emptyBuffs(),gateHp:20,weaknessRevealed:false},new Rng(4));
+  for(let i=0;i<200&&!b.done&&(incidents?!b.incident:b.time<2);i++)b.step();
+  return b;
+}
+it('全員試煉須先結義，進度隨角色保存且有上限',()=>{
+  expect(Object.keys(spirits)).toHaveLength(HEROES.length);
+  for(const {id} of HEROES){
+    const c=createCaptain('寨主',0),b=battle(undefined,id);
+    expect(train(c,b,5)).toBe('');
+    c.sworn.push(id);
+    for(let i=0;i<5;i++)train(c,b,5);
+    expect(c.trials?.[id]).toBe(spirits[id].goal);
+    expect(awakened(JSON.parse(JSON.stringify(c)),id)).toBe(true);
+    expect(awakened(createCaptain('新秀',1),id)).toBe(false);
+  }
+});
+it('逆轉暫停時間、恢復兵力且只發動一次',()=>{
+  const b=battle(),h=b.heroes[0];
+  b.allowRescue=true;
+  h.alive=false;b.step();
+  const t=b.time;
+  expect(b.rescue).toBe(true);
+  b.step();expect(b.time).toBe(t);
+  b.answerRescue(true);
+  expect(h.hp).toBeCloseTo(h.maxHp*.45);
+  expect(b.immuneUntil).toBe(t+3);
+  expect(b.gateHp).toBe(20);
+  h.alive=false;b.step();
+  expect(b.wiped).toBe(true);expect(b.gateHp).toBe(13);
+});
+it('逆轉失敗只扣一次城防，無兵不觸發',()=>{
+  const b=battle();b.allowRescue=true;b.heroes[0].alive=false;
+  b.step();b.answerRescue(false);b.answerRescue(false);
+  expect(b.wiped).toBe(true);expect(b.breaches).toBe(7);
+  const c=battle();c.allowRescue=true;c.heroes=[];c.step();
+  expect(c.wiped).toBe(true);
+});
+it('隱藏挑戰以整備正確率計算，不四捨五入',()=>{
+  expect(hiddenReady(true,27,30)).toBe(true);
+  expect(hiddenReady(true,26,30)).toBe(false);
+  expect(hiddenReady(false,30,30)).toBe(false);
+  expect(hiddenReady(true,0,0)).toBe(false);
+});
+it('猛虎點三次、寶箱只能取一次、洪水讓敵軍減速',()=>{
+  const b=battle('tigerRun');
+  b.takeChance();b.takeChance();expect(b.treasure).toBe('');
+  b.takeChance();expect(b.treasure).toBe('猛虎助戰');
+  const chest=battle('chest');
+  chest.takeChance();const reward=chest.orders+chest.cartSilver;
+  expect([25,40]).toContain(reward);
+  chest.takeChance();expect(chest.orders+chest.cartSilver).toBe(reward);
+  const flood=battle('flood');
+  expect(flood.enemies[0].slowUntil).toBeGreaterThan(flood.time);
+});
+it.each(['frost','blaze','storm'] as Path[])('三星流派 %s 確實改變命中效果',key=>{
+  const b=battle();
+  b.paths.linchong=key;b.empower();
+  const h=b.heroes[0];h.ultDone=true;
+  expect(styleOf(h)).toBe(key);
+  h.star=2;expect(styleOf(h)).toBeUndefined();h.star=3;
+  for(const e of b.enemies){e.x=h.x+4;e.y=h.y}
+  h.cd=0;b.drainEvents();b.step();
+  if(key==='storm')expect(b.events.filter(e=>e.t==='hit'&&e.from==='hero').length).toBeGreaterThan(1);
+  if(key==='frost')expect(b.enemies.some(e=>e.slowUntil>b.time)).toBe(true);
+  if(key==='blaze')expect(b.enemies.some(e=>e.ember)).toBe(true);
+});

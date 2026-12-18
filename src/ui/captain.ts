@@ -1,3 +1,5 @@
+import { awakened,spirits } from '../core/awakening';
+import { bannerRack, trialCard } from './awakening';
 import { bond, coats, createCaptain, dyes, hats, levels, rankOf, ranks, steps, swear, titles, type Captain } from '../core/captain';
 import { HERO_BY_ID } from '../data/heroes';
 import { CHAPTERS } from '../data/chapters';
@@ -88,8 +90,9 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
             h('div',{'aria-current':i===rank?'step':null},portrait({...c,merit}),ranks[i],
               h('small',null,i===rank?'目前':merit+' 功勳'))))),
         h('p',null,'每波結算，整備每答對 1 題得 1 功勳。答對至少 1 題，出戰武將與本卷引路人情義 +1，全對 +2。'),
-        h('p',null,'3 點聽私語，6 點並肩護陣，12 點可結義。點選好漢查看。'),
-        h('div',{class:'tie-grid'},...ids.map(id=>h('button',{onclick:()=>detail(id)},heroFace(id,'tie-face'),h('span',null,HERO_BY_ID[id].name,h('small',null,levels[bond(c,id)]+' '+(c.ties[id]||0)+'/12'))))),
+        h('p',null,'3 點聽私語，6 點並肩護陣，12 點可結義。點好漢查看覺醒試煉。'),
+        bannerRack(c,()=>ctx.persist(),render),
+        h('div',{class:'tie-grid'},...ids.map(id=>h('button',{onclick:()=>detail(id)},heroFace(id,'tie-face'),h('span',null,HERO_BY_ID[id].name,h('small',null,awakened(c,id)?spirits[id].title:levels[bond(c,id)]+' '+(c.ties[id]||0)+'/12'))))),
         h('footer',null,h('button',{onclick:()=>{d.close();edit(c)}},'更換行裝'),h('button',{onclick:()=>d.close()},'回江山圖')));
     };
     const detail=(id:string)=>{
@@ -100,6 +103,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
         h('p',null,lv>=2?'並肩護陣已開啟，發動護陣時，這位好漢多受護 1 次。':'情義 6 點解鎖並肩護陣。'),
         h('p',null,lv===4?'「今日與你結義。此後寨門前，有你就有我！」':'情義 12 點可結義。'),
         h('p',null,'結義技「同心守寨」・ 這位好漢出戰時，整備全對可為全軍多護 1 次，多人不疊加。'),
+        trialCard(c,id),
         h('footer',null,h('button',{onclick:render},'回情義簿'),lv===3?h('button',{onclick:()=>{swear(c,id);ctx.persist();refresh();detail(id)}},'與他結義'):null));
     };
     render();d.showModal();

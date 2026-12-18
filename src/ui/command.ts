@@ -4,7 +4,7 @@ import type { Run } from '../core/run';
 import { HERO_BY_ID } from '../data/heroes';
 import { h, asset } from './dom';
 import { heroArt, enemyArt } from './portrait';
-import { playHit } from './sfx';
+import { playHit, rescueCue } from './sfx';
 import { coverMusic } from './music';
 import '../command.css';
 import './plaques.css';
@@ -23,7 +23,7 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
   const wagon=h('span',{class:'wagon','aria-hidden':'true'});
   const reward=h('div',{class:'cart-prize',hidden:true,'aria-hidden':'true'},...Array.from({length:6},()=>h('i')));
   const cart = h('button',{class:'supply',hidden:true,onclick:()=>{
-    b.strikeCart();
+    if(b.incident==='cart')b.strikeCart();else b.takeChance();
     if(b.cartSilver)reward.hidden=false;
     else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       wagon.animate([{transform:'rotate(-6deg)'},{transform:'rotate(4deg)'},{transform:'none'}],190);
@@ -56,7 +56,12 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     controls.forEach(update=>update());
     const kind = b.incident;
     const hide = !kind || kind === 'duel' || !b.incidentLeft || b.done;
-    const hideCart = hide || kind !== 'cart' || !!b.cartSilver;
+    const special=kind==='chest'||kind==='tigerRun';
+    const hideCart = hide || (kind!=='cart'&&!special) || !!b.cartSilver || !!b.treasure;
+    if(!hideCart&&special&&!cart.classList.contains('special')){
+      cart.classList.add('special');
+      wagon.textContent=kind==='chest'?'🎁':'🐯';
+    }
     if (notice.hidden !== hide) notice.hidden = hide;
     if (cart.hidden !== hideCart) cart.hidden = hideCart;
     if (notice.hidden || !kind) return;
@@ -72,11 +77,14 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
       raid:'敵軍奇襲！紅巾黑貓是伏兵',
       guest:'天降神兵 · '+(b.guest?.heroId ? HERO_BY_ID[b.guest.heroId].name : '')+' 前來助戰',
       cart:b.cartSilver ? '截獲糧草 · 銀兩 +20' : '糧草車 · 點擊 3 次得 20 兩'+seconds,
+      chest:b.treasure||'神秘寶箱・點開取寶'+seconds,
+      tigerRun:b.treasure||'猛虎傷敵我・點 3 次收服'+seconds,
+      flood:'洪水退敵・水軍傷害 +35%'+seconds,
       duel:'',
     }[kind];
     if (notice.textContent !== line) notice.textContent = line;
     if (!cart.hidden) {
-      const label = '糧草車 '+b.cartHits+'/3';
+      const label = kind==='chest'?'開寶箱':kind==='tigerRun'?'收服 '+b.cartHits+'/3':'糧草車 '+b.cartHits+'/3';
       if(count.textContent!==label)count.textContent=label;
     }
   }
@@ -171,14 +179,16 @@ export function openDuel(run: Run, resume: () => void) {
 import { ROARS } from '../data/combos';
 
 export function openChallenge(run:Run,resume:()=>void) {
-  const battle=run.battle!, boss=battle.challenge!.def;
+  const battle=run.battle!, rescue=battle.rescue;
+  const boss=battle.challenge?.def??{id:'tiger',name:'絕境'};
+  if(rescue)run.rescueUsed=true;
   const q=run.drawDuelQuestions(1)[0];
   const clock=h('b',null,'30 秒');
-  const line=h('strong',null,boss.name+'「'+ROARS[boss.id]+'」');
+  const line=h('strong',null,rescue?'寨主，梁山的存亡就看你了！':boss.name+'「'+ROARS[boss.id]+'」');
   const body=h('div',{class:'duel-body'});
-  const dialog=h('dialog',{class:'duel fury','aria-label':'魔王狂暴',oncancel:e=>e.preventDefault()},
-    h('header',null,'魔王狂暴 ・ 答對打斷全軍重擊',clock),
-    h('div',{class:'duel-stage'},line,h('div',null,h('img',{src:asset(enemyArt(boss.id)),alt:boss.name}))),body);
+  const dialog=h('dialog',{class:'duel fury','aria-label':rescue?'絕境逆轉':'魔王狂暴',oncancel:e=>e.preventDefault()},
+    h('header',null,rescue?'絕境逆轉・本局一次': '魔王狂暴 ・ 答對打斷全軍重擊',clock),
+    h('div',{class:'duel-stage'},line,h('div',null,h('img',{src:asset(rescue?heroArt(battle.heroes.find(h=>h.heroId)?.heroId??'wusong'):enemyArt(boss.id)),alt:rescue?'梁山好漢':boss.name}))),body);
   const buttons=q.options.map((option,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+option));
   body.append(h('p',null,q.text));
   if(q.image) body.append(h('img',{class:'duel-picture',src:q.image.startsWith('https://')?q.image:asset(q.image),alt:'題目附圖'}));
@@ -187,10 +197,13 @@ export function openChallenge(run:Run,resume:()=>void) {
   coverMusic(dialog,'duel');
   dialog.showModal();
   playHit('crit');
+  if(rescue)rescueCue();
+  let beat=30;
   let locked=false;
   const deadline=performance.now()+30000;
   const timer=window.setInterval(()=>{
     const left=Math.ceil((deadline-performance.now())/1000);
+    if(rescue&&left>0&&beat!==left){beat=left;rescueCue()}
     if(left<=0) answer(-1);
     else clock.textContent=left+' 秒';
   },150);
@@ -202,10 +215,11 @@ export function openChallenge(run:Run,resume:()=>void) {
     if(performance.now()>=deadline)i=-1;
     const correct=i===q.answer;
     if(!correct)run.wrongIds.push(q.id);
-    clock.textContent=correct?'打斷成功':i<0?'逾時':'打斷失敗';
-    line.textContent=(correct?'敵將暈眩 3 秒！':'全軍將承受重擊！')+' 狂暴後普攻會波及另一名隊友。';
+    if(rescue&&correct)rescueCue(true);
+    clock.textContent=rescue?(correct?'逆轉成功':'逆轉失敗'):correct?'打斷成功':i<0?'逾時':'打斷失敗';
+    line.textContent=rescue?(correct?'全軍復活，回復 45% 體力，無敵 3 秒！':'本波按全軍覆沒結算。'):(correct?'敵將暈眩 3 秒！':'全軍將承受重擊！')+' 狂暴後普攻會波及另一名隊友。';
     body.replaceChildren(h('p',null,'正解 '+ 'ABCD'[q.answer]+'　'+q.options[q.answer]),
-      h('p',null,q.explanation??''),h('button',{onclick:()=>{close();battle.answerChallenge(correct);resume()}},'返回戰場'));
+      h('p',null,q.explanation??''),h('button',{onclick:()=>{close();if(rescue)battle.answerRescue(correct);else battle.answerChallenge(correct);resume()}},'返回戰場'));
     dialog.scrollTop=0;
     body.querySelector('button')?.focus();
   }

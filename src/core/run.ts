@@ -103,6 +103,12 @@ export class Run {
   altSkill = new Set<string>();
   /** ★★★ 絕技要玩家手動按（遊戲畫面設 true；模擬維持自動）。 */
   manualUlt = false;
+  paths:Record<string,import('./awakening').Path>={};
+  rescueUsed=false;
+  hiddenTried=false;
+  get pendingPath(){
+    return this.army.list().find(g=>starOf(g.copies)>=3&&!this.paths[g.heroId])?.heroId;
+  }
   branchDecided = new Set<string>();
   /** 連續沒召喚到武將的轉數（保底用，跨波累計）。 */
   dryStreak = 0;
@@ -473,7 +479,7 @@ export class Run {
 
   /** 戰鬥中可以緊急敲鐘：每波限次，武將超過上限或有天書沒選時不行。 */
   get canEmergencySpin() {
-    return this.phase === 'battle' && !!this.battle && !this.battle.done && !this.battle.challenge && !this.battle.duel && this.emergencyLeft > 0 && this.collected
+    return this.phase === 'battle' && !!this.battle && !this.battle.done && !this.battle.challenge && !this.battle.rescue && !this.battle.duel && this.emergencyLeft > 0 && this.collected
       && !this.needsMerge && !this.tianshuOffers.length && this.silver >= this.emergencyCost;
   }
 

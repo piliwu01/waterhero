@@ -1,0 +1,32 @@
+.destiny,.trial-card{color:#ffefc5;text-align:center;background:radial-gradient(ellipse at top,#39494c,#162332 80%);border:3px double #d9b66c;border-radius:14px;padding:18px}
+.destiny{width:min(480px,88vw);max-height:85dvh;overflow:auto;box-sizing:border-box}
+.destiny h3,.trial-card b{color:var(--ink,#ffdb81);font-size:clamp(19px,3vw,26px);margin:10px 0}
+.destiny p,.trial-card p{line-height:1.5;color:#fff1cc;margin:8px 0}
+.destiny .branch-card{width:100%;display:flex;align-items:center;gap:16px;margin-top:10px;text-align:left;color:white;border:1px solid var(--ink);background:#101d2e;padding:14px;border-radius:9px;font:inherit;line-height:1.5;cursor:pointer}
+.destiny .branch-card b{font-size:20px;color:var(--ink);flex-shrink:0}
+.destiny .branch-card:hover{background:#394459}
+.reveal .spirit-face{width:min(152px,35vw);display:block;margin:22px auto;image-rendering:pixelated;filter:drop-shadow(0 0 16px var(--ink))}
+@media(prefers-reduced-motion:no-preference){.reveal .spirit-face{animation:spirit-rise 1s ease-out}}
+@keyframes spirit-rise{0%{opacity:0;transform:translateY(36px) scale(.55)}60%{filter:brightness(3) drop-shadow(0 0 25px var(--ink));transform:scale(1.13)}}
+.game .supply.special .wagon{background:none;font-size:32px;line-height:1.2}
+.game .supply.special .wagon::before,.game .supply.special .wagon::after{display:none}
+.modal:has(>.destiny){padding:10px;overflow-x:hidden;max-width:94vw;width:min(510px,94vw);box-sizing:border-box}
+.modal>.destiny{width:100%;padding:14px}
+.modal .destiny h3{color:#ffe098;text-shadow:0 1px 2px #15252b;font-size:clamp(19px,3vw,25px)}
+.modal .destiny .branch-card{flex-direction:row;min-height:76px;gap:12px;padding:12px}
+.modal .destiny .branch-card span{font:16px/1.55 system-ui;color:#fff3d4}
+.modal .destiny .branch-card b{letter-spacing:2px}
+.duel.guardian header{flex-wrap:wrap;gap:4px 18px;align-items:center}
+.guardian header strong{font-size:.92em;color:#fff2d4}
+.guardian .duel-stage strong{font-size:1em}
+@media(max-width:520px){.duel.guardian header{flex-direction:column;padding:7px}.modal>.destiny{padding:10px}.modal .destiny .branch-card{padding:9px}}
+.spirit-emblem{position:relative;isolation:isolate;width:min(235px,57vw);margin:23px auto 18px;padding:1px}
+.spirit-emblem::before,.spirit-emblem::after{position:absolute;content:"";top:50%;left:50%;width:66%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);border:2px solid var(--ink);box-shadow:0 0 13px var(--ink),inset 0 0 18px var(--ink);opacity:.55;z-index:-2}
+.spirit-emblem::after{border-radius:50%;width:81%;border-style:dashed;box-shadow:none}
+.spirit-mark{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;opacity:.72;z-index:-1}
+.spirit-emblem .spirit-face{width:53%;margin:17% auto}
+dialog:has(.reveal)::backdrop{background:#081322df}
+@media(prefers-reduced-motion:no-preference){.spirit-emblem::before{animation:spirit-spin 12s linear infinite}}
+@keyframes spirit-spin{to{transform:translate(-50%,-50%) rotate(405deg)}}
+.captain-sheet .trial-card b{color:#ffdf8d}
+.modal:has(>.destiny){animation:none}

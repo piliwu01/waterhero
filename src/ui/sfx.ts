@@ -19,6 +19,22 @@ export function setSfxOn(on: boolean) {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* 無痕模式不能存，就只在這次有效 */ }
 }
 
+/** 逆轉題的兩拍心跳與答對時的短樂句，沿用音效開關。 */
+export function rescueCue(victory=false){
+  const a=sfxOn()&&ctx();
+  if(!a)return;
+  const t=a.currentTime;
+  if(victory){
+    [196,294,392,494,587,784].forEach((f,i)=>{
+      tone(a,t+i*.12,'triangle',f,f,.54,.12);
+      tone(a,t+i*.12,'sine',f/2,f/2,.63,.11);
+    });
+  }else{
+    tone(a,t,'sine',138,58,.24,.26);
+    tone(a,t+.18,'sine',121,63,.17,.17);
+  }
+}
+
 export function warmStrikes() {
   const a=sfxOn() && ctx();
   if(a) return loadBank(a);

@@ -1,3 +1,4 @@
+import type { Progress } from './awakening';
 import type { Battle } from './battle';
 import { HERO_BY_ID } from '../data/heroes';
 
@@ -17,7 +18,7 @@ export const hats=[
   {id:'flower',name:'簪花'},
   {id:'scholar',name:'書生帽'},
 ];
-export interface Captain {
+export interface Captain extends Progress {
   name:string;
   coat:number;
   dye?:string; // 衣色編號，沒有就是原色
