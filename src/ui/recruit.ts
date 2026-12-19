@@ -1,3 +1,5 @@
+import type {Order,Entry} from '../save/protocol';
+import {ledger} from './cloudDesk';
 import {scenery} from './taleArt';
 import {album,chooseSP,drawCards,exchange,rates,solveTale,tiers,type Card,type Pull,type Tier} from '../core/recruit';
 import {spirits} from '../core/awakening';
@@ -50,6 +52,18 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let timer=0;
   const pages=['聚義堂','武將卡冊','名場面','招賢規則'];
+  if(ctx.cloud)pages.push('招賢紀錄');
+  async function history(before?:number){
+    if(!ctx.cloud)return;
+    page(4,h('p',null,'查詢中…'));
+    const marker=main.firstChild;
+    try{
+      const rows=await ctx.cloud.request<Entry[]>({op:'history',before});
+      if(main.firstChild!==marker||!d.open)return;
+      page(4,h('h3',null,'招賢與獎勵紀錄'),h('p',{class:'rc-note'},'台北時間・雲端啟用前僅保留舊版最後一批結果。移轉列顯示匯入時間。'),
+        ledger(rows),h('div',{class:'rc-actions'},before?btn('回最新',()=>history()):null,rows.length===20?btn('更早紀錄',()=>history(rows.at(-1)!.seq)):null));
+    }catch(e){if(main.firstChild===marker)page(4,h('p',null,e instanceof Error?e.message:'讀取失敗'))}
+  }
   d.append(h('header',null,h('h2',null,'聚義招賢'),wallet,btn('關閉',()=>d.close())),nav,error,main);
   document.body.append(d);
   d.onclose=()=>{clearTimeout(timer);d.remove();refresh()};
@@ -58,7 +72,20 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
     refresh();
   }
   // 先存入整批結果再播放動畫，關閉視窗不會漏卡。寫入失敗就回復原狀。
-  function commit(change:()=>void){
+  let busy=false;
+  d.oncancel=e=>{if(busy)e.preventDefault()};
+  async function commit(order:Order,change:()=>void){
+    if(busy)return false;
+    if(ctx.cloud){
+      busy=true;d.inert=true;
+      try{
+        await ctx.cloud.order(order);
+        error.hidden=true;sync();return true;
+      }catch(e){
+        error.hidden=false;error.textContent=e instanceof Error?e.message:'請檢查網路並查看招賢紀錄。';
+        home();return false;
+      }finally{busy=false;d.inert=false}
+    }
     const old=structuredClone(a),ties=captain&&{...captain.ties};
     change();
     if(ctx.persist()===false){
@@ -72,7 +99,7 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
   function page(index:number,...nodes:(HTMLElement|null)[]){
     clearTimeout(timer);
     nav.replaceChildren(...pages.map((name,i)=>{
-      const b=btn(name,[home,()=>gallery(),stories,rules][i]);
+      const b=btn(name,[home,()=>gallery(),stories,rules,()=>history()][i]);
       if(index===i)b.setAttribute('aria-current','page');
       return b;
     }));
@@ -90,10 +117,10 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
       a.choices?btn('自選 SP × '+a.choices,()=>gallery(true),'gold'):h('span',null,'再 '+(60-a.total%60)+' 抽可自選 SP'),
       a.last.length?btn('上次結果',results):btn('如何得令',rules)),
       h('p',{class:'rc-note'},a.total===0?'首次贈 10 枚。展示卡與其餘武將機率相同。':'整備答對 '+a.correct+' / 10　・　首次訂正 '+a.corrections+' / 5　・　各滿一次得 1 枚'),
-      h('p',{class:'rc-note'},'卡冊只保存在這台裝置的這個瀏覽器。清除網站資料會失去進度。'));
+      h('p',{class:'rc-note'},ctx.cloud?'卡冊與抽卡紀錄依帳號同步，換裝置前請確認已同步。':'卡冊只保存在這台裝置的這個瀏覽器。清除網站資料會失去進度。'));
   }
-  function pull(n:1|10){
-    if(a.tickets<n||!commit(()=>drawCards(a,n)))return;
+  async function pull(n:1|10){
+    if(a.tickets<n||!await commit({kind:'draw',count:n},()=>drawCards(a,n)))return;
     const best=a.last.reduce((x,y)=>tiers.indexOf(y.tier)>tiers.indexOf(x.tier)?y:x);
     const id=best.id as SceneId;
     const [line,,motif,notes]=SCENES[id];
@@ -120,8 +147,8 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
   }
   function gallery(pick=false){
     if(pick&&HEROES.every(h=>a.cards[h.id]?.includes('SP'))){
-      page(1,h('h3',null,'SP 已全數集齊'),btn('自選機會換 10 個萬用信物',()=>{
-        if(a.choices&&commit(()=>{a.choices--;a.wild+=10}))home();
+      page(1,h('h3',null,'SP 已全數集齊'),btn('自選機會換 10 個萬用信物',async()=>{
+        if(a.choices&&await commit({kind:'wild'},()=>{a.choices--;a.wild+=10}))home();
       },'gold'));
       return;
     }
@@ -140,8 +167,8 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
     const again=()=>detail(id,tier,back,pick);
     const panel=h('section',null,h('h3',null,hero.name+'　'+title(c)),h('p',null,ULTIMATES[id].story));
     if(pick){
-      panel.append(btn('確認領取 '+hero.name+' SP',()=>{
-        if(a.choices&&!owned.includes('SP')&&commit(()=>chooseSP(a,id)))results();
+      panel.append(btn('確認領取 '+hero.name+' SP',async()=>{
+        if(a.choices&&!owned.includes('SP')&&await commit({kind:'choose',id},()=>chooseSP(a,id)))results();
       },'gold'));
     }else{
       const own=a.tokens[id]??0;
@@ -155,8 +182,9 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
         const equipped=a.equipped[id]===reward;
         const name=reward==='tie'?'情義 +1':looks[reward][0];
         const locked=!owned.length||(!unlocked&&own+a.wild<cost)||(reward==='tie'&&(!captain||(captain.ties[id]??0)>=12||captain.sworn.includes(id)));
-        actions.append(btn(unlocked?(equipped?'卸下':'穿上')+name:name+'・'+cost+' 信物',()=>{
-          if(commit(()=>{
+        actions.append(btn(unlocked?(equipped?'卸下':'穿上')+name:name+'・'+cost+' 信物',async()=>{
+          const order:Order=unlocked?{kind:'wear',id,item:equipped?'off':reward}:{kind:'exchange',id,item:reward};
+          if(await commit(order,()=>{
             if(unlocked){
               if(equipped)delete a.equipped[id];else a.equipped[id]=reward;
             }else exchange(a,captain,id,reward);
@@ -196,14 +224,14 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
     const status=h('p',{role:'status'});
     const answers=h('div',{class:'rc-answers'});
     t.options.forEach((option,i)=>{
-      answers.append(btn('ABC'[i]+'　'+option,()=>{
+      answers.append(btn('ABC'[i]+'　'+option,async()=>{
         if(i!==t.answer){
           status.textContent='再讀一次故事，找找線索。';
           status.scrollIntoView({block:'nearest'});
           (answers.children[i] as HTMLButtonElement).disabled=true;return;
         }
         const first=!a.solved.includes(t.id);
-        if(first&&!commit(()=>solveTale(a,t.id,i)))return;
+        if(first&&!await commit({kind:'solve',id:t.id,choice:i},()=>solveTale(a,t.id,i)))return;
         playHit('reelStop');
         for(const b of answers.querySelectorAll('button'))b.disabled=true;
         answers.children[i].classList.add('gold');
@@ -225,7 +253,7 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
       h('h3',null,'重複卡與故事'),
       h('p',null,'同武將同等級重複卡依序換成 1、2、3、5、10 個專屬信物。該武將 5 種卡集滿後，重複卡改發萬用信物。卡冊可用 5 個信物加 1 點情義，或 10 個換一種造型。'),
       h('p',null,'每 5 抽加送 1 張未收錄名場面。集滿 6 張後每 5 抽改送 1 個萬用信物。每幕首次答對得 1 枚令。'),
-      h('p',null,'收藏卡不影響戰力，出戰名單、結義與覺醒試煉依原規則。招賢令不能購買，沒有期限。進度依帳號存於本機瀏覽器，換裝置不會同步。')));
+      h('p',null,'收藏卡不影響戰力，出戰名單、結義與覺醒試煉依原規則。招賢令不能購買，沒有期限。',ctx.cloud?'進度依帳號同步。':'本機展示不會同步。')));
   }
   home();d.showModal();
 }

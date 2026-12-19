@@ -1,3 +1,5 @@
+import {CloudSync} from './save/cloud';
+import type {Credit} from './save/protocol';
 import { api, type PlayData } from './ui/account';
 import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
@@ -9,8 +11,8 @@ import './atlas.css';
 import type { Journey } from './ui/campaignMap';
 import { VOLUMES } from './data/volumes';
 import type { Volume } from './data/types';
-import { getStorage, loadSave, writeSave } from './save/save';
-import { asset, toast } from './ui/dom';
+import { freshSave, getStorage, loadSave, writeSave } from './save/save';
+import { h, asset, toast } from './ui/dom';
 import { GameScreen } from './ui/game';
 import { lobby } from './ui/lobby';
 import { titleScreen } from './ui/title';
@@ -42,14 +44,25 @@ async function boot() {
   titleScreen(root,questions=>startGame(root,questions));
 }
 
-function startGame(root:HTMLElement,play:PlayData) {
+async function startGame(root:HTMLElement,play:PlayData) {
   const {questions,teacher}=play;
   const { storage, persistent } = getStorage();
-  const { data: save, reset } = loadSave(storage);
+  const { data: old, reset } = loadSave(storage);
+  const save=play.cloud?freshSave():old;
+  const cloud=play.cloud?new CloudSync(play.recordKey,save,storage):undefined;
+  if(cloud){
+    root.replaceChildren(h('p',{class:'loading'},'讀取雲端進度…'));
+    try{await cloud.connect(old)}catch(e){
+      root.replaceChildren(h('div',{class:'loading'},h('p',null,e instanceof Error?e.message:'無法讀取雲端進度。'),
+        h('button',{class:'btn',onclick:()=>location.reload()},'回到登入頁重試')));
+      return;
+    }
+  }
   const notices: string[] = [];
-  if (!persistent) notices.push('這個瀏覽器不能存檔（可能是無痕模式），這次的進度不會保存。');
-  if (reset) notices.push('存檔資料損壞或版本不符，已重新開始。');
-  const persist = () => {
+  if (!persistent&&!cloud) notices.push('這個瀏覽器不能存檔（可能是無痕模式），這次的進度不會保存。');
+  if (reset&&!cloud) notices.push('存檔資料損壞或版本不符，已重新開始。');
+  const persist = (credit?:Credit) => {
+    if(cloud)return cloud.persist(credit);
     const ok=writeSave(storage,save);
     if(!ok&&!notices.includes('存檔失敗，進度可能不會保存。'))notices.push('存檔失敗，進度可能不會保存。');
     return ok;
@@ -61,7 +74,7 @@ function startGame(root:HTMLElement,play:PlayData) {
     disposeMap?.();
     game?.destroy();
     game = null;
-    disposeMap = lobby(root, { save, questions, teacher, notices, start, persist,recordKey:play.recordKey }, journey);
+    disposeMap = lobby(root, { cloud,save, questions, teacher, notices, start, persist,recordKey:play.recordKey }, journey);
     window.scrollTo(0, 0);
   };
   let checking=false;
@@ -69,6 +82,7 @@ function startGame(root:HTMLElement,play:PlayData) {
     if(checking || (v.endless && !save.cleared.includes(1)))return;
     checking=true;
     try {
+      await cloud?.refresh();
       const update=await api<PlayData>('play',{version:play.version});
       if(update.recordKey!==play.recordKey){location.reload();return}
       if(update.version!==play.version){
@@ -78,7 +92,7 @@ function startGame(root:HTMLElement,play:PlayData) {
       }
       if(v.endless){begin(v);return}
       crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
-    }catch{toast('無法確認登入狀態，請檢查網路後再試。')}
+    }catch(e){toast(e instanceof Error?e.message:'無法確認登入狀態，請檢查網路後再試。')}
     finally{checking=false}
   };
   const begin = (v:Volume,reward?:Reward) => {

@@ -14,14 +14,14 @@ export function showSiege(ctx:LobbyCtx){
   dialog.append(h('div',{class:'waypoint'},
     h('div',{class:'waypoint-scene',style:'background-image:url("'+asset('assets/bg/liangshan.png')+'")'},
       h('span',null,'無盡守城　◆　個人挑戰'),h('h2',null,'死守梁山')),
-    h('div',{class:'siege-best'},icon('merit'),'本機最佳　'+recordText(ctx.save.siegeRecords?.[ctx.recordKey])),
+    h('div',{class:'siege-best'},icon('merit'),'個人最佳　'+recordText(ctx.save.siegeRecords?.[ctx.recordKey])),
     h('p',null,'每波答 5 題，帶著兵將和銀兩繼續守城。敵軍逐漸變強，城防歸零才結束。'),
     h('div',{class:'siege-path'},...['第 5 波｜中頭目','第 10 波｜魔王','第 15 波｜中頭目','第 20 波｜魔王'].map(s=>{
       const [wave,kind]=s.split('｜');
       return h('div',null,h('small',null,wave),h('b',null,kind));
     })),
     h('p',null,'擊敗魔王可選一項本局強化。若全滅或時間到仍未擊敗魔王，城防只扣 7 點，重新答題再戰同一波。每本天書本局限領一次。'),
-    h('p',null,open?'每波結算更新本機最佳紀錄。同波取整備正確率較高者。離開後從第 1 波開始。':'通過卷一〈景陽岡打虎〉後解鎖。'),
+    h('p',null,open?'每波結算更新個人最佳紀錄。同波取整備正確率較高者。離開後從第 1 波開始。':'通過卷一〈景陽岡打虎〉後解鎖。'),
     h('div',{class:'waypoint-actions'},h('button',{class:'btn',onclick:close},'回地圖'),
       open?h('button',{class:'btn primary siege-start',onclick:()=>{close();ctx.start(ENDLESS)}},'開始守城'):null)));
   document.body.append(dialog);
@@ -32,7 +32,7 @@ export function siegeSummary(r:Run, best?:SiegeRecord){
   const s=siegeScore(r.log);
   return h('div',{class:'siege-best'},
     h('div',null,'本局整備　'+s.correct+' / '+s.asked+' 題 ・ '+Math.round(100*s.correct/s.asked)+'%'),
-    h('div',null,'本機最佳　'+recordText(best)),
+    h('div',null,'個人最佳　'+recordText(best)),
     h('small',null,'攻擊 +'+r.boons.attack*15+'%　城防上限 +'+r.boons.wall*5+'　每波 +'+r.boons.income*8+' 兩'));
 }
 

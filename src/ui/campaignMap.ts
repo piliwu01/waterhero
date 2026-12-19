@@ -1,4 +1,4 @@
-import { logout } from './account';
+import { logoutGame } from './account';
 import { CHAPTERS } from '../data/chapters';
 import { BOSSES } from '../data/enemies';
 import { HERO_BY_ID } from '../data/heroes';
@@ -92,7 +92,7 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
   const region = h('section',{class:'atlas-region','aria-label':'水滸江山圖'},viewport);
   const bar = h('header',{class:'atlas-head'},
     h('h1',null,icon('tianshu'),'水滸江山圖'),focus,
-    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length, musicButton('atlas-logout'), h('button',{class:'atlas-logout',onclick:logout},'登出')), tools);
+    h('div',{class:'atlas-progress'},icon('merit'),h('span',null,'通關'),h('b',null,String(VOLUMES.filter(v=>cleared.includes(v.id)).length)), ' / '+VOLUMES.length, musicButton('atlas-logout'), h('button',{class:'atlas-logout',onclick:()=>logoutGame(ctx.cloud)},'登出')), tools);
   const place = (el:HTMLElement, x:number,y:number)=>{
     el.style.left=100*x/map.width+'%';
     el.style.top=100*y/map.height+'%';

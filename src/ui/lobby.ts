@@ -1,3 +1,7 @@
+import {toast} from './dom';
+import type {CloudSync} from '../save/cloud';
+import type {Credit} from '../save/protocol';
+import {cloudTools} from './cloudDesk';
 import { album, earnReview, type Album } from '../core/recruit';
 import { openRecruit } from './recruit';
 import { captainBadge } from './captain';
@@ -31,7 +35,8 @@ export interface LobbyCtx {
   questions: Question[];
   notices: string[];
   start: (v: Volume) => void;
-  persist: () => void|boolean;
+  cloud?:CloudSync;
+  persist: (credit?:Credit) => void|boolean;
 }
 
 const RARITY = { legend: '傳奇', elite: '精英', common: '普通' } as const;
@@ -58,11 +63,19 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
       ...ctx.notices.map((n) => h('p', { class: 'notice' }, n)),
       map.region,
       h('nav', {class:'atlas-dock', 'aria-label':'大廳功能'},
-        h('button',{class:'recruit-open',onclick:()=>openRecruit(ctx,refresh)},icon('tianshu'),'聚義招賢',tickets),
+        h('button',{class:'recruit-open',onclick:async e=>{
+          const button=e.currentTarget as HTMLButtonElement;
+          button.disabled=true;
+          try{
+            await ctx.cloud?.refresh();
+            if(button.isConnected)openRecruit(ctx,refresh);
+          }catch(err){toast(err instanceof Error?err.message:'無法更新卡冊，請稍後再試。')}
+          finally{button.disabled=false}
+        }},icon('tianshu'),'聚義招賢',tickets),
         h('button', {onclick: () => openChronicle(save.cleared)}, icon('books'), '梁山紀事'),
         h('button', {onclick: () => gallery(ctx)}, icon('gallery'), '好漢圖鑑', h('small',null,save.unlocked.length+' / '+HEROES.length)),
         h('button', {onclick: () => hall(save, ctx.persist, () => { merit.textContent = String(save.merit) })}, icon('gate'), '聚義廳', merit),
-        h('button', {onclick: () => wrongBook(save, ctx.questions,book,()=>{ctx.persist();refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
+        h('button', {onclick: () => wrongBook(save, ctx.questions,book,credit=>{ctx.persist(credit);refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
@@ -70,6 +83,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
     ),
   );
   map.mount();
+  if(ctx.cloud)cloudTools(ctx.cloud,ctx.teacher,map.region,refresh);
   captainBadge(ctx,map.region);
   return map.dispose;
 }
@@ -161,7 +175,7 @@ function hall(save: SaveData, persist: () => void, refreshLobby: () => void) {
   quietly(body);
 }
 
-function wrongBook(save: SaveData, questions: Question[],book:Album,persist:()=>void) {
+function wrongBook(save: SaveData, questions: Question[],book:Album,persist:(credit?:Credit)=>void) {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const items = Object.entries(save.wrongBook)
     .filter(([id]) => byId.has(id))
@@ -194,7 +208,7 @@ function wrongBook(save: SaveData, questions: Question[],book:Album,persist:()=>
 /** 停留閱讀的視窗改放安靜的配樂。 */
 const quietly = (body: HTMLElement) => coverMusic(body, 'menu');
 
-function revenge(save:SaveData,questions:Question[],book:Album,persist:()=>void,back:()=>void) {
+function revenge(save:SaveData,questions:Question[],book:Album,persist:(credit?:Credit)=>void,back:()=>void) {
   let index=0, correct=0, bonus=0, removed=0;
   const body=h('div',{class:'revenge'});
   const close=modal(h('div',null,body,h('button',{class:'btn',onclick:()=>{close();back()}},'回錯題本')));
@@ -215,7 +229,7 @@ function revenge(save:SaveData,questions:Question[],book:Album,persist:()=>void,
       const ok=i===q.answer;
       const result=reviewAnswer(save,q.id,ok);
       const ticket=ok&&earnReview(book,q.id);
-      persist();
+      persist(ok?{kind:'review',question:q.id,choice:i}:undefined);
       if(ok)correct++;
       if(result.removed)removed++;
       bonus+=result.bonus;

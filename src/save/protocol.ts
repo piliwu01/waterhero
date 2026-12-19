@@ -1,0 +1,30 @@
+import type {SaveData} from './save';
+import type {Album,Pull} from '../core/recruit';
+
+export type Credit =
+ | {kind:'answer';question:string;choice:number;wave:string;position:number}
+ | {kind:'review';question:string;choice:number}
+ | {kind:'finish';volume:number}
+ | {kind:'raid';room:string;code:string};
+export type Order =
+ | {kind:'draw';count:1|10}
+ | {kind:'choose';id:string}
+ | {kind:'wild'}
+ | {kind:'solve';id:string;choice:number}
+ | {kind:'exchange';id:string;item:'tie'|'rare'|'heaven'}
+ | {kind:'wear';id:string;item:'rare'|'heaven'|'off'};
+export type Entry={seq:number;time:number;label:string;change:number;balance:number;pulls?:Pull[];reason?:string};
+export interface Snapshot { save:SaveData; revision:number; serial:number; updated:number; conflict?:boolean; repeated?:boolean }
+export type Student={key:string;name:string;className:string;username:string};
+export type Report={book:Pick<Album,'cards'|'tales'|'solved'|'tickets'|'total'|'tokens'>;cleared:number[];updated:number;history:Entry[]};
+export type CloudAction =
+ | {op:'load'}
+ | {op:'import';legacy:SaveData;device:string}
+ | {op:'save';save:SaveData;credits:Credit[]}
+ | {op:'order';order:Order}
+ | {op:'history';before?:number};
+export type StaffAction =
+ | {op:'students'}
+ | {op:'report';target:string;before?:number}
+ | {op:'grant';targets:string[];amount:number;reason:string;batch:string};
+export type Command=(CloudAction|StaffAction)&{key:string;nonce?:string;revision?:number;serial?:number};

@@ -68,7 +68,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
         h('div',{class:'look-stage'},h('div',null,stage),caption,h('button',{onclick:random},'隨機造型')),
         h('div',{class:'look-side'},tabs,panel)),
       h('label',null,'江湖名號 ',name),
-      h('p',null,'暱稱限 6 字。造型只影響外觀，之後可在情義簿更換。角色依帳號保存在本機瀏覽器。'),
+      h('p',null,'暱稱限 6 字。造型只影響外觀，之後可在情義簿更換。請用自己的帳號保存角色與進度。'),
       ...(old?[]:[h('p',null,'你在寨門指揮，答對 3 題自動護陣，不占兵將名額。')]),
       h('button',{class:'captain-confirm',onclick:()=>{
         const c=createCaptain(name.value,look.coat);

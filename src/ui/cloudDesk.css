@@ -1,0 +1,39 @@
+.atlas-region .cloud-tools{position:absolute;right:10px;bottom:10px;z-index:4;display:flex;gap:6px;flex-wrap:wrap;justify-content:end;max-width:48%}
+.atlas-lobby .cloud-tools button,.cd button,.cd input,.cd select{background:#143738;color:#ffedbe;border:1px solid #d1a557;border-radius:6px;padding:7px 12px;font:inherit;min-height:42px;cursor:pointer}
+.atlas-lobby .cloud-tools button{font-size:15px;font-weight:bold;box-shadow:0 2px 5px #08182099}
+.atlas-lobby .cloud-tools .warn{background:#932916}
+.atlas-lobby .cloud-tools .vault-open,.cd .gold{background:linear-gradient(#ffe19a,#e2a24a);color:#361a0d;font-weight:bold}
+.recruit nav:has(button:nth-child(5)) button{font-size:clamp(12px,3.4vw,16px);white-space:nowrap}
+.ledger{display:grid;gap:10px;text-align:left;max-width:850px;margin:12px auto;color:#f6e9c9}
+.ledger article{background:#0a2026;border:1px solid #766044;border-radius:8px;padding:12px}
+.ledger article div,.cd-row,.cd header,.cd-names>div,.cd-stats{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ledger article div+div{margin-top:8px;font-size:14px}
+.ledger time,.cd summary{color:#b5d5cd}
+.ledger b,.cd h2,.cd h3,.ledger article div:first-child span{color:#ffdb89}
+.ledger article div:first-child span{margin-left:auto}
+.ledger article p,.cd p{margin:6px 0;overflow-wrap:anywhere}
+.ledger article div+div span,.cd-stats strong{border-radius:5px;background:#1c4245;padding:4px 8px}
+.ledger .tier-SP{color:#ffa988}.ledger .tier-UR{color:#ffd46d}.ledger .tier-SSR{color:#e6b0ff}
+.cd{width:min(930px,95vw);max-width:96vw;max-height:94dvh;background:#0c2429;color:#fff3d5;padding:16px;border:3px double #dbb469;border-radius:12px;box-sizing:border-box;font:16px/1.5 'Microsoft JhengHei',sans-serif}
+.cd::backdrop{background:#020f16cc}
+.cd[open]{display:flex;flex-direction:column}
+.cd-panel{overflow:auto;overscroll-behavior:contain;min-height:0}
+.cd h2,.cd h3{margin:0}
+.cd header,.cd-names>div{justify-content:space-between}
+.cd header,.cd-row,.cd-stats,.cd details{padding:8px 0}
+.cd-names{max-height:44dvh;overflow:auto;background:#071b21;padding:5px 10px}
+.cd-names>div{padding:7px 0;border-bottom:1px solid #52675e;flex-wrap:nowrap}
+.cd label,.cd summary{cursor:pointer}
+.cd-names label{flex:1;overflow-wrap:anywhere}
+.cd input{cursor:text;box-sizing:border-box;min-width:0}
+.cd input::placeholder{color:#bdd1c6}
+.cd input[type=checkbox]{cursor:pointer;width:20px;height:20px;min-height:0;vertical-align:middle;accent-color:#ca8231;margin-right:9px}
+.cd-row input[type=number]{width:78px}
+.cd-row>input{flex:1 1 220px}
+.cd button:disabled{opacity:.55}
+.cd button:hover{border-color:white}
+@media(max-width:600px){
+ .atlas-lobby .cloud-tools button{font-size:13px;padding:6px 8px}
+ .cd{font-size:14px;padding:10px}.cd-row{gap:5px}.cd-names{max-height:37dvh}
+ .cd input,.cd select{font-size:16px}
+}

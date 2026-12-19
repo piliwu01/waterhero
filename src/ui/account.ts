@@ -9,20 +9,26 @@ if(channel)channel.onmessage=()=>location.reload();
 
 export async function api<T>(op:string,body:unknown={}):Promise<T> {
   const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-WaterHero':'1'},
-    body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(op==="bank"||op==="play"?60000:12000)});
+    body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(op==="bank"||op==="play"||op==="cloud"?60000:12000)});
   if(!res.headers.get('content-type')?.includes('application/json'))throw Error('無法連上帳號服務，請使用正式站。');
   const obj=await res.json();
   if(!res.ok){
     if(res.status===401 && op==='me')return null as T;
     if(res.status===401 && op==='logout')return null as T;
     if(res.status===401 && op==='play'){reset();throw Error('請重新登入。')}
-    throw Error(obj.error||'登入失敗，請稍後重試。');
+    throw Object.assign(Error(obj.error||'登入失敗，請稍後重試。'),{status:res.status});
   }
   return obj;
 }
 export function reset() {
   try{sessionStorage.removeItem('waterhero.currentRoom')}catch{/* 不支援儲存 */}
   location.reload();
+}
+export async function logoutGame(cloud?:import('../save/cloud').CloudSync){
+  try{await cloud?.flush()}catch{
+    if(!confirm('進度尚未同步，登出後請在同一分頁登入重試。仍要登出嗎？'))return;
+  }
+  await logout();
 }
 export async function logout(){
   try {
@@ -31,7 +37,7 @@ export async function logout(){
   }catch{toast('尚未登出，請檢查連線後再試。');return}
   reset();
 }
-export interface PlayData {recordKey:string;questions:Question[];version:string;teacher:boolean}
+export interface PlayData {cloud?:boolean;recordKey:string;questions:Question[];version:string;teacher:boolean}
 export function loginPanel(enter:(data:PlayData)=>void){
   const box=h('div',{class:'title-login'});
   const status=h('div',{class:'entry-note',role:'status'},'確認登入狀態…');

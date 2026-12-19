@@ -51,7 +51,7 @@ export interface GameCtx {
   recordKey:string;
   reward?: import('./crossroads').Reward;
   save: SaveData;
-  persist: () => void;
+  persist: (credit?:import('../save/protocol').Credit) => void;
   questions: Question[];
   exit: () => void;
   retry: () => void;
@@ -145,6 +145,7 @@ export class GameScreen {
   /** 這一卷得到的聚義點（結算畫面顯示）。 */
   private meritGain = 0;
   private ticketGain=0;
+  private creditWave='';
   private get book(){return album(this.ctx.save,this.ctx.recordKey)}
   private get captain(){return this.ctx.save.captains?.[this.ctx.recordKey]}
   private news='';
@@ -1100,11 +1101,12 @@ export class GameScreen {
     clearInterval(this.timer);
     const q = this.run.currentQuestion!;
     const res = this.run.answer(choice);
+    if(this.run.answers.length===1)this.creditWave=crypto.randomUUID();
     if(res.correct){
       const gained=earnAnswer(this.book,this.run.answers.length===5&&this.run.waveCorrect===5);
       this.ticketGain+=gained;
       if(gained)toast('招賢令 +'+gained+'　回江山圖可招賢');
-      this.ctx.persist();
+      this.ctx.persist({kind:'answer',question:q.id,choice:choice!,wave:this.creditWave,position:this.run.answers.length});
     }
     this.answered = { q, choice, correct: res.correct, silver: res.silver, mult: res.mult, lostStreak: res.lostStreak };
     if (res.tokenEarned) toast(`連對 ${res.streak} 題！得到 1 張重轉令 🔄`, 2600);
@@ -1673,7 +1675,7 @@ export class GameScreen {
     if (r.phase === 'won') this.newUnlocks = recordClear(this.ctx.save, this.volume.id, this.volume.unlocks);
     this.meritGain = meritPoints(r.phase === 'won', r.correct);
     this.ctx.save.merit = (this.ctx.save.merit ?? 0) + this.meritGain;
-    this.ctx.persist();
+    this.ctx.persist(r.phase==='won'?{kind:'finish',volume:this.volume.id}:undefined);
   }
 
   private resultOverlay(): HTMLElement {

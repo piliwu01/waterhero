@@ -1,5 +1,5 @@
 import {album,milestone} from '../core/recruit';
-import { logout,reset } from './account';
+import { logoutGame,reset } from './account';
 import { raidProjection } from './raidProjection';
 import { preloadRaid } from '../render/raidStage';
 import { RAID_REWARD,roster,type Action,type Input,type Snapshot } from '../core/raid';
@@ -51,7 +51,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
 
   function header(){
     bar.replaceChildren(h('strong',null,'梁山・全班討伐'),actions(
-      ...(account.role?[button('登出',logout)]:[]),button('回地圖',close)));
+      ...(account.role?[button('登出',()=>logoutGame(ctx.cloud))]:[]),button('回地圖',close)));
   }
   async function request<T>(op:string,data:unknown={}):Promise<T> {
     const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-WaterHero':'1'},
@@ -128,9 +128,10 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     if(s.phase==='won'&&me){
       const saved=ctx.save.raidAwards??=[];
       const ticket=milestone(album(ctx.save,ctx.recordKey),'raid',s.key);
+      const credit={kind:'raid' as const,room:s.key,code:s.code};
       if(!saved.includes(s.key)){
-        saved.push(s.key);ctx.save.merit+=RAID_REWARD;ctx.persist();refresh();
-      }else if(ticket){ctx.persist();refresh()}
+        saved.push(s.key);ctx.save.merit+=RAID_REWARD;ctx.persist(credit);refresh();
+      }else if(ticket){ctx.persist(credit);refresh()}
     }
     const v=VOLUMES[s.volume-1],boss=BOSSES[v.boss];
     const clock=Math.floor(s.seconds/60)+':'+String(s.seconds%60).padStart(2,'0');
