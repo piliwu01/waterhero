@@ -2,6 +2,10 @@
 
 最後更新於 2026-12-19（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-19 戰鬥特效、覺醒美術與戰場奇遇正式發布
+
+下方三段本機紀錄已合併發布。遊戲提交 `a02e81c` 共 35 個檔案，Cloudflare Workers 版本 `87b9c743-f8f9-43d3-a8cc-e7775e73a7fc`。發布前 274 項測試、一般及線上建置均通過。正式站首頁、主程式、樣式、3 套特效圖集、2 份授權與來源文件、3 張奇遇素材及 78 張覺醒圖，共 89 個檔案與建置內容逐位元組一致。未登入直接要求題庫回傳 403。未測正式帳號完整遊戲與實體平板。本段僅補記部署，GitHub Pages 狀態請查本次 main 推送的 Actions。
+
 ## 2026-12-19 戰場奇遇美術（本機待發布）
 
 延續下方未提交的戰鬥更新。新增 src/render/flood.ts、scripts/bake-incidents.mjs、public/assets/fx/field 的 current、foam、chest 三張 WebP 與 tests/flood.test.ts。修改 render 的 awakening、battleView、fieldArt，ui 的 command、awakening.css 和 README。洪水改為浪頭、水面、白沫、受推退小兵的水花和退潮，沿用事件時間。調整火場、霧氣、援軍、奇襲、猛虎、寶箱與單挑造型。糧草車保留原圖。本次未改戰鬥規則。
