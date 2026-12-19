@@ -50,7 +50,9 @@ function startGame(root:HTMLElement,play:PlayData) {
   if (!persistent) notices.push('這個瀏覽器不能存檔（可能是無痕模式），這次的進度不會保存。');
   if (reset) notices.push('存檔資料損壞或版本不符，已重新開始。');
   const persist = () => {
-    if (!writeSave(storage, save)) notices.push('存檔失敗，進度可能不會保存。');
+    const ok=writeSave(storage,save);
+    if(!ok&&!notices.includes('存檔失敗，進度可能不會保存。'))notices.push('存檔失敗，進度可能不會保存。');
+    return ok;
   };
 
   let game: GameScreen | null = null;

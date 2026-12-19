@@ -1,3 +1,4 @@
+import {album,earnAnswer,milestone} from '../core/recruit';
 import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening';
 import { choosePath, celebrate, guardianButton } from './awakening';
 import { siegeResult, chooseUpgrade, siegeSummary } from './siege';
@@ -143,6 +144,8 @@ export class GameScreen {
   } | null = null;
   /** 這一卷得到的聚義點（結算畫面顯示）。 */
   private meritGain = 0;
+  private ticketGain=0;
+  private get book(){return album(this.ctx.save,this.ctx.recordKey)}
   private get captain(){return this.ctx.save.captains?.[this.ctx.recordKey]}
   private news='';
   private partners:string[]=[];
@@ -994,6 +997,7 @@ export class GameScreen {
     const r = this.run;
     if (!canvas || !r.battle) return;
     this.view = new BattleView(canvas, r.battle, this.volume.background, () => {}, this.quality);
+    this.view.cardLooks=this.book.equipped;
     this.view.preview = '拖曳調整站位：近戰在前、遠程在後';
     this.view.setDeploy((uid, x, y) => r.moveUnit(uid, x, y));
     this.view.idle();
@@ -1010,6 +1014,7 @@ export class GameScreen {
     preview.empower();
     preview.events.length = 0;
     this.view = new BattleView(canvas, preview, this.volume.background, () => {}, this.quality);
+    this.view.cardLooks=this.book.equipped;
     this.view.preview = r.phase === 'won' || r.phase === 'lost' ? null : this.wavePreview();
     this.view.idle();
   }
@@ -1095,6 +1100,12 @@ export class GameScreen {
     clearInterval(this.timer);
     const q = this.run.currentQuestion!;
     const res = this.run.answer(choice);
+    if(res.correct){
+      const gained=earnAnswer(this.book,this.run.answers.length===5&&this.run.waveCorrect===5);
+      this.ticketGain+=gained;
+      if(gained)toast('招賢令 +'+gained+'　回江山圖可招賢');
+      this.ctx.persist();
+    }
     this.answered = { q, choice, correct: res.correct, silver: res.silver, mult: res.mult, lostStreak: res.lostStreak };
     if (res.tokenEarned) toast(`連對 ${res.streak} 題！得到 1 張重轉令 🔄`, 2600);
     const m = moraleOf(res.streak);
@@ -1543,6 +1554,7 @@ export class GameScreen {
     }, this.quality);
     if(this.captain)view.captain=portrait(this.captain);
     if (previous) view.inheritFormation(previous);
+    view.cardLooks=this.book.equipped;
     this.view = view;
     if (r.isBossWave && r.weaknessRevealed) view.bossBanner = `弱點：${FACTIONS[r.boss.weakness].name}傷害 +30%`;
     {
@@ -1654,6 +1666,10 @@ export class GameScreen {
     const r = this.run;
     this.discoveries.push(...r.awardClear(), ...recordGrade(this.ctx.save,r));
     recordWrong(this.ctx.save, r.wrongIds);
+    if(r.phase==='won'){
+      this.ticketGain+=milestone(this.book,'clear',this.volume.id);
+      if(grade(r).rank===5)this.ticketGain+=milestone(this.book,'sss',this.volume.id);
+    }
     if (r.phase === 'won') this.newUnlocks = recordClear(this.ctx.save, this.volume.id, this.volume.unlocks);
     this.meritGain = meritPoints(r.phase === 'won', r.correct);
     this.ctx.save.merit = (this.ctx.save.merit ?? 0) + this.meritGain;
@@ -1685,6 +1701,7 @@ export class GameScreen {
       !won ? h('p', null, `撐到第 ${r.wave + 1} 波。已解鎖的好漢都還在，再挑戰一次吧！`) : null,
       this.newUnlocks.length ? h('div', { class: 'unlocks' }, h('h3', null, '新好漢上梁山！之後的卷可以轉到他們'), h('div', { class: 'pick-list' }, ...this.newUnlocks.map((id) => heroToken(id, { size: 'lg', face: true })))) : null,
       this.discoveries.length ? h('p',{class:'merit-gain'},'新收藏　'+this.discoveries.join('、')) : null,
+      this.ticketGain?h('p',{class:'merit-gain'},icon('tianshu'),' 本卷招賢令 +'+this.ticketGain+'（現有 '+this.book.tickets+' 枚）'):null,
       this.meritGain ? h('p', { class: 'merit-gain' }, icon('merit'), ` 得到聚義點 +${this.meritGain}（共 ${this.ctx.save.merit} 點），回大廳到「聚義廳」升級，之後每一卷都有效。`) : null,
       r.wrongIds.length ? h('p', { class: 'note' }, `這一卷答錯 ${r.wrongIds.length} 題，已收進錯題本。`) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => this.ctx.exit() }, '回大廳'),

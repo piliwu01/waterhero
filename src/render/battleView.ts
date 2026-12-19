@@ -123,6 +123,7 @@ export class BattleView {
   private lunge = new Map<number, number>();
   private knock = new Map<number, { t: number; dir: number; heavy: boolean }>();
   private shots: Shot[] = [];
+  cardLooks:Record<string,import('../core/collection').Look>={};
   private pixels: PixelCombat;
   private lastHealth = new Map<number,number>();
   private corpses: Corpse[] = [];
@@ -1097,7 +1098,7 @@ export class BattleView {
       ctx.textBaseline = 'middle';
       ctx.fillText(banner, this.w - tw - 8 + 10 * f, by + 12 * f);
     }
-    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.battle.setup.collection?.wearing[this.show.id],this.quality.particles,this.battle.masters.has(this.show.id));
+    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.cardLooks[this.show.id]??this.battle.setup.collection?.wearing[this.show.id],this.quality.particles,this.battle.masters.has(this.show.id));
   }
 
   /**
@@ -1889,7 +1890,7 @@ export class BattleView {
     const art = hero ? loadImage(standing(hero.id,h.awakened),h.awakened?heroArt(hero.id):undefined) : loadImage(`assets/soldiers/${h.faction}.png`);
     const strikeArt = ps.attack && h.alive ? (hero&&h.awakened?loadImage(evolvedArt(hero.id,'attack'),attackArt(hero.id,h.faction))??art:loadImage(attackArt(hero?.id,h.faction))) : null;
     if (h.alive) this.feet.set(h.uid, { x, y: y + bob, size, lift: bob, art: strikeArt ?? art, flipped: left, alpha: 0.32 });
-    const look = hero && !h.awakened && this.battle.setup.collection?.wearing[hero.id];
+    const look = hero && !h.awakened && (this.cardLooks[hero.id]??this.battle.setup.collection?.wearing[hero.id]);
     const ctx = this.ctx;
     if(h.alive){
       if(this.quality.level<2)this.pixels.mantle(ctx,h,x,y,size,now,this.calm);

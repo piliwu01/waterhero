@@ -1,3 +1,4 @@
+import {album,milestone} from '../core/recruit';
 import { logout,reset } from './account';
 import { raidProjection } from './raidProjection';
 import { preloadRaid } from '../render/raidStage';
@@ -126,9 +127,10 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     const done=s.phase==='won'||s.phase==='ended', me=s.me;
     if(s.phase==='won'&&me){
       const saved=ctx.save.raidAwards??=[];
+      const ticket=milestone(album(ctx.save,ctx.recordKey),'raid',s.key);
       if(!saved.includes(s.key)){
         saved.push(s.key);ctx.save.merit+=RAID_REWARD;ctx.persist();refresh();
-      }
+      }else if(ticket){ctx.persist();refresh()}
     }
     const v=VOLUMES[s.volume-1],boss=BOSSES[v.boss];
     const clock=Math.floor(s.seconds/60)+':'+String(s.seconds%60).padStart(2,'0');
@@ -160,7 +162,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
       }else if(s.phase==='paused')content.append(h('h2',null,'老師暫停中'),h('p',null,'倒數已停止，復戰後繼續作答。'));
       else if(done){
         content.append(h('h2',null,s.phase==='won'?'全班討伐成功！':'本次討伐結束'),
-          h('p',null,s.phase==='won'?(s.host?'全體參戰隊伍獲得 '+RAID_REWARD+' 點聚義點。':'已獲得 '+RAID_REWARD+' 點聚義點。'):'下次再戰，聚義梁山！'));
+          h('p',null,s.phase==='won'?(s.host?'全體參戰隊伍獲得 '+RAID_REWARD+' 點聚義點。':'已獲得 '+RAID_REWARD+' 點聚義點。'+(me?' 本場招賢令 +2（限領一次）':'')):'下次再戰，聚義梁山！'));
         if(me)content.append(h('p',null,me.name+' · 答對 '+me.correct+' / '+me.total+' 題，貢獻 '+me.damage+' 傷害。'));
         content.append(button('返回討伐大廳',()=>{code='';remembered('');home()}));
       }else if(me && s.question) {

@@ -1,3 +1,5 @@
+import { album, earnReview, type Album } from '../core/recruit';
+import { openRecruit } from './recruit';
 import { captainBadge } from './captain';
 import { showSiege } from './siege';
 import { grades, feats, reviewAnswer } from '../core/progress';
@@ -29,7 +31,7 @@ export interface LobbyCtx {
   questions: Question[];
   notices: string[];
   start: (v: Volume) => void;
-  persist: () => void;
+  persist: () => void|boolean;
 }
 
 const RARITY = { legend: '傳奇', elite: '精英', common: '普通' } as const;
@@ -38,8 +40,11 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   const { save } = ctx;
   const map = campaignMap(ctx, journey);
   const merit = h('small',null,String(save.merit));
+  const book=album(save,ctx.recordKey);
+  const tickets=h('small');
   const wrongCount = h('small');
   const refresh=()=>{
+    tickets.textContent=String(book.tickets);
     merit.textContent=String(save.merit);
     wrongCount.textContent=String(ctx.questions.filter(q=>save.wrongBook[q.id]).length);
   };
@@ -53,12 +58,13 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
       ...ctx.notices.map((n) => h('p', { class: 'notice' }, n)),
       map.region,
       h('nav', {class:'atlas-dock', 'aria-label':'大廳功能'},
+        h('button',{class:'recruit-open',onclick:()=>openRecruit(ctx,refresh)},icon('tianshu'),'聚義招賢',tickets),
         h('button', {onclick: () => openChronicle(save.cleared)}, icon('books'), '梁山紀事'),
         h('button', {onclick: () => gallery(ctx)}, icon('gallery'), '好漢圖鑑', h('small',null,save.unlocked.length+' / '+HEROES.length)),
         h('button', {onclick: () => hall(save, ctx.persist, () => { merit.textContent = String(save.merit) })}, icon('gate'), '聚義廳', merit),
-        h('button', {onclick: () => wrongBook(save, ctx.questions,()=>{ctx.persist();refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
+        h('button', {onclick: () => wrongBook(save, ctx.questions,book,()=>{ctx.persist();refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
-        h('button',{class:'raid-open',onclick:()=>openRaid(ctx,()=>{merit.textContent=String(save.merit)})},icon('battle'),'全班討伐'),
+        h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
         h('button', {onclick: () => howTo()}, icon('rules'), '玩法說明')),
     ),
@@ -155,7 +161,7 @@ function hall(save: SaveData, persist: () => void, refreshLobby: () => void) {
   quietly(body);
 }
 
-function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
+function wrongBook(save: SaveData, questions: Question[],book:Album,persist:()=>void) {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const items = Object.entries(save.wrongBook)
     .filter(([id]) => byId.has(id))
@@ -164,7 +170,7 @@ function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
   if (!items.length) body.append(h('p', null, '目前沒有錯題，太厲害了！'));
   if(items.length)body.append(h('button',{class:'btn primary',onclick:()=>{
     close();
-    revenge(save,new Rng().shuffle(items.map(([id])=>byId.get(id)!)).slice(0,5),persist,()=>wrongBook(save,questions,persist));
+    revenge(save,new Rng().shuffle(items.map(([id])=>byId.get(id)!)).slice(0,5),book,persist,()=>wrongBook(save,questions,book,persist));
   }},'錯題復仇 ・ '+Math.min(items.length,5)+' 題'),
     h('p',null,'同一題連續訂正 2 次就移出錯題本。每題首次訂正得 1 點聚義點，重複收錄也不會再給點。'));
   for (const [id, n] of items) {
@@ -188,7 +194,7 @@ function wrongBook(save: SaveData, questions: Question[],persist:()=>void) {
 /** 停留閱讀的視窗改放安靜的配樂。 */
 const quietly = (body: HTMLElement) => coverMusic(body, 'menu');
 
-function revenge(save:SaveData,questions:Question[],persist:()=>void,back:()=>void) {
+function revenge(save:SaveData,questions:Question[],book:Album,persist:()=>void,back:()=>void) {
   let index=0, correct=0, bonus=0, removed=0;
   const body=h('div',{class:'revenge'});
   const close=modal(h('div',null,body,h('button',{class:'btn',onclick:()=>{close();back()}},'回錯題本')));
@@ -208,6 +214,7 @@ function revenge(save:SaveData,questions:Question[],persist:()=>void,back:()=>vo
       locked=true;
       const ok=i===q.answer;
       const result=reviewAnswer(save,q.id,ok);
+      const ticket=ok&&earnReview(book,q.id);
       persist();
       if(ok)correct++;
       if(result.removed)removed++;
@@ -218,7 +225,7 @@ function revenge(save:SaveData,questions:Question[],persist:()=>void,back:()=>vo
         else if(i===j)b.className='miss';
       });
       feedback.textContent=(ok?(result.removed?'已移出錯題本！':'答對了，再答對一次即可移除。'):'正解是 '+ 'ABCD'[q.answer]+'，下次再試！')+
-        (result.bonus?' 聚義點 +1':'')+' '+(q.explanation??'');
+        (ticket?' 招賢令 +1':'')+(result.bonus?' 聚義點 +1':'')+' '+(q.explanation??'');
       index++;
       const next=h('button',{class:'btn primary',onclick:ask},index===questions.length?'查看戰報':'下一題');
       body.append(next);
