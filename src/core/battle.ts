@@ -131,6 +131,7 @@ export interface EnemyUnit {
   engaged: boolean; // 正在和我方近身交戰（停下來）
   slowUntil: number;
   stunUntil: number;
+  frozenUntil?: number; // 只供畫面識別冰封，行動仍由 stunUntil 控制。
   hasteUntil: number;
   skillTimers: number[];
   alive: boolean;
@@ -151,7 +152,7 @@ interface UltBuff {
 }
 
 export type BattleEvent =
-  | { t: 'hit'; from: 'hero' | 'enemy'; fromUid: number; toUid: number; dmg: number; crit?: boolean }
+  | { t: 'hit'; from: 'hero' | 'enemy'; fromUid: number; toUid: number; dmg: number; crit?: boolean; chainFrom?:number; burnTick?:boolean }
   | { t: 'death'; side: 'hero' | 'enemy'; uid: number }
   | { t: 'gate'; dmg: number; uid: number }
   | { t: 'wipe'; dmg: number }
@@ -760,7 +761,7 @@ export class Battle {
     return { dmg: h.atk * mult * (1 - armor), crit };
   }
 
-  private damageEnemy(e: EnemyUnit, dmg: number, h: HeroUnit, crit = false) {
+  private damageEnemy(e: EnemyUnit, dmg: number, h: HeroUnit, crit = false, visual?:{chainFrom:number}|{burnTick:true}) {
     if (!e.alive) return;
     if(h.faction==='shui'&&this.incident==='flood'&&this.incidentLeft)dmg*=1.35;
     dmg *= this.setup.allyAttackMultiplier ?? 1;
@@ -768,7 +769,7 @@ export class Battle {
       dmg=Math.min(dmg,Math.max(0,e.hp-e.maxHp*.5));
     }
     e.hp -= dmg;
-    this.events.push({ t: 'hit', from: 'hero', fromUid: h.uid, toUid: e.uid, dmg, crit });
+    this.events.push({ t: 'hit', from: 'hero', fromUid: h.uid, toUid: e.uid, dmg, crit, ...visual });
     const vamp = this.sigil(h, 'vamp');
     if (vamp && h.alive) h.hp = Math.min(h.maxHp, h.hp + dmg * vamp * SIGIL_VALUE.vamp);
     if (e.hp <= 0) {
@@ -1154,19 +1155,27 @@ export class Battle {
     if (item === 'recover') h.hp = Math.min(h.maxHp,h.hp+h.maxHp*.02);
     h.hits++;
     const path=styleOf(h), third=h.hits%3===0;
-    const splash=(count:number,mult:number)=>{
+    const splash=(count:number,mult:number,lightning=false)=>{
       const foes=this.enemies.filter(e=>e!==target&&e.alive&&!this.charmed(e));
       foes.sort((a,b)=>this.gap(target,a)-this.gap(target,b));
-      for(const e of foes.slice(0,count))this.damageEnemy(e,this.heroDamage(h,e).dmg*mult,h);
+      let prev=target.uid;
+      for(const e of foes.slice(0,count)){
+        this.damageEnemy(e,this.heroDamage(h,e).dmg*mult,h,false,lightning?{chainFrom:prev}:undefined);
+        prev=e.uid;
+      }
     };
-    if(path==='storm')splash(2,.28);
+    if(path==='storm')splash(2,.28,true);
     if(path==='frost')target.slowUntil=Math.max(target.slowUntil,this.time+1.5);
-    if(third&&(power==='frost'||path==='frost'))target.stunUntil=Math.max(target.stunUntil,this.time+(power==='frost'?1:0)+(path==='frost'?.6:0));
+    if(third&&(power==='frost'||path==='frost')){
+      const until=this.time+(power==='frost'?1:0)+(path==='frost'?.6:0);
+      target.frozenUntil=Math.max(target.frozenUntil??0,until);
+      target.stunUntil=Math.max(target.stunUntil,until);
+    }
     if(path==='blaze'||(power==='fire'&&third)){
       const dmg=this.heroDamage(h,target).dmg*((path==='blaze'?.09:0)+(power==='fire'&&third?.18:0));
       target.ember={left:3,next:target.ember?.next??this.time+.6,dmg,src:h.uid};
     }
-    if(power==='storm'&&third)splash(2,.65);
+    if(power==='storm'&&third)splash(2,.65,true);
     if(power==='rain'&&h.hits%4===0)splash(4,.4);
     if(power==='chase'&&!target.alive)splash(1,.8);
     if(power==='heal'&&h.hits%4===0){
@@ -1358,7 +1367,7 @@ export class Battle {
       }
       if(e.ember&&this.time>=e.ember.next){
         const src=this.heroes.find(h=>h.uid===e.ember!.src);
-        if(src)this.damageEnemy(e,e.ember.dmg,src);
+        if(src)this.damageEnemy(e,e.ember.dmg,src,false,{burnTick:true});
         e.ember.next=this.time+.6;
         if(--e.ember.left<=0)e.ember=undefined;
         if(!e.alive)continue;
@@ -1366,7 +1375,7 @@ export class Battle {
       // 火焰灼燒：每 0.6 秒一跳
       if (e.burn && e.burn.left > 0 && this.time >= e.burn.next) {
         const src = this.heroes.find((x) => x.uid === e.burn!.src);
-        if (src) this.damageEnemy(e, e.burn.dmg, src);
+        if (src) this.damageEnemy(e, e.burn.dmg, src,false,{burnTick:true});
         e.burn.left--;
         e.burn.next = this.time + 0.6;
         if (!e.alive) continue;

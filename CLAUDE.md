@@ -1,6 +1,26 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-18（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-19（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 2026-12-19 戰場奇遇美術（本機待發布）
+
+延續下方未提交的戰鬥更新。新增 src/render/flood.ts、scripts/bake-incidents.mjs、public/assets/fx/field 的 current、foam、chest 三張 WebP 與 tests/flood.test.ts。修改 render 的 awakening、battleView、fieldArt，ui 的 command、awakening.css 和 README。洪水改為浪頭、水面、白沫、受推退小兵的水花和退潮，沿用事件時間。調整火場、霧氣、援軍、奇襲、猛虎、寶箱與單挑造型。糧草車保留原圖。本次未改戰鬥規則。
+
+274 項測試、一般與線上建置通過。用本機 Chrome 檢查 4 種寬度洪水、減少動態、各奇遇畫面與 3 種點擊獎勵。work/洪水退敵.webp 為 8 秒模擬展示。尚未測實體平板，未提交、推送或部署。舊離線對照不含本次修改。
+
+## 2026-12-19 戰鬥資源最佳化（本機待發布）
+
+接續下方未提交的戰鬥特效。修改 README、package.json 與鎖檔、scripts/bake-pixelfx.mjs、public/assets/pixelfx、render 的 autoQuality、battleView、pixelCombat、ultimateScene，ui 的 game、portrait、previewUltimate，以及 autoQuality、battleAssets、pixelCombat 測試。圖集改用 sharp 製作三種 WebP，每次只下載一種。依裝置選初始畫質，沿用幀率自動升降。覺醒戰鬥與絕技只預載當前造型。
+
+271 項測試及兩種建置通過，檢查 390、1024、1366、1920 寬戰場與 26 位命中特效。work/opt-cost.mjs 在 Chrome 軟體繪圖模擬 6 位覺醒武將對 12 名敵人，圖片解碼估算由 73.2 MiB 降為高 61.2、中 49.9、低 46.0 MiB。未測實體平板或總記憶體。舊離線對照頁仍是最佳化前版本。尚未提交、推送或部署，版本同下。
+
+## 2026-12-19 戰鬥特效與覺醒原畫（待發布）
+
+D 方案已完成本機版。單人戰役接入 26 位好漢的 78 張覺醒圖，覺醒優先於收藏濾鏡，原穿戴紀錄保留。班級共同討伐維持原樣。PixelFX 特效圖集共 48 組、每組 12 格，保留 MIT 與來源聲明。`work/梁山演武場.html` 為離線無聲預覽，使用示範敵人和數值，不上傳。
+
+改動包含 README、CLAUDE、`scripts/bake-pixelfx.mjs`、`public/assets/pixelfx/`、`src/core/battle.ts` 的視覺事件標記、`src/render/` 的 awakening、battleView、ultimateScene、pixelCombat、pixelRows、`src/ui/` 的 awakening、game、heroCard、portrait、previewUltimate 與 `tests/` 的 awakening、pixelCombat。重製方式見 README。
+
+267 項測試、兩種建置與四尺寸完整流程重跑通過。第一次流程執行中頁面重載，重跑期間避免改檔。已檢查 26 位特效和覺醒圖，208 場前後模擬一致，660 格低畫質與減少動態檢查通過。未測實體平板。本次尚未提交、推送或部署，線上仍為 `b30d646`，GitHub main 停在 `5d50895`。
 
 ## 2026-12-18 好漢圖鑑覺醒分頁（正式站已發布）
 

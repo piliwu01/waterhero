@@ -8,7 +8,9 @@
 .reveal .spirit-face{width:min(152px,35vw);display:block;margin:22px auto;image-rendering:pixelated;filter:drop-shadow(0 0 16px var(--ink))}
 @media(prefers-reduced-motion:no-preference){.reveal .spirit-face{animation:spirit-rise 1s ease-out}}
 @keyframes spirit-rise{0%{opacity:0;transform:translateY(36px) scale(.55)}60%{filter:brightness(3) drop-shadow(0 0 25px var(--ink));transform:scale(1.13)}}
-.game .supply.special .wagon{background:none;font-size:32px;line-height:1.2}
+.game .supply.special .wagon{background:transparent center bottom/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(0 3px 2px #34160699)}
+.game .supply.special .wagon.chest{background-image:url('/assets/fx/field/chest.webp')}
+.game .supply.special .wagon.tigerRun{background-image:url('/assets/enemies/face/tiger.png')}
 .game .supply.special .wagon::before,.game .supply.special .wagon::after{display:none}
 .modal:has(>.destiny){padding:10px;overflow-x:hidden;max-width:94vw;width:min(510px,94vw);box-sizing:border-box}
 .modal>.destiny{width:100%;padding:14px}

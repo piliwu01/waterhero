@@ -25,19 +25,16 @@ export function flame(t:number,i=0){
 }
 
 export function fireZone(ctx:CanvasRenderingContext2D,x:number,w:number,h:number,t:number,density:number){
-  const floor=ctx.createLinearGradient(0,h*.46,0,h);
-  floor.addColorStop(0,'#ff621000');
-  floor.addColorStop(.5,'#ed40154d');
-  floor.addColorStop(1,'#cf250000');
-  ctx.fillStyle=floor;
-  ctx.fillRect(x,h*.46,w,h*.54);
   const cols=Math.max(2,Math.ceil(w/(h*.23)));
   for(let j=0;j<2;j++){
     const count=cols+j,step=w/count;
     for(let i=0;i<count;i++){
-      const cx=x+(i+.5)*step,cy=h*(j ? .80 : .57);
+      const cx=x+(i+.5)*step,cy=h*((j ? .82 : .60)+.035*Math.sin(13*i+5*j));
+      const scale=.9+.19*Math.sin(4*i+2*j);
+      ctx.globalAlpha=.62;
+      stamp(ctx,'dust',cx,cy+step*.28,step*1.28,step*.55);
       ctx.globalAlpha=.89;
-      stamp(ctx,flame(t,i+j*2),cx,cy,step*1.08,Math.min(h*.23,step*1.14));
+      stamp(ctx,flame(t,i+j*2),cx,cy,step*1.18,Math.min(h*.26,step*1.25)*scale);
     }
   }
   for(let i=0;i<12*density;i++){
@@ -50,7 +47,7 @@ export function fireZone(ctx:CanvasRenderingContext2D,x:number,w:number,h:number
 export function cloudLayer(ctx:CanvasRenderingContext2D,w:number,h:number,t:number,storm:boolean,density:number){
   const rows=storm?1:density<.5?2:3;
   for(let i=0;i<rows;i++){
-    ctx.globalAlpha=storm ? .79 : .38;
+    ctx.globalAlpha=storm ? .79 : .58;
     for(let j=0;j<4;j++){
       const x=w*(((j*.44+i*.31+t/(22000+i*3000))%1.76)-.38);
       stamp(ctx,storm?'storm':'fog',x,h*(storm ? .07 : .37+i*.21+.04*Math.sin(j)),w*.66,h*(storm ? .46 : .44));

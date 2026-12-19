@@ -37,7 +37,7 @@ export function celebrate(id:string,queue:string[]=[]){
   const card=h('div',{class:'destiny reveal'},h('small',null,'星宿歸位　◆　永久覺醒'),
     h('div',{class:'spirit-emblem'},
       h('img',{alt:'',class:'spirit-mark',src:asset('assets/fx/skills/'+HERO_BY_ID[id].skill.id+'.png')}),
-      heroFace(id,'spirit-face')),h('h3',null,spirit.title+'・'+HERO_BY_ID[id].name),
+      heroFace(id,'spirit-face',true)),h('h3',null,spirit.title+'・'+HERO_BY_ID[id].name),
     h('p',null,spirit.desc),h('button',{class:'btn primary',onclick:()=>close()},'好漢歸隊'));
   card.style.setProperty('--ink','hsl('+spirit.hue+' 95% 72%)');
   const d=h('dialog',{style:'padding:0;border:0;background:transparent'},card);

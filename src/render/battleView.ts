@@ -1,5 +1,6 @@
-import { styleOf,paths,spirits } from '../core/awakening';
-import { burst,type Burst,drawStandard, insignia, tide, tiger } from './awakening';
+import { spirits } from '../core/awakening';
+import { tide } from './flood';
+import { drawStandard, tiger } from './awakening';
 import { cloudLayer, fireZone, flame, stamp, warmField } from './fieldArt';
 import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
@@ -11,7 +12,8 @@ import { FACTIONS } from '../data/factions';
 import { SIGILS } from '../data/sigils';
 import { SOLDIER_JOBS } from '../data/soldierJobs';
 import { HERO_BY_ID } from '../data/heroes';
-import { enemyArt, heroArt, loadImage } from '../ui/portrait';
+import { PixelCombat, sheets, projectile } from './pixelCombat';
+import { enemyArt, heroArt, evolvedArt, loadImage } from '../ui/portrait';
 import { friendlyVoice, hostileVoice } from '../data/voices';
 import { stopBank } from '../ui/wuxia';
 import { playHit, playStrike, playSwing, playBossCall } from '../ui/sfx';
@@ -49,11 +51,7 @@ const SZ = { troop: 21, hero: 22, enemy: 20, elite: 24, midBoss: 38, boss: 41 };
 /** 敵兵出招圖（Codex 畫的 public/assets/enemies/attack/；沒有就沿用站姿圖）。 */
 const enemyAttackArt = (id: string) => `assets/enemies/attack/${id}.png`;
 const attackArt = (heroId: string | null | undefined, faction: string) => (heroId ? `assets/heroes/attack/${heroId}.png` : `assets/soldiers/attack/${faction}.png`);
-/** 打擊火花（螢幕座標，拋物線）。 */
-interface Spark { x: number; y: number; vx: number; vy: number; born: number; life: number; color: string; size: number }
-/** 刀光弧。 */
-interface Slash { x: number; y: number; r: number; rot: number; born: number; color: string; heavy: boolean }
-/** 被打飛的敵人：倒下時往後飛、轉一下、淡出。 */
+const standing = (id:string, evolved?:boolean) => evolved ? evolvedArt(id,'idle') : heroArt(id);
 /** 播放中的招式特效。 */
 interface SkillFx { skillId: string; uid: number; target?: number; born: number; dur: number; big: boolean; tx: number; ty: number }
 interface Corpse { x: number; y: number; size: number; art: HTMLImageElement | null; color: string; label: string; born: number; boss: boolean }
@@ -125,8 +123,8 @@ export class BattleView {
   private lunge = new Map<number, number>();
   private knock = new Map<number, { t: number; dir: number; heavy: boolean }>();
   private shots: Shot[] = [];
-  private sparks: Spark[] = [];
-  private slashes: Slash[] = [];
+  private pixels: PixelCombat;
+  private lastHealth = new Map<number,number>();
   private corpses: Corpse[] = [];
   private skillFx: SkillFx[] = [];
   /** 每位武將上次播招式特效的時間（被動招式節流，避免每一刀都跳）。 */
@@ -186,7 +184,8 @@ export class BattleView {
   private selected: number | null = null;
   private downAt: { sx: number; sy: number } | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void, private quality = new AutoQuality()) {
+  constructor(private canvas: HTMLCanvasElement, private battle: Battle, private background: string, private onDone: () => void, private quality = AutoQuality.forDevice()) {
+    this.pixels = new PixelCombat(sheets[quality.initial]);
     this.ctx = canvas.getContext('2d')!;
     warmField();
     this.resize();
@@ -296,7 +295,7 @@ export class BattleView {
         }
         if (!this.entrance) {
           const events=this.battle.drainEvents();
-          for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId);
+          for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId,this.battle.masters.has(ev.heroId));
           const blocked=!!(this.battle.duel || this.battle.challenge || this.battle.rescue ||
             (!this.battle.done && this.show.active && this.canvas.parentElement?.querySelector('.bell-report:not([hidden]),.pair-cut:not([hidden])')));
           this.show.advance(elapsed*1000,blocked);
@@ -390,7 +389,7 @@ export class BattleView {
     const size = this.sizeOf(unit);
     if (Math.abs(sx - this.sxOf(unit)) > size * 0.4 || sy > y + this.unit * 3) return false;
     const path = 'def' in unit ? enemyArt(unit.def.id) :
-      unit.heroId ? heroArt(unit.heroId) : `assets/soldiers/${unit.faction}.png`;
+      unit.heroId ? standing(unit.heroId,unit.awakened) : `assets/soldiers/${unit.faction}.png`;
     return sy >= y - size * (1 - artTop(loadImage(path))) - this.unit;
   }
 
@@ -448,6 +447,11 @@ export class BattleView {
     }
     for (const ev of events) {
       if (ev.t === 'hit') {
+        if(ev.burnTick||ev.chainFrom!==undefined){
+          const prev=ev.burnTick?undefined:this.shots.slice().reverse().find(s=>s.born===now&&s.ev.fromUid===ev.fromUid&&s.ev.toUid===ev.chainFrom);
+          this.shots.push({x0:0,y0:0,side:ev.from,born:now,dur:prev?prev.dur+45/this.speed:0,ev,killed:false,melee:true});
+          continue;
+        }
         this.lunge.set(ev.fromUid, now);
         const from = ev.from === 'hero' ? this.battle.heroes.find((h) => h.uid === ev.fromUid) : this.battle.enemies.find((e) => e.uid === ev.fromUid);
         const range = !from ? 0 : 'def' in from ? from.def.range : from.range;
@@ -541,9 +545,10 @@ export class BattleView {
   private preloadFx() {
     if (this.fxPreloaded || !this.battle.heroes.length) return;
     this.fxPreloaded = true;
+    loadImage(this.pixels.sheet.atlas);
     for (const h of this.battle.heroes) if (h.heroId) loadImage(skillFxPath(this.battle.skillOf(h.heroId).id));
     for (const h of this.battle.heroes) {
-      if(h.heroId) warmScene(h.heroId);
+      if(h.heroId) warmScene(h.heroId,h.awakened);
       else loadImage(attackArt(h.heroId,h.faction));
     }
     for (const f of ['bu', 'ma', 'shui', 'jun']) loadImage(attackArt(undefined, f));
@@ -592,11 +597,10 @@ export class BattleView {
   }
 
   /** 打中的那一刻：閃白、擊退、刀光、火花、跳數字、音效。 */
-  private bursts:Burst[]=[];
   private impact(ev: HitEvent, now: number) {
     const t = this.targetOf(ev);
     if (!t) return;
-    const u = this.unit, size = this.sizeOf(t);
+    const size = this.sizeOf(t);
     const boss = 'def' in t && !!t.boss;
     const heroSide = ev.from === 'hero';
     const heavy = !!ev.crit || ev.dmg >= t.maxHp * 0.22 || (boss && ev.dmg >= 25);
@@ -606,22 +610,26 @@ export class BattleView {
     this.knock.set(ev.toUid, { t: now, dir: heroSide ? 1 : -1, heavy });
     const x = this.sxOf(t), y = this.syOf(t) - size * 0.45;
     const attacker = heroSide ? this.battle.heroes.find((h) => h.uid === ev.fromUid) : null;
-    const element=attacker&&styleOf(attacker);
-    if(element&&!this.calm&&this.bursts.length<10)this.bursts.push({key:element,x,y,size,born:now});
-    const color = element ? paths[element][2] : heroSide ? (ev.crit ? '#ffd23f' : attacker ? FACTIONS[attacker.faction].color : '#ffffff') : '#ff5a4a';
-    if (this.slashes.length < 24) this.slashes.push({ x, y, r: size * (heavy ? 0.55 : 0.4), rot: -1.2 + Math.random() * 0.9, born: now, color, heavy });
-    const n = Math.round((heavy ? 12 : 5) * this.quality.particles);
-    for (let i = 0; i < n && this.sparks.length < 180; i++) {
-      const ang = (heroSide ? 0 : Math.PI) + (Math.random() - 0.5) * 2.4;
-      const sp = (heavy ? 0.32 : 0.2) * (0.5 + Math.random());
-      this.sparks.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 0.12, born: now, life: 260 + Math.random() * 220, color: Math.random() < 0.4 ? '#ffffff' : color, size: u * (heavy ? 2 : 1.5) });
+    const foe = heroSide ? null : this.battle.enemies.find((e) => e.uid === ev.fromUid);
+    const source = attacker ?? foe;
+    if(!heroSide&&!('def' in t)&&!this.calm&&(this.battle.guardUntil>this.battle.time||
+      (t.awakened&&t.heroId&&spirits[t.heroId].power==='guard'))){
+      this.pixels.add('impacts/parry',x,y,size,now,240);
+    }else if(ev.chainFrom!==undefined&&!this.calm){
+      const anchor=this.battle.enemies.find(e=>e.uid===ev.chainFrom);
+      if(anchor)this.pixels.link(this.sxOf(anchor),this.syOf(anchor)-this.sizeOf(anchor)*.45,x,y,now);
+      this.pixels.add('lightning/zap-hit',x,y,size,now,240);
+    }else if(ev.burnTick){
+      if(!this.calm)this.pixels.add('status/burning',x,y,size,now,260);
+    }else{
+      this.pixels.hit(attacker??undefined,attacker?heroWeapon(attacker):foe?enemyWeapon(foe):'blade',
+        x,y,size,now,heavy,source?this.sxOf(source)>x:!heroSide);
     }
     this.addDamageNumber(t.uid, t.x, t.y, size, ev.dmg, !!ev.crit, heavy, heroSide, now);
     if (heavy) {
       this.hitStop(boss ? HIT_STOP.bossHit : HIT_STOP.crit, now);
     }
-    // 依出手者的兵器分聲：刀「鏘」、槍「刺」、拳棒「咚」、箭「咻噗」、法術「叮」、野獸「嘶咬」
-    const foe = heroSide ? null : this.battle.enemies.find((e) => e.uid === ev.fromUid);
+    if(ev.burnTick||ev.chainFrom!==undefined)return;
     if (attacker) {
       const w=heroWeapon(attacker);
       playStrike(w,heavy,false,friendlyVoice(attacker.heroId,attacker.soldierJob,w,attacker.faction));
@@ -634,7 +642,6 @@ export class BattleView {
 
   /** 倒下：敵人被打飛、我方化作殘影；魔王倒下要停久一點。 */
   private die(side: 'hero' | 'enemy', uid: number, now: number) {
-    const u = this.unit;
     if (side === 'hero') return;
     const e = this.battle.enemies.find((x) => x.uid === uid);
     if (!e) return;
@@ -642,11 +649,7 @@ export class BattleView {
     if (this.finish?.target.uid === uid) this.finish.impact = now;
     this.corpses.push({ x: this.sxOf(e), y: this.syOf(e), size, art: loadImage(enemyArt(e.def.id)), color: '#6d4c41', label: e.def.name.slice(0, 1), born: now, boss });
     const cx = this.sxOf(e), cy = this.syOf(e) - size * 0.4;
-    const count = Math.round((boss ? 40 : 10) * this.quality.particles);
-    for (let i = 0; i < count && this.sparks.length < 220; i++) {
-      const ang = Math.random() * Math.PI * 2, sp = (boss ? 0.45 : 0.22) * (0.4 + Math.random());
-      this.sparks.push({ x: cx, y: cy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 0.1, born: now, life: 300 + Math.random() * (boss ? 600 : 250), color: boss ? (i % 2 ? '#ffd23f' : '#ffffff') : (i % 3 ? '#f4e4c1' : '#ffd23f'), size: u * (boss ? 2.5 : 1.5) });
-    }
+    if(!this.calm)this.pixels.add(boss?'explosions/dirt-explosion':'spawn/poof',cx,cy,size*(boss?1.8:1.1),now,boss?720:360);
     if (boss) {
       this.killBanner = { text: `擊破 ${e.def.name}！`, mid: !!e.boss?.mid, at: now };
       this.hitStop(HIT_STOP.bossKill, now);
@@ -662,7 +665,7 @@ export class BattleView {
     const { ctx } = this, u = this.unit;
     // 箭
     this.shots = this.shots.filter((s) => {
-      const p = (now - s.born) / s.dur;
+      const p = s.dur ? (now - s.born) / s.dur : 1;
       const t = this.targetOf(s.ev);
       if (p >= 1 || !t) {
         this.impact(s.ev, now);
@@ -681,7 +684,10 @@ export class BattleView {
       ctx.translate(a.x,a.y);
       ctx.rotate(Math.atan2(a.y-b.y,a.x-b.x));
       const length=Math.max(26,Math.min(62,u*13));
-      stamp(ctx,'volley',-length*.42,0,length);
+      const archer=s.side==='hero'?this.battle.heroes.find(h=>h.uid===s.ev.fromUid):undefined;
+      const key=projectile(archer?.heroId??undefined,archer?heroWeapon(archer):'arrow');
+      if(loadImage(this.pixels.sheet.atlas))this.pixels.paint(ctx,key,-length*.4,0,length*1.35,p);
+      else stamp(ctx,'volley',-length*.42,0,length);
       ctx.restore();
       return true;
     });
@@ -705,28 +711,7 @@ export class BattleView {
       }
       ctx.restore();
     }
-    // 刀光
-    this.slashes = this.slashes.filter((s) => now - s.born < 200);
-    for (const s of this.slashes) {
-      const t = (now - s.born) / 200;
-      ctx.save();
-      ctx.globalAlpha=1-t*t;
-      ctx.translate(s.x,s.y);
-      ctx.rotate(s.rot+t*1.4);
-      stamp(ctx,'slash',0,0,s.r*(1.4+t));
-      stamp(ctx,'hit',0,0,s.r*(s.heavy?1.6:1)*(1-t*.5));
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-    // 火花
-    this.sparks = this.sparks.filter((p) => now - p.born < p.life);
-    for (const p of this.sparks) {
-      const dt = now - p.born, k = 1 - dt / p.life;
-      const x = p.x + p.vx * dt, y = p.y + p.vy * dt + 0.0006 * dt * dt;
-      ctx.globalAlpha = Math.min(1, k * 1.6);
-      stamp(ctx,'stars',x,y,Math.max(4,p.size*(1+k)));
-    }
-    ctx.globalAlpha = 1;
+    this.pixels.draw(ctx,now);
   }
 
   /**
@@ -1011,24 +996,24 @@ export class BattleView {
       const height = this.hgt;
       ctx.save();
       const t=this.calm?0:now;
-      if(b.incident==='flood')tide(ctx,this.w,height,t/1000);
+      if(b.incident==='flood')tide(ctx,this.pixels,this.w,height,b.time-b.incidentAt,b.incidentLeft,this.calm,this.quality.particles);
       else if(b.incident==='tigerRun')tiger(ctx,this.w,height,t/1000,!!b.treasure);
       else if (b.incident === 'fire') {
         const x=this.px(b.fireX-15);
         fireZone(ctx,x,this.px(b.fireX+15)-x,height,t,this.quality.particles);
       } else if (b.incident === 'fog') {
-        ctx.fillStyle='#e2f6ff55';
-        ctx.fillRect(0,0,this.w,height);
+        // 用疏密不同的雲霧保留遠山輪廓。
         cloudLayer(ctx,this.w,height,t,false,this.quality.particles);
       } else if (b.incident==='guest' && b.guest?.alive) {
         const x=this.sxOf(b.guest),y=this.syOf(b.guest),s=this.sizeOf(b.guest);
-        stamp(ctx,'circle',x,y-s*.1,s*1.45,s*.78);
+        this.pixels.paint(ctx,'holy/blessing',x,y-s*.5,s*1.65,this.calm ? .38:(t%1300)/1300,.8);
         stamp(ctx,'stars',x-s*.4,y-s*(.7+.15*Math.sin(t/280)),s*.32);
       } else if(b.incident==='raid'){
         const unit=b.enemies.find(e=>e.uid===b.raiderUid && e.alive);
         if(unit){
           const x=this.sxOf(unit),y=this.syOf(unit),s=this.sizeOf(unit);
           stamp(ctx,'flag',x+s*.32,y-s*.93,s*.52);
+          if(!this.calm&&b.time-b.incidentAt<.65)this.pixels.paint(ctx,'explosions/dirt-explosion',x,y-s*.24,s*1.25,(b.time-b.incidentAt)/.65,.8);
           ctx.globalAlpha=.75;
           stamp(ctx,'dust',x+s*(.45+.1*Math.sin(t/160)),y-s*.14,s*.93,s*.64);
         }
@@ -1043,17 +1028,24 @@ export class BattleView {
     for (const e of this.battle.enemies) {
       if (this.enemyVisible(e, now)) all.push({ y: this.syOf(e), draw: () => this.drawEnemy(e, now, labels) });
     }
+    this.pixels.reduced=this.calm;
+    this.pixels.limit=this.calm?6:Math.max(8,Math.round(24*this.quality.particles));
     for (const h of this.battle.heroes) all.push({ y: this.syOf(h), draw: () => this.drawHero(h, now, labels) });
     all.sort((a, b) => a.y - b.y).forEach((d) => d.draw());
-    for (const label of labels) label();
+    if(!this.calm&&!b.done&&b.incident==='flood'&&b.incidentLeft&&b.time-b.incidentAt<1.6){
+      let budget=Math.ceil(12*this.quality.particles);
+      for(const e of b.enemies){
+        if(!e.alive||e.boss||e.slowUntil<b.incidentAt+3)continue;
+        const x=this.sxOf(e),s=this.sizeOf(e);
+        const p=(b.time-b.incidentAt-x/this.w/1.22)/.68;
+        if(p<0||p>=1)continue;
+        this.pixels.paint(ctx,'water/splash',x,this.syOf(e)-s*.12,s*1.18,p,.95);
+        if(--budget===0)break;
+      }
+    }
     this.preloadFx();
     this.drawFx(now);
-    if(this.bursts.length)this.bursts=this.bursts.filter(f=>{
-      const age=(now-f.born)/350;
-      if(age>=1)return false;
-      burst(ctx,f,age);
-      return true;
-    });
+    for (const label of labels) label();
     this.drawSkillFxAll(now);
     this.drawWeather(now);
     if (this.quality.level === 0) this.drawGrade();
@@ -1105,7 +1097,7 @@ export class BattleView {
       ctx.textBaseline = 'middle';
       ctx.fillText(banner, this.w - tw - 8 + 10 * f, by + 12 * f);
     }
-    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.battle.setup.collection?.wearing[this.show.id],this.quality.particles);
+    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.battle.setup.collection?.wearing[this.show.id],this.quality.particles,this.battle.masters.has(this.show.id));
   }
 
   /**
@@ -1148,7 +1140,7 @@ export class BattleView {
     const unit = h ?? e;
     if (!unit) return null;
     const size = this.sizeOf(unit);
-    const art = h ? loadImage(h.heroId ? heroArt(h.heroId) : `assets/soldiers/${h.faction}.png`) : loadImage(enemyArt(e!.def.id));
+    const art = h ? loadImage(h.heroId ? standing(h.heroId,h.awakened) : `assets/soldiers/${h.faction}.png`) : loadImage(enemyArt(e!.def.id));
     const foot = this.syOf(unit);
     // 魔王的血條在畫面上方，數字就從魔王頭頂跳
     return { x: this.sxOf(unit), y: foot - size * (1 - artTop(art)) - this.unit * 2, gx: unit.x, gy: unit.y };
@@ -1465,7 +1457,7 @@ export class BattleView {
     bx = Math.max(4, Math.min(this.w - bw - 4, bx));
     by = Math.max(4, Math.min(this.hgt - bh - 4, by));
     // 選取記號：頭頂小三角
-    const img = hero ? loadImage(hero.heroId ? heroArt(hero.heroId) : `assets/soldiers/${hero.faction}.png`) : loadImage(enemyArt(foe!.def.id));
+    const img = hero ? loadImage(hero.heroId ? standing(hero.heroId,hero.awakened) : `assets/soldiers/${hero.faction}.png`) : loadImage(enemyArt(foe!.def.id));
     const mx = Math.round(ux), my = Math.round(uy - size * (1 - artTop(img)) - Math.max(u * 6, size * 0.34) / 4 - u * 2);
     ctx.fillStyle = '#ffe08a';
     ctx.beginPath();
@@ -1737,9 +1729,9 @@ export class BattleView {
   private flashOf(uid: number, now: number) {
     const k = this.knock.get(uid), at = this.flash.get(uid);
     if (at === undefined) return 0;
-    const hold = k?.heavy && k.t === at ? 80 : 50, fade = 90, t = now - at;
+    const hold = k?.heavy && k.t === at ? 45 : 25, fade = 85, t = now - at;
     if (t < 0 || t >= hold + fade) return 0;
-    return t < hold ? 0.95 : 0.95 * (1 - (t - hold) / fade);
+    return (this.calm ? .18 : .56) * (t < hold ? 1 : 1 - (t - hold) / fade);
   }
 
   /** 挨打：瞬間往後彈開再緩緩回位，同時壓扁（只影響畫面，不改戰鬥位置）。 */
@@ -1894,17 +1886,19 @@ export class BattleView {
       }
     }
     const label = hero ? hero.name.slice(-1) : FACTIONS[h.faction].short;
-    const art = hero ? loadImage(heroArt(hero.id)) : loadImage(`assets/soldiers/${h.faction}.png`);
-    const strikeArt = ps.attack && h.alive ? loadImage(attackArt(hero?.id, h.faction)) : null;
+    const art = hero ? loadImage(standing(hero.id,h.awakened),h.awakened?heroArt(hero.id):undefined) : loadImage(`assets/soldiers/${h.faction}.png`);
+    const strikeArt = ps.attack && h.alive ? (hero&&h.awakened?loadImage(evolvedArt(hero.id,'attack'),attackArt(hero.id,h.faction))??art:loadImage(attackArt(hero?.id,h.faction))) : null;
     if (h.alive) this.feet.set(h.uid, { x, y: y + bob, size, lift: bob, art: strikeArt ?? art, flipped: left, alpha: 0.32 });
-    const look = hero && this.battle.setup.collection?.wearing[hero.id];
+    const look = hero && !h.awakened && this.battle.setup.collection?.wearing[hero.id];
     const ctx = this.ctx;
     if(h.alive){
-      insignia(ctx,x,y,size,h,this.calm?0:now/1000);
-      if(this.battle.time<this.battle.immuneUntil){
-        ctx.save();ctx.strokeStyle='#ffe78e';ctx.lineWidth=3;ctx.beginPath();
-        ctx.arc(x,y-size*.43,size*.55,0,Math.PI*2);ctx.stroke();ctx.restore();
+      if(this.quality.level<2)this.pixels.mantle(ctx,h,x,y,size,now,this.calm);
+      if(this.battle.time<this.battle.immuneUntil)
+        this.pixels.paint(ctx,'holy/divine-shield',x,y-size*.45,size*1.4,this.calm ? .3 : (now%950)/950,.72);
+      if(!this.calm&&h.hp>(this.lastHealth.get(h.uid)??h.hp)){
+        this.pixels.add('nature/healing-bloom jade',x,y-size*.42,size*1.45,now,620);
       }
+      this.lastHealth.set(h.uid,h.hp);
       if(h.heroId&&h.awakened&&this.battle.time-h.bornAt<1.45&&!this.deploy){
         ctx.save();ctx.textAlign='center';ctx.font='bold '+Math.max(14,Math.round(size*.18))+'px '+SERIF;
         ctx.strokeStyle='#291b12';ctx.lineWidth=4;ctx.fillStyle='#ffe486';
@@ -1914,33 +1908,8 @@ export class BattleView {
     }
     if (look && look !== 'plain') {
       ctx.save();
-      const awakened = look === 'heaven' || look === 'monk';
-      const age = this.battle.time-h.bornAt;
-      const color = look === 'monk' ? '#eaa6ff' : look === 'rare' ? '#7bffff' : look === 'drunk' ? '#ff916e' : '#ffd35c';
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(1,size/48);
-      if (awakened) {
-        // 像素羽翼隨入場展開，保留名字與血條的空間。
-        const pixel = Math.max(1,Math.round(size/34));
-        const spread = this.calm ? 1 : Math.min(1,age*2.5);
-        for (const side of [-1,1]) for (let row=0;row<4;row++) {
-          for (let i=0;i<10-row*2;i++) {
-            const ax = x+side*(6+i*spread)*pixel, ay=y-(12+Math.floor(i*.9)-row*2)*pixel;
-            ctx.fillStyle = i%3 ? color : '#fff5cc';
-            ctx.fillRect(Math.round(ax),Math.round(ay),pixel,pixel*2);
-          }
-        }
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(x,y-size*.5,size*.36,0,Math.PI*2);
-        ctx.stroke();
-        for(let i=0;i<8;i++) {
-          const a=i*Math.PI/4 + (this.calm ? 0 : age*.55);
-          const r=size*(.41+(!this.calm && age<1 ? (1-age)*.42 : 0));
-          ctx.fillRect(x+r*Math.cos(a)-2,y-size*.5+r*Math.sin(a)-2,4,4);
-        }
-      }
+      if(look==='heaven'||look==='monk')
+        this.pixels.paint(ctx,'holy/blessing',x,y-size*.55,size*1.5,this.calm ? .25 : (now%1200)/1200,.65);
       ctx.filter = looks[look][1];
     }
     this.drawSprite(x, y, size, { color: FACTIONS[h.faction].color, label, art: strikeArt ?? art, flipped: left, flashed: this.flashOf(h.uid, now), ghost, squash: k.squash, glow: this.dragUid === h.uid, rot: ps.rot, sx: ps.sx, sy: ps.sy, smear: ps.smear });
@@ -2043,6 +2012,11 @@ export class BattleView {
     }
     this.drawSprite(x, y, size, { color, label: e.def.name.slice(0, 1), art, flipped: left, flashed: this.flashOf(e.uid, now), squash: k.squash * heavyBody, rot: ps.rot * (e.boss ? 0.5 : 1), sx: ps.sx, sy: ps.sy, smear: ps.smear });
     if(e===this.battle.enraged) this.ctx.restore();
+    if(e.alive&&!this.calm){
+      if(e.ember?.left||e.burn?.left)this.pixels.paint(this.ctx,'status/burning',x,y-size*.48,size,(now%800)/800,.8);
+      if((e.frozenUntil??0)>this.battle.time)
+        this.pixels.paint(this.ctx,'ice/ice-crystal',x,y-size*.32,size*.94,.4,.72);
+    }
     const ground = this.syOf(e);
     // 魔王的血條改在畫面上方（drawBossBar），頭頂不再畫小血條
     if (!e.boss) {

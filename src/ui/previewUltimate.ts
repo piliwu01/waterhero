@@ -7,7 +7,7 @@ import { h } from './dom';
 import { stopBank } from './wuxia';
 import { playSignature, warmStrikes } from './sfx';
 
-export function previewUltimate(heroId:string,look?:Look){
+export function previewUltimate(heroId:string,look?:Look,evolved=false){
   const id=heroId as SceneId;
   const [quote,,motif,notes]=SCENES[id];
   const title=HERO_BY_ID[id].name+' ・ '+ULTIMATES[id].name;
@@ -18,7 +18,7 @@ export function previewUltimate(heroId:string,look?:Look){
     canvas,h('footer',null,h('button',{class:'btn',onclick:play},'再看一次'),
     h('button',{class:'btn primary',onclick:()=>dialog.close()},'關閉')));
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  warmScene(id);
+  warmScene(id,evolved);
   let raf=0;
   let generation=0;
   async function play(){
@@ -34,7 +34,7 @@ export function previewUltimate(heroId:string,look?:Look){
       const t=Math.max(0,(now-start)/1700);
       ctx.fillStyle='#201d2b';
       ctx.fillRect(0,0,canvas.width,canvas.height);
-      drawScene(ctx,canvas.width,canvas.height,id,Math.min(.79,t),calm,look);
+      drawScene(ctx,canvas.width,canvas.height,id,Math.min(.79,t),calm,look,1,evolved);
       if(t<1)raf=requestAnimationFrame(draw);
     }
     raf=requestAnimationFrame(draw);

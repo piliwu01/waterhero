@@ -58,3 +58,19 @@ it('升級後立即卡頓會延長下一次升級等待，低解析度裝置不�
   feed(q,34,200);
   expect(q.level).toBe(0);
 });
+
+it('裝置初始畫質只決定一套圖集，流暢度可繼續升降',()=>{
+  const device=(cores:number,memory?:number,touch=0)=>AutoQuality.forDevice({
+    hardwareConcurrency:cores,deviceMemory:memory,maxTouchPoints:touch
+  });
+  expect(device(8,8).level).toBe(0);
+  expect(device(4,8).level).toBe(1);
+  expect(device(8,4).level).toBe(1);
+  expect(device(8,undefined,5).level).toBe(1);
+  expect(device(2,8).level).toBe(2);
+  const weak=device(8,2);
+  expect(weak.level).toBe(2);
+  feed(weak,34,270);
+  expect(weak.level).toBe(1);
+  expect(weak.initial).toBe(2);
+});

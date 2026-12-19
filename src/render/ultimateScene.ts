@@ -3,14 +3,14 @@ import { SCENES, type SceneId, type Motif } from '../data/ultimateScenes';
 import { ULTIMATES } from '../data/ultimates';
 import { HERO_BY_ID } from '../data/heroes';
 import { looks, type Look } from '../core/collection';
-import { enemyArt, heroArt, loadImage } from '../ui/portrait';
+import { enemyArt, heroArt, evolvedArt, loadImage } from '../ui/portrait';
 import { playSignature } from '../ui/sfx';
 
 const attack=(id:string)=>'assets/heroes/attack/'+id+'.png';
-export function warmScene(id:string) {
+export function warmScene(id:string,evolved=false) {
   warmField();
-  loadImage(heroArt(id));
-  loadImage(attack(id));
+  loadImage(evolved?evolvedArt(id,'idle'):heroArt(id));
+  loadImage(evolved?evolvedArt(id,'attack'):attack(id));
   if(id==='wusong')loadImage(enemyArt('tiger'));
 }
 
@@ -22,10 +22,10 @@ export class UltimateShow {
   get active(){return this.queue.length>0}
   get playing(){return this.active && this.duration>0}
   get id(){return this.queue[0]}
-  enqueue(id:string){
+  enqueue(id:string,evolved=false){
     if(!Object.hasOwn(SCENES,id))return;
     this.queue.push(id as SceneId);
-    warmScene(id);
+    warmScene(id,evolved);
   }
   advance(ms:number,blocked:boolean){
     if(!this.active || blocked)return;
@@ -40,8 +40,8 @@ export class UltimateShow {
     this.duration=this.queue.length>1?1150:1480;
     playSignature(notes,motif,this.id,this.duration);
   }
-  draw(ctx:CanvasRenderingContext2D,w:number,h:number,look?:Look,density=1){
-    if(this.playing)drawScene(ctx,w,h,this.id,this.elapsed/this.duration,this.calm,look,density);
+  draw(ctx:CanvasRenderingContext2D,w:number,h:number,look?:Look,density=1,evolved=false){
+    if(this.playing)drawScene(ctx,w,h,this.id,this.elapsed/this.duration,this.calm,look,density,evolved);
   }
 }
 
@@ -89,7 +89,7 @@ function accents(c:Pen,m:Motif,t:number,seed:number,density:number){
   }
 }
 
-export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:boolean,look:Look='plain',density=1){
+export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:boolean,look:Look='plain',density=1,evolved=false){
   const [quote,color,motif,notes]=SCENES[id];
   const t=calm?.56:time;
   const enter=1-(1-Math.min(1,t/.23))**3;
@@ -125,11 +125,13 @@ export function drawScene(c:Pen,w:number,h:number,id:SceneId,time:number,calm:bo
   }
   c.restore();
 
-  const art=loadImage(attack(id))??loadImage(heroArt(id));
+  const art=evolved
+    ? loadImage(evolvedArt(id,'attack'),attack(id))??loadImage(evolvedArt(id,'idle'),heroArt(id))
+    : loadImage(attack(id))??loadImage(heroArt(id));
   if(art){
     const size=418;
     c.save();c.translate(222-(1-enter)*395,165);
-    if(look!=='plain') c.filter=looks[look][1];
+    if(!evolved&&look!=='plain') c.filter=looks[look][1];
     c.drawImage(art,-size/2,-size/2,size,size);
     c.restore();
   }

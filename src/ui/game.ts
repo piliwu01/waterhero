@@ -126,7 +126,7 @@ export class GameScreen {
   private timer = 0;
   private cinema: Cinema;
   private answered: { q: DrawnQuestion; choice: number | null; correct: boolean; silver: number; mult: number; lostStreak: number } | null = null;
-  private readonly quality = new AutoQuality();
+  private readonly quality = AutoQuality.forDevice();
   private view: BattleView | null = null;
   private spinning = false;
   /** 連環篇正在落下新格。 */
@@ -378,7 +378,7 @@ export class GameScreen {
       el.classList.add('cell-hero');
       el.style.setProperty('--fc', FACTIONS[c.faction].color);
       name = HERO_BY_ID[c.heroId].name;
-      el.append(heroFace(c.heroId, 'slot-hero'));
+      el.append(heroFace(c.heroId, 'slot-hero',awakened(this.captain,c.heroId)));
     } else if (c.kind === 'wild') {
       name = '帥旗';
       el.append(slotIcon('wild', h('span', { class: 'troop wild' }, '帥'), true));
@@ -710,7 +710,7 @@ export class GameScreen {
         this.update();
         if (r.needsMerge) this.openMerge();
         else if (r.pendingBranch.length || r.pendingPath) this.openBranch();
-      } }, heroToken(hero.id, { size: 'sm', star: copies ? starOf(copies) : undefined, face: true }),
+      } }, heroToken(hero.id, { size: 'sm', star: copies ? starOf(copies) : undefined, face: true, evolved:awakened(this.captain,hero.id) }),
         h('small', null, `${RAR[hero.rarity]}・💰${price}`), copies ? h('small', { class: 'dim' }, '已在隊上（升星）') : null));
     }
     close = modal(h('div', { class: 'merge' }, h('h3', null, '🏳 招安令：挑一位好漢'), h('p', { class: 'note' }, `目前有 💰${r.silver} 兩。已經在隊上的好漢會吸收升星，也可能得到印記。`), list,
@@ -834,8 +834,8 @@ export class GameScreen {
       const locked = r.locked.has(g.heroId);
       list.append(h('div', { class: `general-wrap${locked ? ' locked' : ''}` }, h('button', {
         class: `general${fresh ? ' fresh' : ''}`, title: `${sk.name}：${sk.desc}${starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? `\n🔥 絕技「${ULTIMATES[g.heroId].name}」：${ULTIMATES[g.heroId].desc}` : ''}（點一下看數值）`, 'aria-label': `${HERO_BY_ID[g.heroId].name}的詳細數值`,
-        onclick: () => openHeroCard(g.heroId, { collection:r.collection, copies: g.copies, starMult: r.has('xingxiu') ? 1.8 : C.army.starMult, usingAlt: r.altSkill.has(g.heroId), branchDecided: r.branchDecided.has(g.heroId) }),
-      }, heroToken(g.heroId, { size: 'sm', star: starOf(g.copies), face: true }), h('small', { class: `skill-tag${r.altSkill.has(g.heroId) ? ' alt' : ''}` }, sk.name+(r.paths[g.heroId]&&starOf(g.copies)>=3?'・'+paths[r.paths[g.heroId]][0]:'')+(awakened(this.captain,g.heroId)?'・覺':'')), starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? h('small', { class: 'skill-tag ult' }, `🔥${ULTIMATES[g.heroId].name}`) : null, this.sigilBadges(g.heroId)),
+        onclick: () => openHeroCard(g.heroId, { captain:this.captain, collection:r.collection, copies: g.copies, starMult: r.has('xingxiu') ? 1.8 : C.army.starMult, usingAlt: r.altSkill.has(g.heroId), branchDecided: r.branchDecided.has(g.heroId) }),
+      }, heroToken(g.heroId, { size: 'sm', star: starOf(g.copies), face: true, evolved:awakened(this.captain,g.heroId) }), h('small', { class: `skill-tag${r.altSkill.has(g.heroId) ? ' alt' : ''}` }, sk.name+(r.paths[g.heroId]&&starOf(g.copies)>=3?'・'+paths[r.paths[g.heroId]][0]:'')+(awakened(this.captain,g.heroId)?'・覺':'')), starOf(g.copies) >= 3 && ULTIMATES[g.heroId] ? h('small', { class: 'skill-tag ult' }, `🔥${ULTIMATES[g.heroId].name}`) : null, this.sigilBadges(g.heroId)),
         h('button', { class: `lock-btn${locked ? ' on' : ''}`, title: locked ? '已鎖定：不會被吸收（點一下解除）' : '鎖定主力，避免被吸收', 'aria-label': `${locked ? '解除鎖定' : '鎖定'}${HERO_BY_ID[g.heroId].name}`, onclick: (ev: Event) => {
           r.toggleLock(g.heroId);
           const btn = ev.currentTarget as HTMLElement;
@@ -975,7 +975,7 @@ export class GameScreen {
     };
     const close = modal(h('div', { class: 'branch' },
       h('h3', null, `${hero.name}升到 ★★！選一個招式`),
-      heroToken(id, { size: 'md', star: 2, face: true }),
+      heroToken(id, { size: 'md', star: 2, face: true, evolved:awakened(this.captain,id) }),
       h('p', { class: 'note' }, '選了就不能改，整卷有效。'),
       h('div', { class: 'branch-list' }, card(false), card(true)),
     ));
@@ -1005,6 +1005,9 @@ export class GameScreen {
     const r = this.run;
     const preview = new Battle({ collection:r.collection, generals: r.army.list(), spawns: [], scale: 1, buffs: emptyBuffs(), gateHp: r.gate, weaknessRevealed: false, weather: r.weather }, new Rng(1));
     for (let i = 0; i < 60; i++) preview.step(); // 讓武將走到待命線
+    preview.paths = r.paths;
+    preview.masters = new Set(Object.keys(spirits).filter(id=>awakened(this.captain,id)));
+    preview.empower();
     preview.events.length = 0;
     this.view = new BattleView(canvas, preview, this.volume.background, () => {}, this.quality);
     this.view.preview = r.phase === 'won' || r.phase === 'lost' ? null : this.wavePreview();
@@ -1221,7 +1224,7 @@ export class GameScreen {
               if (this.view) this.view.paused = false;
               if (r.pendingBranch.length || r.pendingPath) this.openBranch();
             }
-          } }, heroToken(id, { size: 'sm', star: starOf(r.army.copies.get(id) ?? 1), face: true }), locked ? h('small', null, '🔒 鎖定') : null, this.sigilBadges(id));
+          } }, heroToken(id, { size: 'sm', star: starOf(r.army.copies.get(id) ?? 1), face: true, evolved:awakened(this.captain,id) }), locked ? h('small', null, '🔒 鎖定') : null, this.sigilBadges(id));
         })),
       );
       if (from) body.append(h('button', { class: 'btn', onclick: () => { from = null; draw(); } }, '← 重選'));
@@ -1560,7 +1563,7 @@ export class GameScreen {
         return;
       }
       box.querySelector('.cap-call')?.remove();
-      const call=h('div',{class:'cap-call',role:'status'},id?heroFace(id,'cap-face'):null,line);
+      const call=h('div',{class:'cap-call',role:'status'},id?heroFace(id,'cap-face',awakened(this.captain,id)):null,line);
       box.append(call);
       setTimeout(()=>{
         call.remove();

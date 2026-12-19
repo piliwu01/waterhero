@@ -11,6 +11,7 @@ import { ULTIMATES } from '../data/ultimates';
 import { h, modal } from './dom';
 import { heroToken } from './portrait';
 import type { Captain } from '../core/captain';
+import { awakened } from '../core/awakening';
 import { awakeningPage } from './awakeningPage';
 
 const RARITY = { legend: '傳奇', elite: '精英', common: '普通' } as const;
@@ -43,6 +44,7 @@ const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 export function openHeroCard(heroId: string, opts: HeroCardOpts = {}) {
   const hero = HERO_BY_ID[heroId];
   const f = FACTIONS[hero.faction];
+  const evolved = awakened(opts.captain,heroId);
   const sm = opts.starMult ?? C.army.starMult;
   const star = opts.copies ? starOf(opts.copies) : 0;
   const stars = [1, 2, 3].map((s) => heroStats(heroId, s, sm));
@@ -88,16 +90,16 @@ export function openHeroCard(heroId: string, opts: HeroCardOpts = {}) {
     return h('div', { class: `hc-skill ult${opts.copies && on ? ' on' : ''}` },
       h('span', { class: 'tag' }, '★★★ 絕技（每波自動一次）'), h('b', null, u.name), state ? h('small', { class: 'state' }, state) : '',
       h('p', null, u.desc), h('p', { class: 'hc-story' }, `典故：${u.story}`),
-      !opts.copies ? h('button',{class:'btn primary',onclick:()=>previewUltimate(heroId,c?.wearing[heroId])},'試看絕技') : null);
+      !opts.copies ? h('button',{class:'btn primary',onclick:()=>previewUltimate(heroId,c?.wearing[heroId],evolved)},'試看絕技') : null);
   };
 
   const bonds = bondsOf(heroId);
   const c = opts.collection;
-  const token = heroToken(heroId, { size: 'lg', star: star || undefined, face: true });
+  const token = heroToken(heroId, { size: 'lg', star: star || undefined, face: true, evolved:!!opts.copies&&evolved });
   const closet = h('div',{class:'look-picker'});
   function dress() {
     const current = c?.wearing[heroId] ?? 'plain';
-    token.style.filter = looks[current][1];
+    token.style.filter = opts.copies&&evolved?'none':looks[current][1];
     const choices:Look[] = ['plain',...(c?.owned[heroId] ?? [])];
     if (choices.length>1 && c && opts.onChange) closet.replaceChildren(...choices.map(look=>h('button',{class:'btn',disabled:look===current,onclick:()=>{
       c.wearing[heroId]=look;

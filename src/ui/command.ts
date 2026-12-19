@@ -3,7 +3,7 @@ import type { Battle, Order } from '../core/battle';
 import type { Run } from '../core/run';
 import { HERO_BY_ID } from '../data/heroes';
 import { h, asset } from './dom';
-import { heroArt, enemyArt } from './portrait';
+import { heroArt, enemyArt, evolvedArt } from './portrait';
 import { playHit, rescueCue } from './sfx';
 import { coverMusic } from './music';
 import '../command.css';
@@ -60,7 +60,7 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     const hideCart = hide || (kind!=='cart'&&!special) || !!b.cartSilver || !!b.treasure;
     if(!hideCart&&special&&!cart.classList.contains('special')){
       cart.classList.add('special');
-      wagon.textContent=kind==='chest'?'🎁':'🐯';
+      wagon.classList.add(kind);
     }
     if (notice.hidden !== hide) notice.hidden = hide;
     if (cart.hidden !== hideCart) cart.hidden = hideCart;
@@ -101,12 +101,12 @@ export function openDuel(run: Run, resume: () => void) {
   const clock = h('b'), status = h('strong',{'aria-live':'polite'});
   const side = (src:string,name:string) => h('div',null,h('img',{src:asset(src),alt:''}),h('span',null,name));
   const stage = h('div',{class:'duel-stage'},
-    side(heroArt(hero.id),hero.name),status,side(enemyArt(foe.id),foe.name));
-  stage.querySelector('img')!.style.filter = looks[run.collection?.wearing[hero.id] ?? 'plain'][1];
+    side(d.hero.awakened?evolvedArt(hero.id,'idle'):heroArt(hero.id),hero.name),status,side(enemyArt(foe.id),foe.name));
+  if(!d.hero.awakened)stage.querySelector('img')!.style.filter = looks[run.collection?.wearing[hero.id] ?? 'plain'][1];
   const crowd = h('div',{class:'duel-crowd'});
   for (const u of [...b.heroes,...b.enemies].filter(u=>u.alive && u!==d.hero && u!==d.boss)) {
     const enemy = 'def' in u;
-    const src = enemy ? enemyArt(u.def.id) : u.heroId ? heroArt(u.heroId) : 'assets/soldiers/'+u.faction+'.png';
+    const src = enemy ? enemyArt(u.def.id) : u.heroId ? (u.awakened?evolvedArt(u.heroId,'idle'):heroArt(u.heroId)) : 'assets/soldiers/'+u.faction+'.png';
     crowd.append(h('img',{class:enemy?'foe':'ally',src:asset(src),alt:''}));
   }
   const body = h('div',{class:'duel-body'});

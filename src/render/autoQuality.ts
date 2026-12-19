@@ -6,7 +6,16 @@ const profiles = [
 ] as const;
 
 export class AutoQuality {
-  private index = 0;
+  private index: number;
+  // 圖集只選一次。幀率變化調整畫布與粒子，避免多份圖集滯留快取。
+  constructor(readonly initial: 0|1|2 = 0) { this.index = initial; }
+
+  static forDevice(device: Pick<Navigator,'hardwareConcurrency'|'maxTouchPoints'> & {deviceMemory?:number} = navigator) {
+    const {deviceMemory:gb=0,hardwareConcurrency:cores,maxTouchPoints:touch}=device;
+    if ((gb>0 && gb<=2) || (cores>0 && cores<=2)) return new AutoQuality(2);
+    if ((gb>0 && gb<=4) || (cores>0 && cores<=4) || (!gb && touch>0)) return new AutoQuality(1);
+    return new AutoQuality();
+  }
   private elapsed = 0;
   private frames = 0;
   private slow = 0;

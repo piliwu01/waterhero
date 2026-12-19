@@ -7,7 +7,8 @@ import { asset, h } from './dom';
 const cache = new Map<string, HTMLImageElement | null>();
 const missing = new Set<string>(); // 確定沒有圖的路徑，直接用色塊，避免閃一下空白
 
-export function loadImage(path: string): HTMLImageElement | null {
+export function loadImage(path: string, fallback?:string): HTMLImageElement | null {
+  if (fallback && missing.has(path)) return loadImage(fallback);
   if (cache.has(path)) return cache.get(path)!;
   const img = new Image();
   cache.set(path, null);
@@ -21,14 +22,15 @@ export const heroArt = (id: string) => `assets/heroes/${id}.png`;
 /** 只有頭部的小頭像（由 scripts/crop-heads.py 從全身圖裁出），拉霸格子用。 */
 export const heroHead = (id: string) => `assets/heroes/head/${id}.png`;
 /** 正面大頭像（Codex 畫的 public/assets/heroes/face），拉霸格子與絕技按鈕用；載入失敗退回側面頭像。 */
-export function heroFace(id: string, cls: string): HTMLImageElement {
-  const img = h('img', { class: cls, src: asset(`assets/heroes/face/${id}.png`), alt: '', draggable: 'false' }) as HTMLImageElement;
-  img.addEventListener('error', () => { img.src = heroHead(id); }, { once: true });
+export const evolvedArt=(id:string,pose:'idle'|'attack'|'face')=>'assets/awakened/'+pose+'/'+id+'.webp';
+export function heroFace(id: string, cls: string, evolved=false): HTMLImageElement {
+  const img = h('img', { class: cls, src: asset(evolved?evolvedArt(id,'face'):`assets/heroes/face/${id}.png`), alt: '', draggable: 'false' }) as HTMLImageElement;
+  img.addEventListener('error', () => { img.src = asset(heroHead(id)); }, { once: true });
   return img;
 }
 export const enemyArt = (id: string) => `assets/enemies/${id}.png`;
 
-export function heroToken(heroId: string, opts: { star?: number; size?: 'sm' | 'md' | 'lg'; off?: boolean; face?: boolean } = {}): HTMLElement {
+export function heroToken(heroId: string, opts: { star?: number; size?: 'sm' | 'md' | 'lg'; off?: boolean; face?: boolean; evolved?:boolean } = {}): HTMLElement {
   const hero = HERO_BY_ID[heroId];
   const f = FACTIONS[hero.faction];
   const el = h('div', { class: `token token-${opts.size ?? 'md'} rarity-${hero.rarity}${opts.off ? ' off' : ''}`, style: `--fc:${f.color}`, title: `${hero.name}（${f.name}）` });
@@ -37,7 +39,7 @@ export function heroToken(heroId: string, opts: { star?: number; size?: 'sm' | '
   if (missing.has(path)) el.append(char());
   else {
     // face＝正面大頭像（武將列用）；載入失敗退回全身圖
-    const img = h('img', { alt: hero.name, src: asset(opts.face ? `assets/heroes/face/${heroId}.png` : path), draggable: 'false' }) as HTMLImageElement;
+    const img = h('img', { alt: hero.name, src: asset(opts.evolved?evolvedArt(heroId,opts.face?'face':'idle'):opts.face ? `assets/heroes/face/${heroId}.png` : path), draggable: 'false' }) as HTMLImageElement;
     let fellBack = !opts.face;
     img.addEventListener('error', () => {
       if (!fellBack) { fellBack = true; img.src = asset(path); return; }

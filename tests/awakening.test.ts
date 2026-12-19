@@ -68,8 +68,22 @@ it.each(['frost','blaze','storm'] as Path[])('三星流派 %s 確實改變命中
   expect(styleOf(h)).toBe(key);
   h.star=2;expect(styleOf(h)).toBeUndefined();h.star=3;
   for(const e of b.enemies){e.x=h.x+4;e.y=h.y}
-  h.cd=0;b.drainEvents();b.step();
-  if(key==='storm')expect(b.events.filter(e=>e.t==='hit'&&e.from==='hero').length).toBeGreaterThan(1);
-  if(key==='frost')expect(b.enemies.some(e=>e.slowUntil>b.time)).toBe(true);
-  if(key==='blaze')expect(b.enemies.some(e=>e.ember)).toBe(true);
+  h.hits=2;h.cd=0;b.drainEvents();b.step();
+  if(key==='storm'){
+    const hits=b.events.filter(e=>e.t==='hit'&&e.from==='hero');
+    expect(hits.length).toBeGreaterThan(1);
+    const links=hits.filter(e=>e.t==='hit'&&e.chainFrom!==undefined);
+    expect(links.length).toBeGreaterThan(0);
+    expect(links[0]).toMatchObject({chainFrom:b.enemies[0].uid});
+  }
+  if(key==='frost'){
+    const frozen=b.enemies.find(e=>e.slowUntil>b.time)!;
+    expect(frozen.frozenUntil).toBeGreaterThan(b.time);
+    expect(frozen.frozenUntil).toBe(frozen.stunUntil);
+  }
+  if(key==='blaze'){
+    expect(b.enemies.some(e=>e.ember)).toBe(true);
+    for(let i=0;i<50;i++)b.step();
+    expect(b.events.some(e=>e.t==='hit'&&e.burnTick)).toBe(true);
+  }
 });
