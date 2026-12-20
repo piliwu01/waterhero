@@ -1,3 +1,4 @@
+import {task} from './mentor';
 import type {Order,Entry} from '../save/protocol';
 import {ledger} from './cloudDesk';
 import {scenery} from './taleArt';
@@ -121,6 +122,7 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
   }
   async function pull(n:1|10){
     if(a.tickets<n||!await commit({kind:'draw',count:n},()=>drawCards(a,n)))return;
+    task('draw');
     const best=a.last.reduce((x,y)=>tiers.indexOf(y.tier)>tiers.indexOf(x.tier)?y:x);
     const id=best.id as SceneId;
     const [line,,motif,notes]=SCENES[id];

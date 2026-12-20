@@ -35,7 +35,7 @@ export interface SoldierPosition {
 
 export type Order = 'assault' | 'guard' | 'heal';
 import { spirits, styleOf, type Path } from './awakening';
-export type Incident = 'tigerRun' | 'flood' | 'chest' | 'fire' | 'fog' | 'raid' | 'cart' | 'guest' | 'duel';
+export type Incident = 'possession' | 'flood' | 'chest' | 'fire' | 'fog' | 'raid' | 'cart' | 'guest' | 'duel';
 export interface BattleSetup {
   collection?: Collection;
   incidents?: true | Incident;
@@ -160,7 +160,7 @@ export type BattleEvent =
   /** 武將招式發動（畫面播放招式特效）：skillId＝目前使用的招式；active＝主動技或開戰光環，一定要播 */
   | { t: 'proc'; uid: number; skillId: string; name: string; target?: number; active?: boolean }
   /** ★★★ 絕技發動：畫面播放大字與特效；targets＝受影響的單位 */
-  | { t: 'ult'; uid: number; heroId: string; name: string; kind: UltKind; targets: number[]; raidPoint?: { x: number; y: number }; ally?: boolean }
+  | { t: 'ult'; evolved?:boolean; uid: number; heroId: string; name: string; kind: UltKind; targets: number[]; raidPoint?: { x: number; y: number }; ally?: boolean }
   | { t: 'spawn'; uid: number }
   | { t: 'summon'; uid: number; general: boolean; upgraded?: boolean };
 
@@ -208,12 +208,12 @@ export class Battle {
   rescueSpent=false;
   immuneUntil=0;
   treasure='';
-  private pulse=0;
+  possessed?: HeroUnit;
 
   empower(){
     for(const h of this.heroes) if(h.heroId){
       h.path=this.paths[h.heroId];
-      h.awakened=this.masters.has(h.heroId);
+      h.awakened=this.possessed===h||this.masters.has(h.heroId);
     }
   }
 
@@ -241,9 +241,7 @@ export class Battle {
 
   takeChance(){
     if(this.done||!this.incidentLeft||this.treasure)return;
-    if(this.incident==='tigerRun'){
-      if(++this.cartHits>=3)this.treasure='猛虎助戰';
-    }else if(this.incident==='chest'){
+    if(this.incident==='chest'){
       if(this.rng.chance(.5)){
         this.orders+=40;
         this.treasure='軍令 +40';
@@ -254,19 +252,20 @@ export class Battle {
     }
   }
 
-  private tigerTick(){
-    if(this.incident!=='tigerRun'||!this.incidentLeft||this.time<this.pulse)return;
-    this.pulse=this.time+1.35;
-    const h=this.heroes.find(u=>u.alive);
-    const e=this.enemies.find(u=>u.alive&&!this.charmed(u));
-    if(!h||!e)return;
-    this.damageEnemy(e,h.atk*(this.treasure?1.6:.6),h);
-    if(!this.treasure && this.time>=this.immuneUntil) h.hp=Math.max(1,h.hp-h.maxHp*.04);
+  private endPossession(){
+    const h=this.possessed;
+    if(!h)return;
+    h.awakened=this.masters.has(h.heroId!);
+    this.possessed=undefined;
   }
 
   get incidentLeft() {
-    const duration = this.incident==='tigerRun'||this.incident==='chest'||this.incident==='flood'?8:this.incident === 'cart' ? 7 : this.incident === 'fog' ? 8 : this.incident === 'fire' ? 6 : 3;
-    return this.incident ? Math.max(0, this.incidentAt + duration - this.time) : 0;
+    const kind=this.incident;
+    if(!kind||(kind==='possession'&&!this.possessed))return 0;
+    const duration=kind==='possession'?10:
+      kind==='chest'||kind==='flood'||kind==='fog'?8:
+      kind==='cart'?7:kind==='fire'?6:3;
+    return Math.max(0,this.incidentAt+duration-this.time);
   }
 
   canOrder(order: Order) {
@@ -365,7 +364,7 @@ export class Battle {
       const leader = boss?.boss ?? (pending && BOSSES[pending.id]);
       if (this.setup.incidents !== true) this.planned = this.setup.incidents;
       else if (leader && (!leader.mid || this.rng.chance(0.5))) this.planned = 'duel';
-      else this.planned = this.rng.pick(['fire','fog','raid','cart','guest','tigerRun','flood','chest'] as const);
+      else this.planned = this.rng.pick(['fire','fog','raid','cart','guest','possession','flood','chest'] as const);
     }
     if (this.openingCallPending || (this.planned === 'duel' && !boss)) return;
     if (this.planned !== 'duel' && this.time < 3) return;
@@ -380,6 +379,17 @@ export class Battle {
       this.incident = 'guest';
     }
     const front = Math.max(...this.heroes.filter(h => h.alive).map(h => h.x));
+    if(this.incident==='possession'){
+      const live=this.enemies.filter(e=>e.alive&&!this.charmed(e));
+      const candidates=this.heroes.filter(h=>h.alive&&h.heroId&&
+        (ULTIMATES[h.heroId].mode!=='charm'||live.some(e=>!e.boss)));
+      if(!candidates.length||!live.length){this.incident='chest';return}
+      const h=this.rng.pick(candidates);
+      this.possessed=h;
+      h.awakened=true;
+      this.castUlt(h,ULTIMATES[h.heroId!],live,true);
+      return;
+    }
     if(this.incident==='flood'){
       for(const e of this.enemies)if(e.alive&&!e.boss){
         e.x=Math.min(B.spawnX,e.x+15);
@@ -913,8 +923,10 @@ export class Battle {
     return live.filter((e) => Math.abs(e.x - h.x) <= r && (e.boss || Math.abs(e.y - h.y) <= 15));
   }
 
-  private castUlt(h: HeroUnit, u: Ultimate, live: EnemyUnit[]) {
-    h.ultDone = true;
+  private castUlt(h: HeroUnit, u: Ultimate, live: EnemyUnit[], fromPossession=false) {
+    // 附體贈送的絕技獨立於三星絕技。近戰技能可投向最近的敵人，避免開場空揮。
+    if(!fromPossession)h.ultDone = true;
+    const nearest=()=>live.filter(e=>e.alive).sort((a,b)=>this.gap(h,a)-this.gap(h,b))[0];
     const targets: number[] = [];
     let raidPoint: { x: number; y: number } | undefined;
     let ally = false;
@@ -925,9 +937,12 @@ export class Battle {
     };
     const P = u.power ?? 1;
     switch (u.mode) {
+      case 'firstStrike':
+        hit(nearest(),P);
+        break;
       case 'combo':
         for (let i = 0; i < (u.hits ?? 1); i++) {
-          const t = this.pickTarget(h);
+          const t = this.pickTarget(h)??(fromPossession?nearest():undefined);
           if (t) hit(t, P);
         }
         break;
@@ -937,14 +952,17 @@ export class Battle {
           targets.push(e.uid);
         }
         break;
-      case 'spin':
-        for (let i = 0; i < (u.hits ?? 1); i++) for (const e of this.around(h, live, 8)) hit(e, P);
+      case 'spin': {
+        const center=fromPossession&&!this.around(h,live,8).length?nearest():h;
+        for (let i = 0; i < (u.hits ?? 1); i++) for (const e of this.around(center, live, 8)) hit(e, P);
         break;
+      }
       case 'strongest':
         for (const e of this.strongest(live, 1)) hit(e, P);
         break;
       case 'charge':
         for (const e of live) if (e.x >= h.x - 3 && e.x - h.x <= 35 && this.sameRow(h, e)) hit(e, P);
+        if(fromPossession&&!targets.length)hit(nearest(),P);
         const limit = Math.min(B.spawnX - 5, ...live.filter(e => e.alive && this.sameRow(h, e)).map(e => e.x - B.frontGap));
         h.x = Math.max(h.x, Math.min(h.x + 10, limit));
         break;
@@ -1032,7 +1050,7 @@ export class Battle {
         for (const x of this.heroes) if (x.alive && (u.mode !== 'shuiAtk' || x.faction === 'shui')) targets.push(x.uid);
       }
     }
-    this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: u.name, kind: u.kind, targets: [...new Set(targets)], raidPoint, ally });
+    this.events.push({ t: 'ult', evolved:h.awakened, uid: h.uid, heroId: h.heroId!, name: u.name, kind: u.kind, targets: [...new Set(targets)], raidPoint, ally });
   }
 
   /** 兩個單位在畫面上的距離（以 x 格計）。頭目身形大，上下差距先扣掉一段。 */
@@ -1182,7 +1200,7 @@ export class Battle {
       const low=this.heroes.filter(u=>u.alive).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
       if(low)low.hp=Math.min(low.maxHp,low.hp+.1*low.maxHp);
     }
-    if (boost > 1) this.events.push({ t: 'ult', uid: h.uid, heroId: h.heroId!, name: ult!.name, kind: ult!.kind, targets: [target.uid] });
+    if (boost > 1) this.events.push({ t: 'ult', evolved:h.awakened, uid: h.uid, heroId: h.heroId!, name: ult!.name, kind: ult!.kind, targets: [target.uid] });
     // 招式特效：每次攻擊都會用到的招式（畫面會節流），或條件成立才發動的招式
     const tags = target.def.tags;
     const show =
@@ -1329,6 +1347,7 @@ export class Battle {
   step(dt = B.dt) {
     if (this.done || this.duel || this.challenge || this.rescue) return;
     this.time += dt;
+    if(this.possessed&&!this.incidentLeft)this.endPossession();
     // 開戰時：光環型招式（及時雨、智多星、立地太歲…）播一次特效
     if (!this.aurasShown) {
       this.aurasShown = true;
@@ -1352,7 +1371,7 @@ export class Battle {
     if (this.duel) return;
     this.triggerPair();
     this.burnZone();
-    this.tigerTick();
+
     // 敵兵：打得到我方就停下攻擊，否則朝最近的我軍衝過去
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1481,6 +1500,7 @@ export class Battle {
     } else return;
 
     this.done = true;
+    this.endPossession();
     this.bossRemaining = this.enemies.some(e => e.alive && e.boss && !e.boss.mid)
       || this.queue.some(q => BOSSES[q.id] && !BOSSES[q.id].mid);
     if (this.timedOut) {

@@ -188,6 +188,7 @@ async function main() {
       await page.waitForTimeout(1300);
       await shot('0封面');
       await page.locator('.title-start').click();
+      await page.locator('.mentor').getByText('略過全部').click();
       await page.locator('.captain-confirm').click();
       await page.locator('.map-volume').first().waitFor();
       const zoom = () => page.locator('.atlas-world').evaluate(el=>el.clientWidth/el.parentElement!.clientWidth);

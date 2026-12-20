@@ -1,6 +1,4 @@
-import { stamp } from './fieldArt';
 import { guardians, hues } from '../core/awakening';
-import { loadImage,enemyArt } from '../ui/portrait';
 
 type Pen=CanvasRenderingContext2D;
 export function drawStandard(c:Pen,id:number,w:number,h:number,t:number){
@@ -15,16 +13,4 @@ export function drawStandard(c:Pen,id:number,w:number,h:number,t:number){
   c.fillStyle='#ffecaf';c.textAlign='center';c.font='bold '+size+'px serif';
   Array.from(name).forEach((ch,i)=>c.fillText(ch,size*.8,size*(1+i*1.06)));
   c.restore();
-}
-
-export function tiger(c:Pen,w:number,h:number,t:number,tamed:boolean){
-  const art=loadImage(enemyArt('tiger'));
-  if(!art?.naturalWidth)return;
-  const s=Math.min(w*.2,h*.33);
-  c.save();c.translate(w*(.55+.22*Math.sin(t*2)),h*.71-s*.07*Math.abs(Math.sin(t*8)));
-  if(tamed)c.scale(-1,1);
-  stamp(c,'dust',s*.23,0,s*.88,s*.27);
-  if(tamed)stamp(c,'stars',0,-s*.84,s*.55,s*.35);
-  c.imageSmoothingEnabled=false;
-  c.drawImage(art,-s/2,-s,s,s);c.restore();
 }

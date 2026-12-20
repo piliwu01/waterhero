@@ -1,3 +1,4 @@
+import {installMentor} from './ui/mentor';
 import {CloudSync} from './save/cloud';
 import type {Credit} from './save/protocol';
 import { api, type PlayData } from './ui/account';
@@ -68,6 +69,7 @@ async function startGame(root:HTMLElement,play:PlayData) {
     return ok;
   };
 
+  installMentor(save,play.recordKey,persist);
   let game: GameScreen | null = null;
   let disposeMap: (() => void) | undefined;
   const showLobby = (journey?: Journey) => {

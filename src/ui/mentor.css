@@ -1,0 +1,40 @@
+/* 軍師的紙卷與戰場提示共用原有好漢立繪 */
+dialog.mentor,dialog.mentor-list,.mentor-tasks,button.mentor-help{font-family:system-ui,"Microsoft JhengHei",sans-serif}
+dialog.mentor[open]{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;background:none;border:none;overflow:hidden;color:#39200e;box-shadow:none}
+dialog.mentor::backdrop{background:transparent}
+dialog.mentor.no-focus{background:#031b21bd}
+dialog.mentor button.mentor-focus{position:absolute;margin:0;padding:0;border:3px solid #ffdc6c;border-radius:9px;background:#ffdf600a;box-shadow:0 0 0 300vmax #021621ba,0 0 17px #ffcd37,inset 0 0 8px #ffed7b88;cursor:pointer}
+.mentor-arrow{position:absolute;z-index:1;color:#ffda67;text-shadow:1px 2px 3px #3a1701;font:20px/1 sans-serif;pointer-events:none}
+.mentor [hidden]{display:none!important}
+.mentor article,dialog.mentor-list{background:linear-gradient(115deg,#ffefc4,#f9daa1);border:3px solid #9b5b27;border-radius:12px;outline:2px solid #ffda79;box-shadow:0 6px 30px #0009,inset 0 0 0 2px #ffe7a5;box-sizing:border-box;color:#35210e;line-height:1.5;text-align:left}
+.mentor article{position:absolute;left:50%;transform:translateX(-50%);width:min(430px,calc(100vw - 22px));overflow:auto;overscroll-behavior:contain;padding:14px 17px}
+.mentor header,.mentor-list header{display:flex;align-items:center;gap:12px}
+.mentor header img,.mentor-list header img{width:66px;height:66px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 1px #60301042)}
+.mentor header small{color:#814017;font-size:14px;font-weight:700}
+.mentor h2,.mentor-list h2{font-size:clamp(18px,4vw,23px);margin:0;color:#5d2414;font-weight:900;line-height:1.3}
+.mentor article p,.mentor-list p{font-size:17px;line-height:1.55;margin:8px 0 12px}
+.mentor footer{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.mentor footer button,.mentor-list button{font:inherit;font-weight:700;color:#723618;background:none;border:none;border-radius:6px;cursor:pointer;padding:6px;min-height:40px;font-size:14px}
+.mentor footer button:hover,.mentor-list button:hover{background:#81401719}
+.mentor footer .mentor-go,.mentor-list button.mentor-go,.atlas-region .mentor-tasks,button.mentor-help.mentor-help{background:linear-gradient(#21504c,#103030);border:2px solid #cc984d;box-shadow:0 2px 5px #14080380;color:#ffe4a0;font-weight:800;cursor:pointer}
+.mentor footer .mentor-go,.mentor-list .mentor-go{margin-left:auto;padding:7px 14px;font-size:16px}
+.mentor footer button.mentor-go:hover,.mentor-list .mentor-go:hover{background:#26584e}
+.atlas-region .mentor-tasks{position:absolute;top:8px;left:10px;z-index:5;font-size:15px;padding:8px 12px;border-radius:6px;min-height:40px}
+button.mentor-help.mentor-help{position:fixed;inset:38% 5px auto auto;margin:0;z-index:4000;width:38px;height:38px;min-height:0;min-width:0;padding:0;border-radius:50%;font:bold 22px/1 sans-serif;opacity:.94}
+dialog.mentor-list{width:min(430px,94vw);padding:18px;max-height:90dvh;overflow:auto}
+.mentor-list::backdrop{background:#061c23bf}
+.mentor-list header button{margin-left:auto}
+.mentor-list ol{padding:0;margin:12px 0;list-style:none}
+.mentor-list li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #a7774370}
+.mentor-list .earned{color:#065045;font-weight:700}
+.mentor-list strong{margin-left:auto}
+.mentor-list label,.mentor-list .mentor-go{display:block;margin-top:10px}
+.mentor-list input{width:18px;height:18px;accent-color:#135149;vertical-align:middle}
+.mentor-list .mentor-go{width:100%}
+@media(max-width:520px),(max-height:500px){
+  .mentor article{padding:10px}.mentor header img,.mentor-list header img{width:46px;height:46px}
+  .mentor article p,.mentor-list p{font-size:15px;margin:6px 0}
+  .mentor footer button{font-size:13px;padding:4px}.mentor footer .mentor-go{font-size:15px;padding:5px 9px}
+  .atlas-region .mentor-tasks{font-size:13px;padding:5px 9px}
+}
+html[data-teaching] .toast{visibility:hidden}

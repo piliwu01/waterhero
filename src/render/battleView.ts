@@ -1,6 +1,6 @@
 import { spirits } from '../core/awakening';
 import { tide } from './flood';
-import { drawStandard, tiger } from './awakening';
+import { drawStandard } from './awakening';
 import { cloudLayer, fireZone, flame, stamp, warmField } from './fieldArt';
 import { AutoQuality } from './autoQuality';
 import { UltimateShow, warmScene } from './ultimateScene';
@@ -262,12 +262,17 @@ export class BattleView {
     for (const hero of this.battle.heroes) {
       if (hero.alive && hero.heroId) this.arrivals.set(hero.uid, this.last);
     }
+    let lastGuideDraw=-Infinity;
     const loop = (now: number) => {
       const frameMs = now - this.last;
       const elapsed = Math.min(0.1, frameMs / 1000);
       if (elapsed >= 1 / 31) {
         this.last = now;
-        if (this.paused) {
+        const teaching=document.documentElement.hasAttribute('data-teaching');
+        if (this.paused || teaching) {
+          if(teaching&&!this.paused&&!this.show.active&&now-lastGuideDraw>200){
+            this.draw(now);lastGuideDraw=now;
+          }
           this.quality.reset();
           this.raf = requestAnimationFrame(loop);
           return;
@@ -296,7 +301,7 @@ export class BattleView {
         }
         if (!this.entrance) {
           const events=this.battle.drainEvents();
-          for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId,this.battle.masters.has(ev.heroId));
+          for(const ev of events) if(ev.t==='ult') this.show.enqueue(ev.heroId,ev.evolved);
           const blocked=!!(this.battle.duel || this.battle.challenge || this.battle.rescue ||
             (!this.battle.done && this.show.active && this.canvas.parentElement?.querySelector('.bell-report:not([hidden]),.pair-cut:not([hidden])')));
           this.show.advance(elapsed*1000,blocked);
@@ -998,7 +1003,6 @@ export class BattleView {
       ctx.save();
       const t=this.calm?0:now;
       if(b.incident==='flood')tide(ctx,this.pixels,this.w,height,b.time-b.incidentAt,b.incidentLeft,this.calm,this.quality.particles);
-      else if(b.incident==='tigerRun')tiger(ctx,this.w,height,t/1000,!!b.treasure);
       else if (b.incident === 'fire') {
         const x=this.px(b.fireX-15);
         fireZone(ctx,x,this.px(b.fireX+15)-x,height,t,this.quality.particles);
@@ -1098,7 +1102,7 @@ export class BattleView {
       ctx.textBaseline = 'middle';
       ctx.fillText(banner, this.w - tw - 8 + 10 * f, by + 12 * f);
     }
-    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.cardLooks[this.show.id]??this.battle.setup.collection?.wearing[this.show.id],this.quality.particles,this.battle.masters.has(this.show.id));
+    if(this.show.playing) this.show.draw(ctx,this.w,this.hgt,this.cardLooks[this.show.id]??this.battle.setup.collection?.wearing[this.show.id],this.quality.particles);
   }
 
   /**
@@ -1876,8 +1880,9 @@ export class BattleView {
         y -= u * travel;
       }
     }
-    if(h.heroId&&h.awakened&&h.alive&&!this.calm&&this.battle.time-h.bornAt<1.45){
-      const phase=(this.battle.time-h.bornAt)/1.45;
+    const awakeAt=this.battle.possessed===h?this.battle.incidentAt:h.bornAt;
+    if(h.heroId&&h.awakened&&h.alive&&!this.calm&&this.battle.time-awakeAt<1.45){
+      const phase=(this.battle.time-awakeAt)/1.45;
       const mark=loadImage(skillFxPath(HERO_BY_ID[h.heroId].skill.id));
       if(mark?.naturalWidth){
         const s=size*(1.1+phase*.65);

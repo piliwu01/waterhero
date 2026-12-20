@@ -15,16 +15,16 @@ export function warmScene(id:string,evolved=false) {
 }
 
 export class UltimateShow {
-  private queue:SceneId[]=[];
+  private queue:{id:SceneId;evolved:boolean}[]=[];
   private elapsed=0;
   private duration=0;
   constructor(private calm:boolean){}
   get active(){return this.queue.length>0}
   get playing(){return this.active && this.duration>0}
-  get id(){return this.queue[0]}
+  get id(){return this.queue[0]?.id}
   enqueue(id:string,evolved=false){
     if(!Object.hasOwn(SCENES,id))return;
-    this.queue.push(id as SceneId);
+    this.queue.push({id:id as SceneId,evolved});
     warmScene(id,evolved);
   }
   advance(ms:number,blocked:boolean){
@@ -40,8 +40,8 @@ export class UltimateShow {
     this.duration=this.queue.length>1?1150:1480;
     playSignature(notes,motif,this.id,this.duration);
   }
-  draw(ctx:CanvasRenderingContext2D,w:number,h:number,look?:Look,density=1,evolved=false){
-    if(this.playing)drawScene(ctx,w,h,this.id,this.elapsed/this.duration,this.calm,look,density,evolved);
+  draw(ctx:CanvasRenderingContext2D,w:number,h:number,look?:Look,density=1){
+    if(this.playing)drawScene(ctx,w,h,this.id,this.elapsed/this.duration,this.calm,look,density,this.queue[0].evolved);
   }
 }
 

@@ -1,3 +1,4 @@
+import {lessonClock} from './mentor';
 import { looks } from '../core/collection';
 import type { Battle, Order } from '../core/battle';
 import type { Run } from '../core/run';
@@ -56,12 +57,13 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
     controls.forEach(update=>update());
     const kind = b.incident;
     const hide = !kind || kind === 'duel' || !b.incidentLeft || b.done;
-    const special=kind==='chest'||kind==='tigerRun';
+    const special=kind==='chest';
     const hideCart = hide || (kind!=='cart'&&!special) || !!b.cartSilver || !!b.treasure;
     if(!hideCart&&special&&!cart.classList.contains('special')){
       cart.classList.add('special');
       wagon.classList.add(kind);
     }
+    notice.classList.toggle('possession',kind==='possession');
     if (notice.hidden !== hide) notice.hidden = hide;
     if (cart.hidden !== hideCart) cart.hidden = hideCart;
     if (notice.hidden || !kind) return;
@@ -78,13 +80,13 @@ export function commandBar(b: Battle, field: HTMLElement, box: HTMLElement) {
       guest:'天降神兵 · '+(b.guest?.heroId ? HERO_BY_ID[b.guest.heroId].name : '')+' 前來助戰',
       cart:b.cartSilver ? '截獲糧草 · 銀兩 +20' : '糧草車 · 點擊 3 次得 20 兩'+seconds,
       chest:b.treasure||'神秘寶箱・點開取寶'+seconds,
-      tigerRun:b.treasure||'猛虎傷敵我・點 3 次收服'+seconds,
+      possession:'天罡附體 · '+(b.possessed?.heroId?HERO_BY_ID[b.possessed.heroId].name:'')+seconds,
       flood:'洪水退敵・水軍傷害 +35%'+seconds,
       duel:'',
     }[kind];
     if (notice.textContent !== line) notice.textContent = line;
     if (!cart.hidden) {
-      const label = kind==='chest'?'開寶箱':kind==='tigerRun'?'收服 '+b.cartHits+'/3':'糧草車 '+b.cartHits+'/3';
+      const label = kind==='chest'?'開寶箱':'糧草車 '+b.cartHits+'/3';
       if(count.textContent!==label)count.textContent=label;
     }
   }
@@ -125,13 +127,13 @@ export function openDuel(run: Run, resume: () => void) {
   function ask() {
     const q = questions[d.count];
     let locked = false;
-    const deadline = performance.now()+30000;
+    const deadline = lessonClock()+30000;
     const buttons = q.options.map((o,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+o));
     function answer(i:number) {
       if (locked) return;
       locked = true;
       clearInterval(timer);
-      if (performance.now() >= deadline) i = -1;
+      if (lessonClock() >= deadline) i = -1;
       const correct = i === q.answer;
       if (!correct) run.wrongIds.push(q.id);
       b.duelAnswer(correct);
@@ -165,7 +167,7 @@ export function openDuel(run: Run, resume: () => void) {
     dialog.scrollTop = 0;
     clock.textContent = '30 秒';
     timer = window.setInterval(()=>{
-      const n = Math.ceil((deadline-performance.now())/1000);
+      const n = Math.ceil((deadline-lessonClock())/1000);
       if (n <= 0) answer(-1);
       else clock.textContent = n+' 秒';
     },150);
@@ -200,9 +202,9 @@ export function openChallenge(run:Run,resume:()=>void) {
   if(rescue)rescueCue();
   let beat=30;
   let locked=false;
-  const deadline=performance.now()+30000;
+  const deadline=lessonClock()+30000;
   const timer=window.setInterval(()=>{
-    const left=Math.ceil((deadline-performance.now())/1000);
+    const left=Math.ceil((deadline-lessonClock())/1000);
     if(rescue&&left>0&&beat!==left){beat=left;rescueCue()}
     if(left<=0) answer(-1);
     else clock.textContent=left+' 秒';
@@ -212,7 +214,7 @@ export function openChallenge(run:Run,resume:()=>void) {
     if(locked)return;
     locked=true;
     clearInterval(timer);
-    if(performance.now()>=deadline)i=-1;
+    if(lessonClock()>=deadline)i=-1;
     const correct=i===q.answer;
     if(!correct)run.wrongIds.push(q.id);
     if(rescue&&correct)rescueCue(true);

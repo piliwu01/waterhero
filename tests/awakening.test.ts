@@ -50,10 +50,61 @@ it('隱藏挑戰以整備正確率計算，不四捨五入',()=>{
   expect(hiddenReady(false,30,30)).toBe(false);
   expect(hiddenReady(true,0,0)).toBe(false);
 });
-it('猛虎點三次、寶箱只能取一次、洪水讓敵軍減速',()=>{
-  const b=battle('tigerRun');
-  b.takeChance();b.takeChance();expect(b.treasure).toBe('');
-  b.takeChance();expect(b.treasure).toBe('猛虎助戰');
+function possession(ids:string[],copies=1){
+  const b=new Battle({incidents:'possession',manualUlt:true,generals:ids.map(heroId=>({heroId,copies})),
+    spawns:[{enemy:'shield',count:3,gap:.1,delay:0}],scale:20,buffs:emptyBuffs(),gateHp:20,weaknessRevealed:false},new Rng(5));
+  b.time=3;
+  return b;
+}
+it.each(HEROES.map(h=>h.id))('天罡附體讓一星 %s 立即施放一次覺醒絕技',id=>{
+  const b=possession([id]);
+  b.step();
+  const h=b.heroes[0];
+  expect(b.possessed).toBe(h);
+  expect(h.awakened).toBe(true);
+  expect(h.star).toBe(1);
+  expect(b.incidentLeft).toBeCloseTo(10);
+  expect(b.masters.size).toBe(0);
+  const events=b.drainEvents().filter(e=>e.t==='ult');
+  expect(events).toMatchObject([{heroId:id,evolved:true}]);
+  if(!events[0].ally)expect(events[0].targets.length).toBeGreaterThan(0);
+  b.step();
+  expect(b.drainEvents().some(e=>e.t==='ult')).toBe(false);
+});
+it('附體只選一位存活武將，10 秒後還原，保留三星與永久覺醒',()=>{
+  for(const permanent of [false,true]){
+    const b=possession(['linchong','wusong'],20);
+    b.heroes[1].alive=false;
+    b.summonSoldier('bu');
+    if(permanent)b.masters.add('linchong');
+    b.empower();b.step();
+    expect(b.heroes.filter(h=>h.awakened)).toEqual([b.heroes[0]]);
+    expect(b.ultState('linchong')).toBe('ready');
+    b.time=b.incidentAt+9.9;b.step();
+    expect(b.heroes[0].awakened).toBe(true);
+    b.time=b.incidentAt+10;b.step();
+    expect(b.possessed).toBeUndefined();
+    expect(b.heroes[0].awakened).toBe(permanent);
+    expect(b.incidentLeft).toBe(0);
+    expect(b.castUltManual('linchong')).toBe(true);
+  }
+});
+it('天罡附體不重置已使用的絕技，提前結束也還原',()=>{
+  const b=possession(['linchong'],20);
+  b.heroes[0].ultDone=true;
+  b.step();
+  expect(b.ultState('linchong')).toBe('used');
+  expect(b.drainEvents().filter(e=>e.t==='ult')).toHaveLength(1);
+  b.heroes[0].alive=false;b.step();
+  expect(b.done).toBe(true);
+  expect(b.heroes[0].awakened).toBe(false);
+});
+it('僅剩小兵時改出寶箱',()=>{
+  const b=possession([]);b.summonSoldier('bu');b.step();
+  expect(b.incident).toBe('chest');
+  b.takeChance();expect(b.treasure).toBeTruthy();
+});
+it('寶箱只能取一次、洪水讓敵軍減速',()=>{
   const chest=battle('chest');
   chest.takeChance();const reward=chest.orders+chest.cartSilver;
   expect([25,40]).toContain(reward);

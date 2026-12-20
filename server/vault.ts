@@ -1,3 +1,4 @@
+import {awardGuide,mergeGuide} from '../src/core/onboarding';
 import {freshSave,type SaveData} from '../src/save/save';
 import {album,chooseSP,drawCards,earnAnswer,earnReview,exchange,milestone,solveTale,tiers,type Album} from '../src/core/recruit';
 import {RaidError} from '../src/core/raid';
@@ -84,7 +85,7 @@ function mergeProgress(s:SaveData,x:SaveData,k:string){
 function mergeCards(a:Album,b:Album){
   for(const [id,ts] of Object.entries(b.cards))a.cards[id]=union(a.cards[id],ts);
   for(const [id,ls] of Object.entries(b.skins))a.skins[id]=union(a.skins[id],ls);
-  a.tales=union(a.tales,b.tales);a.solved=union(a.solved,b.solved);a.claims=union(a.claims,b.claims);
+  a.tales=union(a.tales,b.tales);a.solved=union(a.solved,b.solved);a.claims=union(a.claims,b.claims.filter(x=>!x.startsWith('guide:')));
 }
 interface Profile extends Snapshot { migrated?:boolean;wave?:string;hits?:number;started?:boolean }
 type Row={payload:string;seq:number;rev:number};
@@ -195,7 +196,8 @@ export class Vault {
         validateLegacy(b);
         if(!p.migrated&&!p.started){
           const granted=a.tickets-10;
-          Object.assign(a,b);a.tickets+=granted;
+          const earned=a.claims.filter(x=>x.startsWith('guide:'));
+          Object.assign(a,b);a.tickets+=granted;a.claims=union(a.claims.filter(x=>!x.startsWith('guide:')),earned);
           log('舊機移轉・最後一批',!!a.last.length);
         }else{mergeCards(a,b);log('舊機補齊收藏')}
         p.migrated=true;
@@ -230,6 +232,10 @@ export class Vault {
         }
       }
       if(cmd.credits.length)p.started=true;
+      if(p.save.guides?.[key]||cmd.save.guides?.[key]){
+        next.guides={[key]:mergeGuide(p.save.guides?.[key],cmd.save.guides?.[key])};
+        awardGuide(next,key,a,log);
+      }
       p.save=next;p.revision++;
     }else if(cmd.op==='order'){
       applyOrder(p.save,key,cmd.order,log);p.started=true;

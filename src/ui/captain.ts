@@ -1,3 +1,4 @@
+import {task} from './mentor';
 import { awakened,spirits } from '../core/awakening';
 import { bannerRack, trialCard } from './awakening';
 import { bond, coats, createCaptain, dyes, hats, levels, rankOf, ranks, steps, swear, titles, type Captain } from '../core/captain';
@@ -73,7 +74,7 @@ export function captainBadge(ctx:LobbyCtx,region:HTMLElement){
       h('button',{class:'captain-confirm',onclick:()=>{
         const c=createCaptain(name.value,look.coat);
         book[recordKey]={...(old??c),name:c.name,coat:look.coat,dye:look.dye,hat:look.hat};
-        ctx.persist();refresh();d.close();
+        if(!task('captain'))ctx.persist();refresh();d.close();
       }},old?'保存行裝':'上梁山'));
     paint();
     d.showModal();

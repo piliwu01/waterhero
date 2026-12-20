@@ -1,3 +1,4 @@
+import {task,mentorTools} from './mentor';
 import {toast} from './dom';
 import type {CloudSync} from '../save/cloud';
 import type {Credit} from '../save/protocol';
@@ -84,11 +85,13 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   );
   map.mount();
   if(ctx.cloud)cloudTools(ctx.cloud,ctx.teacher,map.region,refresh);
+  mentorTools(map.region);
   captainBadge(ctx,map.region);
   return map.dispose;
 }
 
 function gallery({save, persist, recordKey}: LobbyCtx) {
+  task('gallery');
   const captain = save.captains?.[recordKey];
   const c = collection(save);
   const unlockAt = (id: string) => {

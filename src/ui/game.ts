@@ -1,3 +1,4 @@
+import {task,teaching} from './mentor';
 import {album,earnAnswer,milestone} from '../core/recruit';
 import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening';
 import { choosePath, celebrate, guardianButton } from './awakening';
@@ -60,7 +61,6 @@ export interface GameCtx {
 
 /** 肉球格子與腳印圖（Codex 畫）；用 CSS 變數帶路徑，才會跟著網站的 base 路徑走。 */
 const PAW_VARS = ['cell:paw-cell', 'hero:paw-cell-hero', 'lit:paw-cell-lit', 'print:paw-print'].map((p) => { const [k, f] = p.split(':'); return `--paw-${k}:url("${asset(`assets/ui/${f}.png`)}")`; }).join(';');
-const RULE_SEEN_KEY = 'waterhero.slotRuleSeen';
 const LINE_HINTS_KEY = 'waterhero.lineHintsOpen';
 
 /** 轉輪符號圖示（Codex 畫的像素圖）；圖片載入失敗就退回文字方塊。 */
@@ -245,6 +245,8 @@ export class GameScreen {
       this.cinema.mount(box,()=>this.doSpin());
     }
     const stage = h('div', { class: 'stage' }, left, h('div', { class: 'right' }, field, army));
+    this.el.dataset.phase=r.phase;
+    if(r.phase==='prep')this.el.dataset.arrange='prep';
     this.el.replaceChildren(hud, stage);
     this.fitField();
     if (r.phase === 'quiz') this.el.append(this.settlement ? this.settlementOverlay() : this.showsBounty ? this.bountyOverlay() : this.quizOverlay());
@@ -500,6 +502,7 @@ export class GameScreen {
     machine.append(h('div', { class: 'nudge-advice' },
       ...suggestions.map(({ col, factions }) => h('span', null, `⇩ 第 ${col + 1} 直行可連成${factions.map(facName).join('、')}`))));
 
+    if(prepping&&!this.spinning&&!this.cascading&&r.grid)this.el.dataset.arrange=r.collected?'deploy':'grid';
     const ctrl = h('div', { class: 'machine-ctrl' });
     if (this.spinning) {
       ctrl.append(h('button', { class: 'btn primary', disabled: true }, '轉動中…'));
@@ -706,6 +709,7 @@ export class GameScreen {
       const copies = r.army.copies.get(hero.id) ?? 0;
       list.append(h('button', { class: 'pick recruit-pick', disabled: r.silver < price, title: `${hero.skill.name}：${hero.skill.desc}`, onclick: () => {
         const sm = r.recruit(hero.id);
+        task('spin');
         close();
         toast(sm.isNew ? `🏳 ${hero.name} 受招安，加入梁山！` : `🏳 ${hero.name} 受招安，升到 ${'★'.repeat(starOf(sm.copies))}`, 2400);
         this.sigilToasts();
@@ -783,7 +787,7 @@ export class GameScreen {
   /** 打開圖示列的彈窗；body 會在買東西後重畫。 */
   private openDock(kind: 'shop' | 'books' | 'army' | 'rule') {
     if(kind==='rule')return this.showRules();
-    const wrap = h('div');
+    const wrap = h('div',{'data-dock':kind});
     let close = () => {};
     const draw = () => {
       const body = kind === 'shop' ? this.shopBody(draw) : kind === 'books' ? this.booksBody(() => close()) : this.armyBody();
@@ -1075,6 +1079,7 @@ export class GameScreen {
       let left = C.answerSeconds;
       const fill = timeBar.firstElementChild as HTMLElement;
       this.timer = window.setInterval(() => {
+        if(teaching())return;
         left--;
         timeText.textContent = `${left} 秒`;
         fill.style.width = `${(left / C.answerSeconds) * 100}%`;
@@ -1101,6 +1106,7 @@ export class GameScreen {
     clearInterval(this.timer);
     const q = this.run.currentQuestion!;
     const res = this.run.answer(choice);
+    if(choice!==null)task('answer');
     if(this.run.answers.length===1)this.creditWave=crypto.randomUUID();
     if(res.correct){
       const gained=earnAnswer(this.book,this.run.answers.length===5&&this.run.waveCorrect===5);
@@ -1297,13 +1303,6 @@ export class GameScreen {
   private startPrep() {
     this.run.finishQuiz();
     this.render();
-    // 規則說明只在第一次布陣自動跳出，之後按「❓ 玩法」再看
-    try {
-      if (!localStorage.getItem(RULE_SEEN_KEY)) {
-        localStorage.setItem(RULE_SEEN_KEY, '1');
-        this.openDock('rule');
-      }
-    } catch { /* 無痕模式等不能存就略過 */ }
   }
 
   private beginBattle() {
@@ -1319,6 +1318,7 @@ export class GameScreen {
     if (this.cascading) return;
     if (r.tianshuOffers.length) return this.openTianshu();
     const battle=r.startBattle();
+    if(battle.aliveCount)task('deploy');
     battle.paths=r.paths;
     battle.allowRescue=!r.rescueUsed;
     battle.banner=this.captain?.banner;
@@ -1468,6 +1468,7 @@ export class GameScreen {
 
   private afterCollect() {
     const r = this.run;
+    if(r.lastSummons.length||(r.lastOutcome?.soldiers.length??0)>r.overflowTroops)task('spin');
     if(r.phase!=='battle')for (const s of r.lastSummons) toast(s.isNew ? `🎉 ${HERO_BY_ID[s.heroId].name} 加入梁山！` : `⭐ ${HERO_BY_ID[s.heroId].name} 升到 ${'★'.repeat(starOf(s.copies))}`, 2200);
     if (r.bondUps.length || r.ultUps.length) { const ups = r.bondUps, ults = r.ultUps; r.ultUps = []; setTimeout(() => this.showBondUps(ups, ults), 60); } // 等下面的對話框先開，再決定要不要等
     this.sigilToasts();
@@ -1519,6 +1520,7 @@ export class GameScreen {
       }
       if(b.rescueSpent)r.rescueUsed=true;
       r.endBattle();
+      if(b.endReason==='cleared')task('win');
       const lost=b.breaches;
       if(r.endless){
         const records=this.ctx.save.siegeRecords??={};
