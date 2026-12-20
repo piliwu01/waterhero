@@ -2,6 +2,25 @@
 
 最後更新於 2026-12-20（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-20 吳用新手教學與天罡附體正式發布
+
+- 遊戲提交 `d6b0c9b`，Cloudflare Workers 版本 `bb7e2e5e-ccf2-4c46-9ecb-77b184630666`。下方兩項功能已合併發布。帳號、教學與新手任務存檔沿用既有綁定。
+- 發布前重跑 318 項測試、一般與線上建置，以及 390、1024、1366、1920 寬的新手流程與附體演出檢查，均通過。本機測試伺服器已關閉。
+- 正式站核對首頁、主程式、樣式、卡面與背景等 139 個檔案，均與本機相符。已確認教學與天罡附體文字在正式主程式中，舊事件 tigerRun 已移除。匿名讀取題庫回傳 403，雲端存檔與教師名單回傳 401。未以正式師生帳號操作或實測實體平板、全班負載。
+
+## 2026-12-20 吳用新手教學與任務 A＋B＋C＋D（發布前紀錄）
+
+- 37 組情境教學，依當前頁面顯示聚光框、指向箭頭與吳用頭像。從江山圖「新手任務」管理自動教學，右側「？」重看。單人戰鬥與計時答題在教學中暫停，全班討伐只在入房前導覽。
+- 7 項操作任務加全完成禮共 10 枚，獨立於初始招賢令。伺服器依帳號與領取紀錄去重，部分單人操作由客戶端回報。舊帳號可依寨主、通關與已抽卡紀錄補認。進度、略過與發獎說明見 README.md。
+- 本次未提交變更包括 src/core/onboarding.ts、src/ui/{mentor.ts,mentor.css,lessons.ts}、src/main.ts、src/save/{save,cloud}.ts、src/ui/{captain,command,game,lobby,recruit}.ts、src/render/battleView.ts、server/vault.ts、tests/onboarding.test.ts、scripts/{e2e.ts,check-mentor.mjs}、README.md、CLAUDE.md。另包含下方天罡附體尚未提交的改動。HEAD 1e91fb7，兩項功能都未推送或部署。
+- 318 項測試、一般及線上建置、git diff --check 通過。用 node --import tsx scripts/check-mentor.mjs 測試 Chrome，主流程檢查 390、1024、1366、1920 寬。含答題與戰鬥暫停、重看、略過、換裝置及師生導覽，使用本機測試名單、SQLite、模擬題庫狀態、固定首轉與快轉勝利。伺服器已關閉。未驗證正式師生帳號、實體平板或全班同時使用。
+
+## 2026-12-20 天罡附體取代猛虎出沒（發布前紀錄）
+
+- 每波隨機事件用「天罡附體」取代「猛虎出沒」。存活武將隨機一人獲得 10 秒覺醒，立即施放額外絕技。近戰可投向最近的敵人，索超立即重擊，吳用需有可倒戈的小兵。無合適對象改出寶箱。永久覺醒、三星絕技、天降神兵和猛虎魔王維持原規則。
+- 未提交檔案包含 src/core/battle.ts、src/render/{awakening,battleView,ultimateScene}.ts、src/ui/awakening.css、src/ui/{command,guide}.ts、tests/awakening.test.ts、README.md 和 CLAUDE.md。絕技佇列記錄施放當下的造型，避免提前結算讓特寫變回普通版。
+- npm.cmd test 共 315 項通過，build 及 build:online 通過。Chrome 以林沖測試附體特寫、戰場造型、提示與說明頁，390、1024、1366、1920 寬均通過。本機伺服器已關閉。尚未驗證實體平板與正式環境。HEAD 1e91fb7，本次尚未提交、推送或部署。
+
 ## 2026-12-20 跨裝置同步與教師獎勵 A＋B＋C 正式站已發布
 
 - 同帳號同步卡冊、招賢明細、保底、信物、名場面與既有存檔。江山圖顯示同步狀態。教師可查詢學生卡冊與紀錄、批次發放或補發。首次移轉、衝突和補發方式見 README.md。
