@@ -1,6 +1,14 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-19（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-20（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 2026-12-20 跨裝置同步與教師獎勵 A＋B＋C 正式站已發布
+
+- 同帳號同步卡冊、招賢明細、保底、信物、名場面與既有存檔。江山圖顯示同步狀態。教師可查詢學生卡冊與紀錄、批次發放或補發。首次移轉、衝突和補發方式見 README.md。
+- 本次變更包含 server/worker.ts、server/vault.ts、wrangler.jsonc、src/main.ts、src/save/{cloud,protocol}.ts、src/ui/{account,campaignMap,captain,cloudDesk,game,lobby,raid,recruit,siege}.ts、src/ui/cloudDesk.css、tests/{cloud.test,cloudFixture}.ts 及 README.md、CLAUDE.md。
+- npm.cmd test 通過 27 個檔案、286 項測試，build 與 build:online 通過。Wrangler dry-run 和本機 workerd SQLite 十連抽、重送、紀錄回讀通過。Chrome 模擬 390、1024、1366、1920 寬，測試帳號跨情境讀取、教師查詢、故意丟失抽卡與補發回覆後重試通過。測試伺服器已關閉。
+- 遊戲提交 91cceef，正式站於 2026-12-19 部署 Cloudflare Workers 版本 4cf2bda2-9e9a-45cf-8e4b-c71206b86cea，已綁定 PLAYERS、ROOMS 及 ACCOUNTS。12 月 20 日核對正式站首頁、程式、樣式與卡面等 139 個檔案，全部與本機建置相符。未登入讀取題庫回傳 403，存檔與教師名單均回傳 401。
+- 尚未使用正式師生帳號驗證名單與實體跨裝置同步，也未測全班負載。請先用原裝置登入移轉，舊版只保留最後一批抽卡明細。原始本機存檔可自行修改。
 
 ## 2026-12-19 聚義招賢 A＋B＋D 正式發布
 
