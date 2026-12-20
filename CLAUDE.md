@@ -2,6 +2,14 @@
 
 最後更新於 2026-12-20（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-20 梁山擂臺 B 已正式發布
+
+遊戲提交 `969f51c` 已推送 main，Cloudflare Workers 版本 `7d2df72e-cee4-4ad6-a926-98ebaa805966`。江山圖「梁山擂臺」提供同班編號、登錄／撤下防守、練習賽、正式抽題、6 對 6、伺服器重新結算及雙方各 10 場戰報。使用獨立的 PLAYERS 實例，沒有改動原存檔。未加入段位或發獎。限制與操作見 README.md。
+
+改動在 arena.html、src/arena/、src/ui/{lobby,campaignMap,portrait}.ts、src/ui/recruit.css、server/{worker,arena}.ts、vite.config.ts、tests/{cloudFixture,arena.test}.ts、scripts/check-arena.mjs 及 README、CLAUDE。依裝置選特效圖集，調節畫布與幀率，離場釋放角色背景，擂臺開啟時暫停江山圖重繪。
+
+320 項測試、一般與線上建置、Wrangler dry-run 通過。Chrome 390、1024、1366、1920 寬模擬師生系統中的兩名學生，低記憶體觸控設定連續 4 場、重播、練習與離場通過。本機 workerd SQLite 30 個模擬帳號並行通過。正式站 12 個檔案與本機一致，匿名擂臺與雲端回傳 401、題庫 403。正式前端搭配攔截 API 的模擬學生通過，正式帳號、實體平板連續試玩及真實全班負載尚待驗證。測試伺服器已關閉。
+
 ## 2026-12-20 梁山擂臺 B 兩軍交鋒（僅本機）
 
 老師擱置山寨經營，保留前版。直接開啟 `work/梁山擂臺試玩.html`。原始碼、打包與驗證在 `work/arena/`，執行 `node work/arena/build.mjs` 重新產生頁面和 game.js。沿用 Battle 及原美術、特寫、音效。12 將、4 兵種、3 支模擬隊、5 題練習、本機最近 10 場戰報與重播。未接正式名單、雲端與題庫。等老師試玩回饋。
