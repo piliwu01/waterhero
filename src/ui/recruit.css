@@ -143,3 +143,12 @@
  .rc-results:not(.solo) .rc-card em{font-size:10cqw}
 }
 @media(max-height:500px){.rc-line{bottom:4%}.rc-reveal button{top:6px;bottom:auto}}
+dialog.arena-shell[open]{position:fixed;inset:0;max-width:none;max-height:none;width:100vw;height:100dvh;border:none;margin:0;padding:0;background:#142325;overflow:hidden}
+.arena-shell iframe{width:100%;height:100%;border:none;display:block}
+.arena-shell>.btn{position:absolute;top:6px;left:6px}
+.atlas-lobby .atlas-dock .arena-open{color:#ffe1a0;background:#813525}
+.atlas-lobby .atlas-dock:has(.arena-open) button{padding-inline:clamp(2px,.56vw,12px)}
+@media(max-width:679px){
+ .atlas-lobby .atlas-dock:has(.arena-open){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}
+ .atlas-lobby .atlas-dock:has(.arena-open) button{min-width:0;flex-direction:column;padding:2px;font-size:clamp(11px,3vw,14px)}
+}

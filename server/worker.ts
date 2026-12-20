@@ -1,4 +1,5 @@
 import {Vault,ensure,type VaultStorage} from './vault';
+import {Arena,type ArenaInput} from './arena';
 import type {Command,Student} from '../src/save/protocol';
 import { MAX_BYTES, readBank, saveBank, validateBank, type Bank, type BankStorage } from './bank';
 import { act,createRoom,tick,RaidError,type Identity,type Input,type Room } from '../src/core/raid';
@@ -32,7 +33,7 @@ async function account(env:Env,req:Request,op:string,payload?:unknown) {
   const res=await env.ACCOUNTS.fetch(new Request('https://chinese-raid.internal/api/'+op,{
     method:op==='me'||op==='admin/users'?'GET':'POST',headers,body:op==='me'||op==='admin/users'?undefined:JSON.stringify(payload??{})
   }));
-  const body=await res.json() as {user?:Identity;error?:string;users?:{id:string;class_name:string;display_name:string;username:string}[]};
+  const body=await res.json() as {user?:Identity & {className?:string};error?:string;users?:{id:string;class_name:string;display_name:string;username:string}[]};
   if(!res.ok) throw new RaidError(body.error||'帳號服務暫時無法使用。',res.status);
   return {user:body.user,users:body.users,cookie:res.headers.get('set-cookie')};
 }
@@ -84,6 +85,7 @@ async function route(req:Request,env:Env) {
     return json({role:user?.role,mustChange:user?.mustChange},200,cookie);
   }
   if(op==='cloud')return cloud(req,env,body);
+  if(op==='arena')return arena(req,env,body);
   if(op==='play'){
     const {user}=await account(env,req,'me');
     if(!user?.id || !['teacher','student'].includes(user.role))throw new RaidError('請先登入。',401);
@@ -112,6 +114,9 @@ export class ClassRoom {
   private async bankRequest(req:Request){
     if(req.method==='GET'){
       const bank=this.snapshot??=readBank(this.state.storage)??{version:'builtin',questions:[]};
+      if(req.headers.get('x-arena-quiz')==='1'&&bank.version!=='builtin'){
+        return json({version:bank.version,questions:sampleQuiz(bank.questions)})
+      }
       // 整備與訂正只查答案，避免每一題都傳輸完整含圖題庫。
       if(req.headers.get('x-answers-only')==='1'&&bank.version!=='builtin'){
         return json({version:bank.version,questions:bank.questions.map(({id,answer})=>({id,answer}))});
@@ -196,6 +201,34 @@ async function playerKey(id:string){
   return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
 }
 
+function sampleQuiz(source:Question[]){
+  const pool=source.length<5?[...source,...chapterQuestions()]:[...source]
+  return Array.from({length:5},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+}
+async function arena(req:Request,env:Env,cmd:ArenaInput['cmd']){
+  const {user}=await account(env,req,'me')
+  ensure(user?.id&&!user.mustChange&&['student','teacher'].includes(user.role),'請重新登入。',401)
+  const actor=await playerKey(user.id)
+  ensure(actor===cmd.key,'已換帳號，請返回江山圖。',403)
+  const cls=user.className?.trim()
+  const group=user.role==='student'&&cls&&cls!=='未分班'?await playerKey('arena-class:'+cls):''
+  let quiz:Question[]|undefined
+  if(cmd.op==='start'){
+    const res=await shared(env).fetch(new Request('https://school.internal/bank',{headers:{'x-arena-quiz':'1'}}))
+    ensure(res.ok,'無法讀取題庫，請稍後再試。',503)
+    const bank=await res.json() as Bank
+    quiz=bank.version==='builtin'?sampleQuiz(questions):bank.questions
+    ensure(quiz?.length===5,'題庫暫時無法使用。',503)
+    if(cmd.target===0)return json({quiz})
+  }
+  ensure(env.PLAYERS,'擂臺暫時無法使用。',503)
+  const db=env.PLAYERS.get(env.PLAYERS.idFromName('waterhero-arena-v1'))
+  const response=await db.fetch(new Request('https://vault.internal/arena',{method:'POST',
+    body:JSON.stringify({actor,group,cmd,answers:quiz?.map(q=>q.answer)})}))
+  if(!response.ok||!quiz)return response
+  return json({...await response.json() as object,quiz})
+}
+
 async function cloud(req:Request,env:Env,cmd:Command){
   const {user}=await account(env,req,'me');
   ensure(user?.id&&!user.mustChange&&['student','teacher'].includes(user.role),'請重新登入。',401);
@@ -242,9 +275,14 @@ async function cloud(req:Request,env:Env,cmd:Command){
 
 export class PlayerVault {
   private vault:Vault;
-  constructor(state:{storage:VaultStorage}){this.vault=new Vault(state.storage)}
+  private arena?:Arena;
+  constructor(private state:{storage:VaultStorage}){this.vault=new Vault(state.storage)}
   async fetch(req:Request){
     try{
+      if(new URL(req.url).pathname==='/arena'){
+        this.arena??=new Arena(this.state.storage)
+        return json(this.arena.run(await req.json() as ArenaInput))
+      }
       const {actor,cmd}=await req.json() as {actor:string;cmd:Command};
       return json(this.vault.run(cmd,actor));
     }catch(e){return error(e)}

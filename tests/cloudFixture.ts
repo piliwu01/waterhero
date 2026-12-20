@@ -14,7 +14,7 @@ export function school(){
   const users=['a','b'].map((id,i)=>({id,username:'demo'+i,class_name:'測試班',display_name:'試玩'+(i+1)}));
   const serve=(id:string,req:Request)=>worker.fetch(req,{
     PLAYERS:{idFromName:n=>n,get:()=>vault},
-    ACCOUNTS:{fetch:async r=>Response.json(r.url.endsWith('/admin/users')?{users}:{user:id?{id,role:id==='t'?'teacher':'student'}:null})},
+    ACCOUNTS:{fetch:async r=>Response.json(r.url.endsWith('/admin/users')?{users}:{user:id?{id,role:id==='t'?'teacher':'student',className:id==='c'?'另一班':id==='u'?'':'測試班'}:null})},
     ASSETS:{fetch:async()=>new Response(null,{status:404})},
     ROOMS:{idFromName:n=>n,get:()=>({fetch:async()=>Response.json({version:'builtin'})})}
   });

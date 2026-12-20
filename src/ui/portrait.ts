@@ -7,12 +7,16 @@ import { asset, h } from './dom';
 const cache = new Map<string, HTMLImageElement | null>();
 const missing = new Set<string>(); // 確定沒有圖的路徑，直接用色塊，避免閃一下空白
 
+/** 擂臺獨立頁面離場後釋放角色與背景，保留共用特效圖集。 */
+export function releaseArenaArt(){
+  for(const path of cache.keys())if(/^assets\/(heroes|soldiers|bg)\//.test(path))cache.delete(path)
+}
 export function loadImage(path: string, fallback?:string): HTMLImageElement | null {
   if (fallback && missing.has(path)) return loadImage(fallback);
   if (cache.has(path)) return cache.get(path)!;
   const img = new Image();
   cache.set(path, null);
-  img.onload = () => cache.set(path, img);
+  img.onload = () => {if(cache.get(path)===null)cache.set(path,img)};
   img.onerror = () => missing.add(path);
   img.src = asset(path);
   return null;

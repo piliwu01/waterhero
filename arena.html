@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>梁山擂臺・兩軍交鋒</title>
+<style>
+@font-face{font-family:wh;src:url(/assets/fonts/wh-serif.woff2)}
+*{box-sizing:border-box}body{margin:0;color:#fff3d4;background:#142325;font:bold clamp(14px,1.35vw,21px)/1.4 "Microsoft JhengHei",sans-serif}
+body:before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,#081c27c9,#112b2a88 60%,#122020ea),url(/assets/bg/liangshan.png) center/cover;z-index:-1}
+button{cursor:pointer;color:inherit;font:inherit;background:linear-gradient(#385254,#182b31);border:1px solid #dcba7b;box-shadow:inset 0 0 0 2px #36231855,0 2px 0 #291911;border-radius:7px;padding:.46em .98em;touch-action:manipulation}
+button:enabled:hover{filter:brightness(1.2);transform:translateY(-1px)}button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:3px solid #fff1ac}.primary{background:linear-gradient(#ffe49b,#df963a);color:#421e11;border-color:#ffeab0;text-shadow:0 1px #ffe9b1}.red{background:linear-gradient(#b83c2e,#6c221c)}
+h1,h2,h3,.call{font-family:wh,serif;letter-spacing:.07em;margin:0;text-shadow:0 2px 3px #160c0a;color:#ffe1a4}h1{font-size:clamp(28px,3.5vw,58px)}h2{font-size:1.65em}small,.small{font-size:.82em;color:#efcf95}strong{color:#ffdc86}p{margin:.65em 0}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:.65em}
+header,footer{background:linear-gradient(110deg,#132528f7,#2a3635f5);padding:.7em 1.4em;border-bottom:3px double #b99753}
+header{min-height:4em}footer{border:0;border-top:3px double #b99753;justify-content:center;flex-wrap:wrap}
+#screen{width:min(95%,1450px);margin:auto;text-align:center}
+.title{margin:3vh 0}.title p{margin:.25em}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:2.1vw;margin:2vh auto 3.5vh}
+.card,.panel,dialog{background:linear-gradient(140deg,#283e3c,#101e22);border:3px double #dbb36b;box-shadow:0 5px 18px #07111399,0 0 0 3px #3e2619;border-radius:12px;overflow:hidden}
+.card{padding-bottom:1em}.card h2{font-size:1.45em}.card .row{padding:.7em 1em}
+.team{height:clamp(130px,25vh,320px);position:relative;background-size:cover;background-position:center;border-block:1px solid #856633;isolation:isolate;overflow:hidden}
+.team img{position:absolute;bottom:5%;height:78%;width:45%;object-fit:contain;filter:drop-shadow(2px 5px 2px #251a1aa1);left:-2%}
+.team img:nth-child(2){left:57%;transform:scaleX(-1)}.team img:last-child{left:24%;width:52%;bottom:0;height:94%}
+.card .primary{width:85%}.badge{border:1px solid #daa85b;border-radius:5px;background:#6d2b20;color:#ffe0aa;padding:.18em .6em;font-size:.85em}
+.panel{max-width:750px;margin:6vh auto;padding:1.6em}
+.panel button{margin:5px}.choice{display:block;width:98%;text-align:left;padding:.8em}
+.good{background:#276548!important}.bad{background:#862f28!important}
+dialog{color:#fff4d9;width:min(700px,93vw);padding:1.4em;overflow:auto;text-align:center}dialog::backdrop{background:#03151cbd}dialog button{margin:5px}
+#field{width:min(100vw,calc((100dvh - 10em)*2.286),1700px);margin:auto;position:relative;background:#253d37;min-width:63vw;box-shadow:0 0 25px #051210aa}
+canvas{width:100%;display:block;touch-action:none}
+#screen.play{width:100%;max-width:none}#notice{position:absolute;top:4%;left:50%;transform:translateX(-50%);background:#102325e8;padding:.4em 1em;border-radius:6px;border:1px solid #c49f5e;white-space:nowrap;pointer-events:none}
+#notice:empty{display:none}.troop{display:flex;align-items:center;gap:.2em;padding:.24em .5em;white-space:nowrap}
+.troop img,.order img{width:2.4em;height:2.4em;vertical-align:middle;object-fit:contain}.order{padding:.28em .65em}
+.picks{display:grid;grid-template-columns:repeat(4,1fr)}.picks button{padding:.4em}.picks img{display:block;margin:auto;width:4em;height:4em;object-fit:contain}
+.picks small{display:block}.hp{width:31%;text-align:left}.hp:last-child{text-align:right}.bar{height:.56em;background:#0d1414;border-radius:6px;overflow:hidden;margin-top:.25em}.bar div{height:100%;background:#60d9fc}.hp:last-child .bar div{background:#fd7460;margin-left:auto}
+#clock{color:#ffdf8b;font: bold 1.9em Georgia}
+table{width:100%;border-collapse:collapse;margin:1em auto}td,th{border-bottom:1px solid #ffffff30;padding:.3em}th{color:#e6c48e}
+@media(max-width:800px){header,footer{padding:.5em;gap:.35em}button{padding:.43em .6em}.card .row{padding:.5em}.card h2{font-size:1.25em}#field{width:100%}.picks{grid-template-columns:repeat(3,1fr)}.panel{padding:1em;margin:3vh auto}.troop img,.order img{width:1.8em;height:1.8em}}
+@media(max-width:650px) and (orientation:portrait){.cards{grid-template-columns:1fr;gap:18px}.card{padding-bottom:.7em}.team{height:135px}.title{margin:1em 0}.title p{font-size:13px}.hp{font-size:12px}.troop{width:29%;justify-content:center}#notice{font-size:11px}.order{font-size:12px}footer{padding:1em .3em}header{flex-wrap:wrap}.picks button{margin:3px}.call{font-size:1.1em}dialog{padding:1em}.play{margin-top:4vh!important}}
+@media(max-height:550px) and (orientation:landscape){body{font-size:12px}header{min-height:0;padding:.3em 1em}footer{padding:.35em}#field{width:min(100vw,calc((100dvh - 8.3em)*2.286));min-width:0}.title{margin:1vh 0}.team{height:25vh}.card p{margin:.25em}.troop img{width:1.7em;height:1.7em}.panel{margin:1vh auto;padding:.5em}.choice{padding:.4em}}
+.peer{display:flex;justify-content:space-between;align-items:center;padding:.6em;border-bottom:1px solid #665836;gap:.5em}
+.peer span{flex:1} .peer button{flex:none}.prompt{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}.panel img.question{max-width:100%;max-height:42vh}
+header{flex-wrap:wrap}header button{margin:2px}.title{margin:1.5vh auto}#sync{font-size:.9em;color:#ffd983}
+@media(max-width:650px){.peer{flex-wrap:wrap}.peer span{min-width:130px}.peer .small{font-size:.76em}}
+</style>
+<header></header><div id="screen"></div><dialog></dialog>
+<script type="module" src="/src/arena/game.js"></script></html>

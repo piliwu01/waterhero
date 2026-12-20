@@ -174,6 +174,7 @@ export function campaignMap(ctx: LobbyCtx, journey?: Journey) {
     const start=performance.now();
     const draw=(now:number)=>{
       if(!region.isConnected){observer.disconnect();return}
+      if(!travelling&&document.querySelector('.arena-shell[open]')){frame=requestAnimationFrame(draw);return}
       if(now-last<(travelling?32:90)){frame=requestAnimationFrame(draw);return}
       last=now;
       const t=Math.min(1,Math.max(0,(now-start)/1950));

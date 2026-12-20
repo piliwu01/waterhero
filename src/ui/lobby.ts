@@ -79,6 +79,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
         h('button', {onclick: () => wrongBook(save, ctx.questions,book,credit=>{ctx.persist(credit);refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
+        h('button',{class:'arena-open',onclick:()=>openArena(ctx.recordKey)},icon('battle'),'梁山擂臺'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
         h('button', {onclick: () => howTo()}, icon('rules'), '玩法說明')),
     ),
@@ -88,6 +89,21 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   mentorTools(map.region);
   captainBadge(ctx,map.region);
   return map.dispose;
+}
+
+function openArena(key:string){
+  const frame=h('iframe',{title:'梁山擂臺',src:asset('arena.html'),'data-player':key})
+  const shell=h('dialog',{class:'arena-shell'},frame)
+  shell.oncancel=e=>e.preventDefault()
+  const close=()=>{shell.close();shell.remove()}
+  frame.addEventListener('arena-exit',close,{once:true})
+  frame.addEventListener('arena-music',e=>coverMusic(shell,(e as CustomEvent).detail?'duel':null))
+  const fallback=h('button',{class:'btn',onclick:close},'返回江山圖')
+  shell.append(fallback)
+  frame.addEventListener('arena-ready',()=>fallback.remove(),{once:true})
+  document.body.append(shell)
+  coverMusic(shell,null)
+  shell.showModal()
 }
 
 function gallery({save, persist, recordKey}: LobbyCtx) {
