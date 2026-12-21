@@ -2,6 +2,16 @@
 
 最後更新於 2026-12-21（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
+## 2026-12-21 擂主榮耀與梁山奇境已正式部署
+
+擂臺維持 6 對 6 與原戰力。新增主將皇冠、紅袍、烈焰、金龍、黑金光環，挑戰前對峙、換主演出、失守通知、重播、反攻及同班週榜。梁山奇境為獨立 10 層分岔路線，使用現行題庫，每戰 3 題。3 位隨機好漢、24 種可疊加祕笈、商人、休息、奇遇、隱王與兩場關主戰。伺服器依帳號保存狀態，以版本號拒絕過期操作，雙端共用戰鬥規則。答題途中離開會重抽題組，戰鬥途中離開會重演同一場。
+
+改動在 server/{arena,realm,worker}.ts、src/arena/{game.js,glory.css}、src/realm/、src/core/battle.ts、src/render/battleView.ts、src/ui/{lobby.ts,recruit.css}、public/assets/realm/、tests/{arena.test,cloudFixture}.ts、scripts/play-realm.mjs、README.md 與 CLAUDE.md。雙擊本機 work/梁山試玩.cmd 可用模擬班級體驗，關閉 Chrome 試玩視窗會清空測試紀錄並停止服務。work/ 不提交。
+
+npm.cmd test 共 323 項通過，build、build:online 通過。Chrome 模擬觸控測試 scripts/check-arena.mjs 與 scripts/play-realm.mjs --check 通過，含 390、1024、1366、1920 寬度、4 場連戰、失守反攻、奇境戰中離場與選完祕笈後續玩。固定亂數的伺服器測試通過全部 10 層。尚未驗證實體平板、正式帳號跨裝置、真實班級與長期平衡。
+
+已部署遊戲提交 949ca11，Cloudflare Workers 版本 506093be-96a5-4f6b-af8b-2dcbb42fe726。發布前重跑 323 項測試、一般建置與正式建置均通過。正式站首頁、擂臺、程式、樣式及奇境美術共 14 個檔案與本機完全一致。未登入讀取奇境進度回傳 401。
+
 ## 2026-12-21 梁山三大擂臺、食物血條與全螢幕答題
 
 每班 3 位初代擂主，勝者接任並原陣守擂，每人限一臺。記錄守擂場次、連勝、最高連勝及任內稱號，可卸任。一般同班防守和練習賽分開。敵我頭頂及隊伍欄改用雞腿或魚乾。答題填滿遊戲視窗，長題和附圖可捲動。
