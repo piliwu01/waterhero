@@ -1,6 +1,14 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-20（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-21（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 2026-12-21 梁山三大擂臺、食物血條與全螢幕答題
+
+每班 3 位初代擂主，勝者接任並原陣守擂，每人限一臺。記錄守擂場次、連勝、最高連勝及任內稱號，可卸任。一般同班防守和練習賽分開。敵我頭頂及隊伍欄改用雞腿或魚乾。答題填滿遊戲視窗，長題和附圖可捲動。
+
+改動在 arena.html、src/arena/{game.js,duel.d.ts}、server/{arena,worker}.ts、scripts/check-arena.mjs、tests/arena.test.ts、README.md 和 CLAUDE.md。321 項測試、一般和線上建置、Wrangler dry-run、Chrome 模擬 390、1024、1366、1920 寬度與長題附圖通過。workerd 本機 30 個測試帳號搶同一臺，僅 1 位接任，其餘 29 場保留戰報。測試伺服器已關閉。尚未實測實體平板或真實全班。
+
+已推送遊戲提交 `69f27f3`，Cloudflare Workers 版本 `c768094e-69bc-418c-871e-19893681511c`。正式站首頁、擂臺、程式、樣式、血條與特效共 14 個檔案和本機一致，GitHub Pages 發布成功。未登入讀取擂臺與雲端回傳 401，題庫 403。Chrome 在正式站前端以本機模擬帳號與 API 驗證挑戰、戰報、雙方血條、4 種尺寸全螢幕答題、長題附圖和練習賽通過。未使用真實師生帳號。
 
 ## 2026-12-20 梁山擂臺 B 已正式發布
 
