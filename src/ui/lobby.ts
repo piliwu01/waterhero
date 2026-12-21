@@ -1,4 +1,5 @@
 import {task,mentorTools} from './mentor';
+import {api} from './account';
 import {toast} from './dom';
 import type {CloudSync} from '../save/cloud';
 import type {Credit} from '../save/protocol';
@@ -80,6 +81,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
         h('button',{class:'arena-open',onclick:()=>openArena(ctx.recordKey)},icon('battle'),'梁山擂臺'),
+        h('button',{class:'realm-open',onclick:()=>openArena(ctx.recordKey,true)},icon('tianshu'),'梁山奇境'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
         h('button', {onclick: () => howTo()}, icon('rules'), '玩法說明')),
     ),
@@ -88,11 +90,19 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   if(ctx.cloud)cloudTools(ctx.cloud,ctx.teacher,map.region,refresh);
   mentorTools(map.region);
   captainBadge(ctx,map.region);
+  if(ctx.cloud&&!ctx.teacher)void api<{lost:boolean}>('arena',{key:ctx.recordKey,op:'news'}).then(({lost})=>{
+    const button=root.querySelector('.arena-open')
+    if(lost&&button?.isConnected){
+      const notice=h('button',{class:'realm-alert',onclick:()=>{notice.remove();openArena(ctx.recordKey)}},'擂臺易主！查看戰報與反攻 ›')
+      button.addEventListener('click',()=>notice.remove(),{once:true})
+      root.append(notice)
+    }
+  }).catch(()=>{})
   return map.dispose;
 }
 
-function openArena(key:string){
-  const frame=h('iframe',{title:'梁山擂臺',src:asset('arena.html'),'data-player':key})
+function openArena(key:string,realm=false){
+  const frame=h('iframe',{'data-mode':realm?'realm':'arena',title:realm?'梁山奇境':'梁山擂臺',src:asset('arena.html'),'data-player':key})
   const shell=h('dialog',{class:'arena-shell'},frame)
   shell.oncancel=e=>e.preventDefault()
   const close=()=>{shell.close();shell.remove()}

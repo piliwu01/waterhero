@@ -83,6 +83,8 @@ export interface BattleSetup {
 
 /** 我方單位：武將（heroId 有值）或兵符召喚的小兵。 */
 export interface HeroUnit {
+  realmScale?:number;
+  realmArt?:'tiger'|'puppet';
   uid: number;
   heroId: string | null;
   faction: FactionId;

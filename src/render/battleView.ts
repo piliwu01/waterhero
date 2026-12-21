@@ -594,7 +594,7 @@ export class BattleView {
   private sizeOf(u: HeroUnit | EnemyUnit, scale = this.formationScale) {
     const unit = this.unit * scale;
     if ('def' in u) return unit * (u.boss ? (u.boss.mid ? SZ.midBoss : SZ.boss) : u.def.tags.includes('elite') ? SZ.elite : SZ.enemy);
-    return unit * (u.heroId ? SZ.hero : SZ.troop);
+    return unit * (u.heroId || u.realmArt ? SZ.hero : SZ.troop) * (u.realmScale ?? 1);
   }
 
   private hitStop(ms: number, now: number) {
@@ -1892,8 +1892,8 @@ export class BattleView {
       }
     }
     const label = hero ? hero.name.slice(-1) : FACTIONS[h.faction].short;
-    const art = hero ? loadImage(standing(hero.id,h.awakened),h.awakened?heroArt(hero.id):undefined) : loadImage(`assets/soldiers/${h.faction}.png`);
-    const strikeArt = ps.attack && h.alive ? (hero&&h.awakened?loadImage(evolvedArt(hero.id,'attack'),attackArt(hero.id,h.faction))??art:loadImage(attackArt(hero?.id,h.faction))) : null;
+    const art = h.realmArt ? loadImage(enemyArt(h.realmArt==='tiger'?'tiger':'shield')) : hero ? loadImage(standing(hero.id,h.awakened),h.awakened?heroArt(hero.id):undefined) : loadImage(`assets/soldiers/${h.faction}.png`);
+    const strikeArt = ps.attack && h.alive && !h.realmArt ? (hero&&h.awakened?loadImage(evolvedArt(hero.id,'attack'),attackArt(hero.id,h.faction))??art:loadImage(attackArt(hero?.id,h.faction))) : null;
     if (h.alive) this.feet.set(h.uid, { x, y: y + bob, size, lift: bob, art: strikeArt ?? art, flipped: left, alpha: 0.32 });
     const look = hero && !h.awakened && (this.cardLooks[hero.id]??this.battle.setup.collection?.wearing[hero.id]);
     const ctx = this.ctx;

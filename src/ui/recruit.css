@@ -152,3 +152,5 @@ dialog.arena-shell[open]{position:fixed;inset:0;max-width:none;max-height:none;w
  .atlas-lobby .atlas-dock:has(.arena-open){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}
  .atlas-lobby .atlas-dock:has(.arena-open) button{min-width:0;flex-direction:column;padding:2px;font-size:clamp(11px,3vw,14px)}
 }
+.atlas-lobby .atlas-dock .realm-open{background:#185459;color:#ffe29b}
+.realm-alert{position:fixed;z-index:8;top:14%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#81291b;border:2px solid #edbf6b;color:#fff2c7;font-weight:bold;border-radius:8px;padding:.6em 1em}

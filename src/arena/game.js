@@ -1,3 +1,4 @@
+import './glory.css'
 import {Duel,enemies,roster,title,formation,fraction,commands} from './duel'
 import {HERO_BY_ID as H} from '../data/heroes'
 import {ULTIMATES} from '../data/ultimates'
@@ -55,14 +56,37 @@ function editDefense(){
  data.ids=group.ids;data.pos=group.pos;prepare()
 }
 let attackDraft
+const insignia=i=>'<i class="regalia g'+i+'" style="background-position:'+i%3*50+'% '+Math.floor(i/3)*100+'%"></i>'
+function monarch(r,id=r.team.ids[0]){
+ const n=r.streak||0
+ return '<span class="monarch">'+(r.slayer?insignia(4):'')+(n>=5?insignia(2):'')+(n>=10?insignia(3):'')+(n>=3?insignia(1):'')+img(id)+(r.reign?insignia(0):'')+'</span>'
+}
+const rank=r=>r.streak>=10?'十戰不敗':r.streak>=5?'威震梁山':r.streak>=3?'三連霸':r.reign?'一方霸主':'初代擂主'
+function ceremony(html){
+ const layer=document.createElement('div')
+ layer.className='ceremony'
+ layer.innerHTML=html+'<small>輕觸略過</small>'
+ document.body.append(layer)
+ playHit('bell')
+ return new Promise(resolve=>{
+  const end=()=>{clearTimeout(timer);layer.remove();resolve()}
+  const timer=setTimeout(end,2100)
+  layer.onclick=end
+ })
+}
+async function faceoff(){
+ const r=peer
+ if(data.cinema)await ceremony('<h1>兩軍交鋒</h1><div class="versus"><div>'+monarch({},data.ids[0])+'<h2>'+club.name+'</h2>今日，換我守擂！</div>'+insignia(5)+'<div>'+monarch(r)+'<h2>'+r.name+'</h2>'+['先過我這一關！','且看誰能站到最後！','有膽便來破陣！'][op]+'</div></div>')
+ start({...round.match,score})
+}
 function ringCards(){
  const mine=club.rings.some(r=>r.mine)
  return club.rings.map((r,i)=>{
   const ids=r.team.ids
-  const honors=[r.best>=10?'十戰不敗':r.best>=3?'三連霸':'',r.breaker?'終結王者':''].filter(Boolean)
+  const honors=[r.reign?rank(r):'',r.best>=3&&r.streak<r.best&&rank({...r,streak:r.best})!==rank(r)?'曾獲'+rank({...r,streak:r.best}):'',r.slayer?'弒王者':r.breaker?'終結王者':''].filter(Boolean)
   const action=r.mine?btn('我的擂臺 · 卸任','retire','red'):btn('挑戰擂主　›','ring:'+i,'primary')
   return '<section class="card"><div class="row"><h2>'+r.name+'</h2><span class="badge">'+(r.mine?'我守的':'第 '+(i+1)+' 擂臺')+'</span></div>'+
-    '<div class="team" style="background-image:url(assets/bg/'+bg[i]+'.png)">'+[ids[1],ids[2],ids[0]].map(id=>img(id)).join('')+'</div>'+
+    '<div class="team" style="background-image:url(assets/bg/'+bg[i]+'.png)">'+img(ids[1])+img(ids[2])+monarch(r)+'</div>'+
     '<p>'+ids.slice(0,3).map(title).join(' ・ ')+'<br><small>'+ids.slice(3).map(title).join('　')+'</small></p>'+
     '<p class="honor">'+(r.reign?'守住 '+r.defenses+' 場 · '+r.streak+' 連勝 · 最高 '+r.best+' 勝':'初代擂主 · '+enemies[i][1])+(honors.length?'<br>'+honors.join(' · '):'')+'</p>'+
     (club.enabled?((mine&&!r.mine)?'<small>每人限守一臺</small>':action):btn('練習對戰','pick:'+i,'primary'))+'</section>'
@@ -76,14 +100,15 @@ function lobby(){
  head.innerHTML=btn('‹ 江山圖','exit')+'<h2>梁山擂臺</h2><div>'+btn('戰報','log')+' '+sound()+'</div>'
  const classmates=club.enabled?'<div class="row"><strong>我方 · '+club.name+'</strong>'+btn(club.defense?'我的防守':'登錄防守','defense','primary')+btn('更新名單','refresh')+'</div>'+
  (club.peers.map((p,i)=>'<div class="peer"><strong>'+p.name+'</strong><span class="small">'+p.team.ids.map(title).join('、')+'</span>'+btn('挑戰','peer:'+i,'red')+'</div>').join('')||'<p>還沒有同學登錄，先排好防守陣容，讓同班同學來挑戰！</p>'):'<p>教師或未分班帳號可進行練習賽。</p>'
- screen.innerHTML='<div class="title row"><h1>梁山三大擂臺</h1>'+btn('擂臺規則','help')+'</div>'+
+ screen.innerHTML='<div class="title row"><h1>梁山三大擂臺</h1>'+(club.enabled?btn('本週英雄榜','weekly'):'')+btn('擂臺規則','help')+'</div>'+
   '<p>'+(club.enabled?'擊敗擂主，本場的 3 將 3 兵就會替你守擂。每人限守一臺。':'練習賽不會更換擂主。')+'</p>'+
+  (club.loss?'<section class="loss">第 '+(club.loss.report.ring+1)+' 臺被 '+club.loss.report.attacker+' 奪走了！ '+btn('看戰報','lostReplay')+(!club.rings.some(r=>r.mine)?btn(club.rings[club.loss.report.ring].reign===club.loss.reign?'立即反攻':'挑戰現任','revenge','red'):'')+btn('知道了','ack')+'</section>':'')+
   '<div class="cards">'+ringCards()+'</div>'+
   '<div class="row"><h2>同班切磋</h2>'+(club.enabled?btn('練習賽','practice'):'')+'</div>'+
   '<section class="panel" style="margin:.8em auto 1em;padding:1em;max-width:980px;max-height:34vh;overflow:auto">'+classmates+'</section>'+
   '<small>'+(saved?'練習不換主，戰報只留在本機。同班對戰各保留最近 10 場。':'此瀏覽器無法保存練習戰報')+'</small>'
 }
-const help='<h2>擂臺規則</h2><p>同班共用三臺，贏家自動以獲勝陣容守擂。平手守方留任，連勝歸零。連守 3 勝得「三連霸」，10 勝得「十戰不敗」，擊敗連勝 3 場以上的擂主得「終結王者」。稱號在任內展示。卸任後該臺回到初代擂主。</p><p>兩軍各有 3 位三星武將和 3 名士兵。點下方頭像換人，在左半場拖曳站位，近戰放前、弓手放後。</p><p>步軍剋騎兵，騎兵剋弓弩手，弓弩手剋水兵，水兵剋步軍。武將也依兵種計算，剋制時傷害增加 20%。</p><p>每軍起始有 40 軍令，每答對一題再加 20，攻擊倍率由 88% 起，每題加 4 個百分點。對手按答對 3 題計算，自動下令。</p><p>每次下令花 40。猛攻加快攻速 40%，固守減傷一半，都持續 5 秒。療傷為存活隊員回復最大生命的 20%。</p><p>殲滅對手即獲勝。60 秒到時比較全軍剩餘生命比例，相同則平手。特寫時戰鬥停止計時。手機建議橫放。</p>'+btn('知道了','close','primary')
+const help='<h2>擂臺規則</h2><p>同班共用三臺，贏家自動以獲勝陣容守擂。平手守方留任，連勝歸零。登臺戴皇冠，連守 3 勝披紅袍、5 勝燃烈焰、10 勝金龍護身。終結 3 連勝得「終結王者」，終結 10 連勝得「弒王者」黑金光環。榮耀不加戰力。稱號在任內展示。卸任後該臺回到初代擂主。</p><p>兩軍各有 3 位三星武將和 3 名士兵。點下方頭像換人，在左半場拖曳站位，近戰放前、弓手放後。</p><p>步軍剋騎兵，騎兵剋弓弩手，弓弩手剋水兵，水兵剋步軍。武將也依兵種計算，剋制時傷害增加 20%。</p><p>每軍起始有 40 軍令，每答對一題再加 20，攻擊倍率由 88% 起，每題加 4 個百分點。對手按答對 3 題計算，自動下令。</p><p>每次下令花 40。猛攻加快攻速 40%，固守減傷一半，都持續 5 秒。療傷為存活隊員回復最大生命的 20%。</p><p>殲滅對手即獲勝。60 秒到時比較全軍剩餘生命比例，相同則平手。特寫時戰鬥停止計時。手機建議橫放。</p>'+btn('知道了','close','primary')
 function field(){
  window.scrollTo(0,0)
  screen.className='play'
@@ -320,6 +345,8 @@ async function submitReport(){
   status.textContent=verified.message||(verified.outcome===match.outcome?'已保存雙方戰報':'請以伺服器戰報為準')
   if(match.ring!==undefined){
    try{club=await send('list')}catch{status.textContent+=' 返回後請按「更新名單」。'}
+   const king=verified.throne
+   if(status.isConnected&&king&&data.cinema)await ceremony('<h1>'+(verified.outcome>0?'新王誕生':'擂主守擂成功')+'</h1>'+monarch(king)+'<h2>'+king.name+' · '+rank(king)+'</h2><p>'+(king.slayer?'弒王者　':'')+'守擂 '+king.streak+' 連勝</p>')
   }
  }catch(err){
   status.textContent=err.message
@@ -342,6 +369,10 @@ document.addEventListener('click',e=>{
  const [act,k,id]=b.dataset.act.split(':'),i=Number(k)
  switch(act){
  case 'home':lobby();break
+ case 'weekly':modal('<h2>本週梁山英雄榜</h2><p>奪臺與守擂勝利各得 1 分，同分以守勝優先。每週一歸零。</p>'+(club.weekly.length?'<table><tr><th>名次</th><th>好漢</th><th>奪臺</th><th>守勝</th><th>積分</th></tr>'+club.weekly.map((r,j)=>'<tr><td>'+(j+1)+'</td><td>'+r.name+'</td><td>'+r.wins+'</td><td>'+r.holds+'</td><td>'+(r.wins+r.holds)+'</td></tr>').join('')+'</table>':'本週尚無戰績')+btn('返回','close'));break
+ case 'lostReplay':start(club.loss.report,true);break
+ case 'revenge':op=club.loss.report.ring;peer={...club.rings[op],slot:op};prepare();break
+ case 'ack':run(async()=>{await send('ack',{reign:club.loss.reign});await refresh()});break
  case 'log':run(async()=>{club=await send('list');reports()});break
  case 'onlineReplay':start(club.log[i],true);break
  case 'ring':op=i;peer={...club.rings[i],slot:i};prepare();break
@@ -370,7 +401,7 @@ document.addEventListener('click',e=>{
  }
  case 'quiz':run(quiz);break
  case 'answer':answer(i);break
- case 'next':if(++index<5)question();else start(round.match?{...round.match,score}:{ids:[...data.ids],pos:structuredClone(data.pos),score,op,seed:Date.now()>>>0});break
+ case 'next':if(++index<5)question();else if(round.match?.ring!==undefined)run(faceoff);else start(round.match?{...round.match,score}:{ids:[...data.ids],pos:structuredClone(data.pos),score,op,seed:Date.now()>>>0});break
  case 'sound':setSfxOn(!sfxOn());b.textContent=sfxOn()?'音效開':'音效關'
  if(!sfxOn())music(false);else if(mode==='battle'&&!paused){warmStrikes();music(true)}break
  case 'order':if(!replay&&!paused&&!scene.active&&duel.order(k)){announce('我方下令 · '+commands[k]);playHit('bell');hud()}break
@@ -391,4 +422,10 @@ async function boot(){
  window.frameElement.dispatchEvent(new Event('arena-ready'))
  try{await refresh()}catch(err){screen.innerHTML='<p>'+escapeText(err.message)+'</p>'+btn('重新讀取','boot')}
 }
-boot()
+if(window.frameElement?.dataset.mode==='realm'){
+ window.frameElement.dispatchEvent(new Event('arena-ready'))
+ import('../realm/game').then(m=>m.enter({send,screen,head,escapeText,music,img,sound})).catch(()=>{
+  head.innerHTML=btn('‹ 江山圖','exit')
+  screen.textContent='奇境載入失敗，請返回重試。'
+ })
+}else boot()

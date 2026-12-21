@@ -26,5 +26,5 @@ export function school(){
     if(res.status!==status)throw Error(res.status+' '+JSON.stringify(body).slice(0,200));
     return body;
   }
-  return {serve,call,close:()=>db.close()};
+  return {serve,call,sql,close:()=>db.close()};
 }

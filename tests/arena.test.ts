@@ -83,15 +83,86 @@ it('三臺分班、勝者原陣守擂、重送與同時挑戰不重複換主、�
   await call('a','start',{ring:1,target:0,reign:''},409)
   await call('b','start',{ring:0,target:0,reign:''},409)
   const weak=['songjiang','wuyong','gongsunsheng','jun','jun','jun']
-  for(let i=0;i<3;i++){
+  for(let i=0;i<10;i++){
     const lose=await attack('b',weak,first.reign)
     expect((await lose()).outcome).toBe(-1)
     await lose()
   }
-  expect((await call('a','list')).rings[0]).toMatchObject({defenses:3,best:3,streak:3})
+  expect((await call('a','list')).rings[0]).toMatchObject({defenses:10,best:10,streak:10})
   const replace=await attack('b',['wuyong','huarong','linchong','ma','ma','ma'],first.reign)
   expect((await replace()).outcome).toBe(1)
-  expect((await call('b','list')).rings[0]).toMatchObject({mine:true,breaker:true,streak:0})
+  expect((await call('b','list')).rings[0]).toMatchObject({mine:true,breaker:true,slayer:true,streak:0})
+  const changed=await call('a','list')
+  expect(changed.weekly[0]).toEqual({name:list.name,wins:1,holds:10})
+  expect((await call('c','list')).weekly).toEqual([])
+  expect(changed.loss.report.attacker).toBe(changed.rings[0].name)
+  expect((await call('a','news')).lost).toBe(true)
+  await call('a','ack',{reign:first.reign})
+  expect((await call('a','news')).lost).toBe(true)
+  await call('a','ack',{reign:changed.loss.reign})
+  expect((await call('a','news')).lost).toBe(false)
   expect((await call('a','retire')).rings[0].breaker).toBe(true)
   expect((await call('b','retire')).rings[0].reign).toBe('')
+})
+
+it('奇境依帳號續玩，舊分頁不能重複結算，同一局只接受伺服器抽出的祕笈',async({onTestFinished})=>{
+  const call=fixture(onTestFinished)
+  const act=(action:string,rev:number,params:object={},status=200)=>call('a','realm',{action,rev,...params},status)
+  const first=(await act('new',0)).state
+  expect(first.team).toHaveLength(3)
+  expect(first.routes[4]).toEqual(['mid'])
+  expect(first.routes[9]).toEqual(['final'])
+  expect((await call('b','realm',{action:'load'})).state).toBeNull()
+  await act('settle',1,{},400)
+  await act('route',1,{index:0})
+  const {quiz,state}=await act('quiz',2)
+  expect(quiz).toHaveLength(3)
+  expect(state.answers).toBeUndefined()
+  const choices=quiz.map((q:{answer:number})=>q.answer)
+  await act('answer',2,{choices},409)
+  const battle=(await act('answer',3,{choices})).state
+  expect(battle.score).toBe(3)
+  expect((await act('load',0)).state).toEqual(battle)
+  const reward=(await act('settle',4)).state
+  expect(new Set(reward.offer).size).toBe(3)
+  await act('settle',4,{},409)
+  await act('pick',5,{index:3},400)
+  const next=(await act('pick',5,{index:1})).state
+  expect(next.levels[reward.offer[1]]).toBe(1)
+  expect(next.floor).toBe(2)
+  expect((await act('new',6)).state.best).toBe(1)
+})
+
+it('奇境分支含商店、休息、奇遇與隱王，能完成十層並保留紀錄',async({onTestFinished})=>{
+  const call=fixture(onTestFinished)
+  const fixed=vi.spyOn(crypto,'getRandomValues').mockImplementation(a=>a)
+  onTestFinished(()=>fixed.mockRestore())
+  let rev=0
+  const step=async(action:string,params:object={})=>{
+    const result=await call('a','realm',{action,rev,...params})
+    rev=result.state.rev
+    return result
+  }
+  let {state}=await step('new')
+  const visited:string[]=[]
+  for(let floor=1;floor<=10;floor++){
+    const paths=state.routes[floor-1]
+    const branch=paths.findIndex((v:string)=>v!=='battle'&&(v!=='shop'||state.coins>=30))
+    const index=branch<0?paths.indexOf('battle'):branch
+    visited.push(paths[index])
+    state=(await step('route',{index})).state
+    if(state.phase==='quiz'){
+      const {quiz}=await step('quiz')
+      await step('answer',{choices:quiz.map((q:{answer:number})=>q.answer)})
+      state=(await step('settle')).state
+    }
+    if(state.phase==='reward'){
+      const id=state.offer[0],before=state.levels[id]
+      state=(await step('pick',{index:0})).state
+      expect(state.levels[id]).toBe(Math.min(3,before+(paths[index]==='hidden'?2:1)))
+    }
+    expect(state.phase,visited.join(',')).toBe(floor===10?'won':'map')
+  }
+  expect(visited).toEqual(expect.arrayContaining(['rest','mystery','hidden','shop','elite','mid','final']))
+  expect((await step('new')).state.best).toBe(10)
 })

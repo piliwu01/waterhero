@@ -1,0 +1,13 @@
+.monarch{height:100%;aspect-ratio:1;display:block;position:relative;margin:auto;isolation:isolate}
+.regalia{display:block;position:absolute;inset:0;background:url(/assets/realm/glory.webp) no-repeat center/300% 200%;pointer-events:none}
+.monarch>img,.team .monarch>img:nth-child(n){position:absolute;bottom:0;left:10%;width:80%;height:81%;object-fit:contain;transform:none}
+.g0{inset:0 34% auto;aspect-ratio:1;filter:drop-shadow(0 1px 4px #ffd774)}
+.g1{inset:20% 9% -5% 0}.g2,.g3,.g4{filter:drop-shadow(0 0 5px #fac453);animation:glow 2s alternate infinite}
+.g3{inset:-6%}.g4{inset:-9%}.g5{position:static;width:15%;aspect-ratio:1}
+@keyframes glow{to{transform:scale(1.07);filter:brightness(1.28)}}
+.loss{background:#632319;padding:.65em;margin-bottom:.8em;border:1px solid #c39146}.loss button{margin:.2em}
+.ceremony{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(#8c462787,#0d1419eb 70%),url(/assets/realm/mist.webp) center/cover;text-shadow:1px 2px 6px #000;animation:appear .38s ease-out;cursor:pointer}
+.ceremony h1{font-size:clamp(32px,7vmin,112px);letter-spacing:.2em;margin:.25em;color:#ffdf85}
+.ceremony>.monarch{height:min(48vh,84vw);margin:0}.ceremony small{margin-top:2em}
+.versus{display:flex;align-items:center;justify-content:center;width:100%}.versus>div{width:min(41vw,46vh)}.versus .monarch{width:100%;height:auto}.versus>div:last-child .monarch{transform:scaleX(-1)}
+@keyframes appear{from{opacity:0;transform:scale(1.2)}}

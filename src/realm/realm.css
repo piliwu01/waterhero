@@ -1,0 +1,41 @@
+body.expedition:before{background:linear-gradient(#08182133,transparent 43%,#06132099),url(/assets/realm/mist.webp) center/cover}
+body.expedition{display:flex;flex-direction:column;min-height:100dvh}
+body:has(.march){height:100dvh;overflow:hidden}
+#screen.march{width:100%;max-width:none;flex:1;min-height:0;position:relative}
+.march canvas{height:100%;position:absolute;inset:0}
+.journey{padding:2vh 0;text-shadow:1px 2px 5px #0a121a}
+.journey h1{font:900 clamp(30px,5vmin,76px) wh,serif;color:#ffedb1;text-shadow:0 3px 0 #432113,0 0 12px #1a130e;margin:.4em 0}
+.arrival{padding:3em 1em;background:radial-gradient(ellipse,#071e23ea,transparent 72%)}
+.arrival h1{font-size:clamp(50px,11vmin,150px);letter-spacing:.12em}
+.arrival button{font-size:1.3em;padding:.7em 2em}
+.trail,.caravan,.routes{display:flex;align-items:center;justify-content:center}
+.trail span{display:grid;place-items:center;border-radius:50%;background:#142524;border:2px solid #dbad67;color:#e4c88d;width:min(7vw,2.4em);aspect-ratio:1}
+.trail span+span{margin-left:min(2vw,2em);position:relative}
+.trail span+span:before{content:'';position:absolute;right:100%;width:min(2.2vw,2.2em);height:3px;background:#cd9953;z-index:-1}
+.trail .here{background:#9d2d18;color:white;transform:scale(1.25);box-shadow:0 0 1em #ffe69e}
+.trail .passed{background:#236458}
+.caravan{margin:2vh 0;gap:2vw}
+.caravan img{display:block;width:min(27vw,24vh);aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 6px 4px #152420)}
+.caravan b{background:#0c2225de;padding:.15em 1em;color:#ffe195;border-bottom:2px solid #b59053}
+.camp{margin:auto;width:min(100%,1100px);padding:1em;border:4px double #cbac6a;border-radius:14px;background:linear-gradient(135deg,#1c3535f5,#081921f5);box-shadow:0 7px 18px #08191980}
+.camp strong{color:#ffe194}.camp p{margin:.55em 0}
+.routes{gap:1em;margin:1em 0;align-items:stretch}
+.path,.power{padding:1em;flex:1;max-width:22em}
+.path b,.power b{display:block;font-size:1.32em;color:#ffe29b;margin:.2em 0}
+.path:is(.final,.elite,.hidden,.mid){background:linear-gradient(#873b26,#45191b)}
+.path:is(.rest,.mystery,.shop){background:linear-gradient(#2f6550,#102f2d)}
+.power i{display:block;aspect-ratio:1;width:min(15vh,100%);margin:auto;background:url(/assets/realm/atlas.webp) no-repeat 0 0/600% 400%}
+dialog .power{display:flex;align-items:center;text-align:left;gap:1em;margin:auto}
+dialog .power i{flex:0 0 5em}
+@media(max-width:650px){
+ .routes{flex-direction:column;gap:.55em}
+ .path,.power{max-width:none;padding:.7em}
+ .power{display:flex;align-items:center;gap:.7em;text-align:left}
+ .power i{flex:0 0 5em;margin:0}
+ .journey h1{margin:.7em 0}
+ .camp{padding:.8em}
+ .expedition header h2{font-size:1.2em}
+}
+.forks{display:block;margin:0 auto;width:50%;height:4vh;fill:none;stroke:#f3c882;stroke-width:4;stroke-dasharray:9 7}
+.forks+.routes{margin-top:0}
+@media(max-width:650px){.forks{display:none}.forks+.routes{margin-top:1em}}

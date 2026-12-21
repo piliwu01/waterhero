@@ -213,13 +213,14 @@ async function arena(req:Request,env:Env,cmd:ArenaInput['cmd']){
   const cls=user.className?.trim()
   const group=user.role==='student'&&cls&&cls!=='未分班'?await playerKey('arena-class:'+cls):''
   let quiz:Question[]|undefined
-  if(cmd.op==='start'){
+  if(cmd.op==='start'||(cmd.op==='realm'&&cmd.action==='quiz')){
     const res=await shared(env).fetch(new Request('https://school.internal/bank',{headers:{'x-arena-quiz':'1'}}))
     ensure(res.ok,'無法讀取題庫，請稍後再試。',503)
     const bank=await res.json() as Bank
     quiz=bank.version==='builtin'?sampleQuiz(questions):bank.questions
     ensure(quiz?.length===5,'題庫暫時無法使用。',503)
-    if(cmd.target===0&&cmd.ring===undefined)return json({quiz})
+    if(cmd.op==='realm')quiz=quiz.slice(0,3)
+    else if(cmd.target===0&&cmd.ring===undefined)return json({quiz})
   }
   ensure(env.PLAYERS,'擂臺暫時無法使用。',503)
   const db=env.PLAYERS.get(env.PLAYERS.idFromName('waterhero-arena-v1'))
