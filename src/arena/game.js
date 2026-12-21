@@ -3,6 +3,7 @@ import {HERO_BY_ID as H} from '../data/heroes'
 import {ULTIMATES} from '../data/ultimates'
 import {UltimateShow,warmScene} from '../render/ultimateScene'
 import {PixelCombat,projectile,sheets} from '../render/pixelCombat'
+import {hpFood} from '../render/hpFood'
 import {AutoQuality} from '../render/autoQuality'
 import {api} from '../ui/account'
 import {loadImage,releaseArenaArt} from '../ui/portrait'
@@ -18,7 +19,7 @@ const send=(op,extra={})=>api('arena',{op,key:player,...extra})
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let club,peer,editing=false,round,choices=[],busy=false
 const rival=()=>peer?.name??enemies[op][0]
-const reportName=r=>r.foe?r.attacker+' 對 '+r.name:'練習 · '+enemies[r.op][0]
+const reportName=r=>r.foe?(r.ring===undefined?'':'第 '+(r.ring+1)+' 臺 · ')+r.attacker+' 對 '+r.name:'練習 · '+enemies[r.op][0]
 function resize(){
  const factor=[1,.85,.7][Math.max(quality.initial,quality.level)]
  canvas.width=1280*factor;canvas.height=560*factor;c.setTransform(factor,0,0,factor,0,0)
@@ -54,6 +55,19 @@ function editDefense(){
  data.ids=group.ids;data.pos=group.pos;prepare()
 }
 let attackDraft
+function ringCards(){
+ const mine=club.rings.some(r=>r.mine)
+ return club.rings.map((r,i)=>{
+  const ids=r.team.ids
+  const honors=[r.best>=10?'十戰不敗':r.best>=3?'三連霸':'',r.breaker?'終結王者':''].filter(Boolean)
+  const action=r.mine?btn('我的擂臺 · 卸任','retire','red'):btn('挑戰擂主　›','ring:'+i,'primary')
+  return '<section class="card"><div class="row"><h2>'+r.name+'</h2><span class="badge">'+(r.mine?'我守的':'第 '+(i+1)+' 擂臺')+'</span></div>'+
+    '<div class="team" style="background-image:url(assets/bg/'+bg[i]+'.png)">'+[ids[1],ids[2],ids[0]].map(id=>img(id)).join('')+'</div>'+
+    '<p>'+ids.slice(0,3).map(title).join(' ・ ')+'<br><small>'+ids.slice(3).map(title).join('　')+'</small></p>'+
+    '<p class="honor">'+(r.reign?'守住 '+r.defenses+' 場 · '+r.streak+' 連勝 · 最高 '+r.best+' 勝':'初代擂主 · '+enemies[i][1])+(honors.length?'<br>'+honors.join(' · '):'')+'</p>'+
+    (club.enabled?((mine&&!r.mine)?'<small>每人限守一臺</small>':action):btn('練習對戰','pick:'+i,'primary'))+'</section>'
+ }).join('')
+}
 function lobby(){
  if(editing){Object.assign(data,attackDraft);editing=false;save()}
  peer=null;releaseArenaArt();duel=canvas=c=fx=scene=shots=nums=null
@@ -62,12 +76,14 @@ function lobby(){
  head.innerHTML=btn('‹ 江山圖','exit')+'<h2>梁山擂臺</h2><div>'+btn('戰報','log')+' '+sound()+'</div>'
  const classmates=club.enabled?'<div class="row"><strong>我方 · '+club.name+'</strong>'+btn(club.defense?'我的防守':'登錄防守','defense','primary')+btn('更新名單','refresh')+'</div>'+
  (club.peers.map((p,i)=>'<div class="peer"><strong>'+p.name+'</strong><span class="small">'+p.team.ids.map(title).join('、')+'</span>'+btn('挑戰','peer:'+i,'red')+'</div>').join('')||'<p>還沒有同學登錄，先排好防守陣容，讓同班同學來挑戰！</p>'):'<p>教師或未分班帳號可進行練習賽。</p>'
- screen.innerHTML='<div class="title"><h1>同班切磋</h1></div><section class="panel" style="margin:0 auto 1em;padding:1em;max-width:980px;max-height:34vh;overflow:auto">'+classmates+'</section><div class="row"><h2>練習賽</h2>'+btn('擂臺規則','help')+'</div><div class="cards">'+enemies.map(([name,style,...ids],i)=>{
- const latest=data.log.find(a=>a.op===i)
- return '<section class="card"><div class="row"><h2>'+name+'</h2><span class="badge">'+style+'</span></div><div class="team" style="background-image:url(assets/bg/'+bg[i]+'.png)">'+[ids[1],ids[2],ids[0]].map(id=>img(id)).join('')+'</div><p>'+ids.slice(0,3).map(title).join(' ・ ')+'<br><small>'+ids.slice(3).map(title).join('　')+'</small></p>'+btn(latest?'再戰　·　上次'+outcome(latest.outcome):'挑戰對手　›','pick:'+i,'primary')+'</section>'
- }).join('')+'</div><small>'+(saved?'練習戰報只留在本機，同班戰報由雙方各保留最近 10 場':'此瀏覽器無法保存戰報')+'</small>'
+ screen.innerHTML='<div class="title row"><h1>梁山三大擂臺</h1>'+btn('擂臺規則','help')+'</div>'+
+  '<p>'+(club.enabled?'擊敗擂主，本場的 3 將 3 兵就會替你守擂。每人限守一臺。':'練習賽不會更換擂主。')+'</p>'+
+  '<div class="cards">'+ringCards()+'</div>'+
+  '<div class="row"><h2>同班切磋</h2>'+(club.enabled?btn('練習賽','practice'):'')+'</div>'+
+  '<section class="panel" style="margin:.8em auto 1em;padding:1em;max-width:980px;max-height:34vh;overflow:auto">'+classmates+'</section>'+
+  '<small>'+(saved?'練習不換主，戰報只留在本機。同班對戰各保留最近 10 場。':'此瀏覽器無法保存練習戰報')+'</small>'
 }
-const help='<h2>擂臺規則</h2><p>兩軍各有 3 位三星武將和 3 名士兵。點下方頭像換人，在左半場拖曳站位，近戰放前、弓手放後。</p><p>步軍剋騎兵，騎兵剋弓弩手，弓弩手剋水兵，水兵剋步軍。武將也依兵種計算，剋制時傷害增加 20%。</p><p>每軍起始有 40 軍令，每答對一題再加 20，攻擊倍率由 88% 起，每題加 4 個百分點。對手按答對 3 題計算，自動下令。</p><p>每次下令花 40。猛攻加快攻速 40%，固守減傷一半，都持續 5 秒。療傷為存活隊員回復最大生命的 20%。</p><p>殲滅對手即獲勝。60 秒到時比較全軍剩餘生命比例，相同則平手。特寫時戰鬥停止計時。手機建議橫放。</p>'+btn('知道了','close','primary')
+const help='<h2>擂臺規則</h2><p>同班共用三臺，贏家自動以獲勝陣容守擂。平手守方留任，連勝歸零。連守 3 勝得「三連霸」，10 勝得「十戰不敗」，擊敗連勝 3 場以上的擂主得「終結王者」。稱號在任內展示。卸任後該臺回到初代擂主。</p><p>兩軍各有 3 位三星武將和 3 名士兵。點下方頭像換人，在左半場拖曳站位，近戰放前、弓手放後。</p><p>步軍剋騎兵，騎兵剋弓弩手，弓弩手剋水兵，水兵剋步軍。武將也依兵種計算，剋制時傷害增加 20%。</p><p>每軍起始有 40 軍令，每答對一題再加 20，攻擊倍率由 88% 起，每題加 4 個百分點。對手按答對 3 題計算，自動下令。</p><p>每次下令花 40。猛攻加快攻速 40%，固守減傷一半，都持續 5 秒。療傷為存活隊員回復最大生命的 20%。</p><p>殲滅對手即獲勝。60 秒到時比較全軍剩餘生命比例，相同則平手。特寫時戰鬥停止計時。手機建議橫放。</p>'+btn('知道了','close','primary')
 function field(){
  window.scrollTo(0,0)
  screen.className='play'
@@ -105,16 +121,19 @@ function swap(i){
  modal('<h2>替換'+title(data.ids[i])+'</h2><p class="small">'+(i<3?'點選已上陣的武將可互換位置':'步剋騎、騎剋弓、弓剋水、水剋步，剋制增傷 20%')+'</p><div class="picks">'+ids.map(id=>btn(img(id,true)+title(id)+'<small>'+(H[id]?title(H[id].faction)+' · '+ULTIMATES[id].name:({bu:'前排',ma:'前排',shui:'中距',jun:'後排'})[id])+'</small>','set:'+i+':'+id,data.ids[i]===id?'primary':'')).join('')+'</div>'+btn('取消','close'))
 }
 async function quiz(){
- round=await send('start',{target:peer?.number||0,team:{ids:data.ids,pos:data.pos}})
+ round=await send('start',{target:peer?.number||0,ring:peer?.slot,reign:peer?.reign,team:{ids:data.ids,pos:data.pos}})
  reset();releaseArenaArt();mode='quiz';index=score=0;choices=[];questions=round.quiz;question()
 }
 function question(){
- window.scrollTo(0,0)
+ screen.className='exam';window.scrollTo(0,0)
  waiting=false
  head.innerHTML=btn('‹ 布陣','prep')+'<h2>戰前點兵</h2>'+sound()
  const {text:q,options,image}=questions[index]
- screen.innerHTML='<div class="panel"><div class="row"><strong>第 '+(index+1)+' / 5 題</strong><span>軍令 '+(40+20*score)+'　攻擊 '+(88+4*score)+'%</span></div><p class="prompt" style="font-size:1.2em">'+escapeText(q)+'</p>'+(image?'<img class="question" alt="附圖">':'')+[0,1,2,3].map(j=>btn('ABCD'[j]+'　'+escapeText(options[j]),'answer:'+j,'choice')).join('')+'<div id="feedback">答對可獲得 20 軍令與攻擊加成</div></div>'
+ screen.innerHTML='<div class="panel exam-sheet"><div class="row exam-score"><strong>第 '+(index+1)+' / 5 題</strong><span>軍令 '+(40+20*score)+'　攻擊 '+(88+4*score)+'%</span></div><div class="exam-text"><p class="prompt">'+escapeText(q)+'</p>'+(image?'<img class="question" alt="附圖">':'')+'</div><div class="answers">'+[0,1,2,3].map(j=>btn('<span class="letter">'+'ABCD'[j]+'</span><span>'+escapeText(options[j])+'</span>','answer:'+j,'choice')).join('')+'</div><div id="feedback">答對可獲得 20 軍令與攻擊加成</div></div>'
  if(image)$('.question').src=image
+ const sheet=$('.exam-sheet')
+ sheet.scrollTop=0
+ if(options.some(t=>t.length>36))sheet.classList.add('long-answers')
 }
 function answer(i){
  if(waiting)return
@@ -125,6 +144,19 @@ function answer(i){
  if(right)score++
  $('#feedback').innerHTML=(right?'答對了！軍令 +20':'正解為「'+escapeText(q.options[q.answer])+'」')+'<p>累計 '+(40+score*20)+' 軍令　攻擊 '+(88+4*score)+'%</p>'+btn(index===4?'兩軍開戰':'下一題 ›','next','primary')
  $('#feedback').scrollIntoView({block:'nearest'})
+}
+const foodImages=kind=>['bone','full'].map(stage=>loadImage('assets/ui/hp-'+kind+'-'+stage+'.png'))
+function foodBar(h,x,y,w,now){
+ const kind=hpFood(h.id),[bone,full]=foodImages(kind)
+ if(!bone||!full)return
+ const ratio=Math.min(1,Math.max(0,h.hp/h.maxHp)),cut=Math.ceil((kind==='fish'?64:46)*ratio)
+ const left=Math.round(x-w/2),top=Math.round(y-w/8)
+ c.save();c.imageSmoothingEnabled=false
+ if(ratio<.3){c.shadowColor='#ff3020';c.shadowBlur=5+3*Math.sin(now/130)}
+ c.drawImage(bone,left,top,w,w/4)
+ c.shadowBlur=0
+ if(cut)c.drawImage(full,0,0,cut,16,left,top,w*cut/64,w/4)
+ c.restore()
 }
 const X=(h,i)=>64+(i?100-h.x:h.x)*11.52,Y=h=>239+2.87*h.y
 const colors=['#67e3ff','#ff9079']
@@ -161,11 +193,10 @@ function paint(){
  }
  for(const {h,i} of all){
   if(!h.alive)continue
-  const x=X(h,i),y=Y(h)-(mode==='prep'?(h.heroId?97:82):(h.heroId?119:94)),w=h.heroId?91:69
-  c.fillStyle='#1b1917';c.fillRect(x-w/2-2,y-2,w+4,13)
-  c.fillStyle=colors[i];c.fillRect(x-w/2,y,w*Math.max(0,h.hp/h.maxHp),9)
+  const x=X(h,i),y=Y(h)-(mode==='prep'?(h.heroId?97:82):(h.heroId?119:94)),w=h.heroId?88:68
+  foodBar(h,x,y+4,w,time)
   const crowded=all.some(u=>u.h!==h&&u.h.alive&&Math.abs(X(u.h,u.i)-x)<95&&Math.abs(Y(u.h)-y-42)<92)
-  if(mode==='prep'||(h.heroId&&!crowded)||h.mirror.charmUntil>time/1000)label(h.mirror.charmUntil>time/1000?'倒戈':title(h.id),x,y-7,mode==='prep'?23:20,colors[i])
+  if(mode==='prep'||(h.heroId&&!crowded)||h.mirror.charmUntil>time/1000)label(h.mirror.charmUntil>time/1000?'倒戈':title(h.id),x,y-10,mode==='prep'?23:20,colors[i])
  }
  if(mode!=='battle')return
  shots=shots.filter(s=>{
@@ -211,7 +242,15 @@ function hud(){
   const node=$('#hp'+i),pct=Math.ceil(fraction(b)*100)
   const text=(i?(record.name||enemies[op][0]):(record.attacker||'我方'))+'　'+b.aliveCount+' 人 · '+pct+'%'+(b.guardUntil>b.time?' 固守':'')+(b.assaultUntil>b.time?' 猛攻':'')
   if(node.firstChild.textContent!==text)node.firstChild.textContent=text
-  node.lastChild.firstChild.style.width=pct+'%'
+  b.heroes.forEach((h,j)=>{
+   const el=node.lastChild.children[j]
+   const value=Math.max(0,Math.min(100,Math.ceil(h.hp/h.maxHp*100)))
+   if(el.dataset.hp!==String(value)){
+    el.dataset.hp=value
+    el.title=title(h.id)+' '+value+'%'
+    el.firstChild.style.clipPath='inset(0 '+(100-value*(hpFood(h.id)==='leg'?46/64:1))+'% 0 0)'
+   }
+  })
  })
  $('#clock').textContent=Math.ceil((1800-duel.frame)/30)+'s'
  $('#points').textContent='軍令 '+a.orders
@@ -226,7 +265,7 @@ function start(r,watch=false){
   loadImage(pic(h.id));loadImage(pic(h.id,'attack'))
  }
  loadImage(sheets[quality.initial].atlas)
- const hp=i=>'<div class="hp" id="hp'+i+'"><span></span><div class="bar"><div></div></div></div>'
+ const hp=i=>'<div class="hp" id="hp'+i+'"><span></span><div class="food-row">'+duel.sides[i].heroes.map(h=>'<span class="food '+hpFood(h.id)+'"><i></i></span>').join('')+'</div></div>'
  head.innerHTML=btn('離場','quit','small')+hp(0)+'<div id="clock"></div>'+hp(1)
  controls();announce(watch?'重播 · 軍令將自動施放':'兩軍交鋒 · 答對 '+r.score+' 題')
  if(sfxOn()){warmStrikes();music(true)}
@@ -269,6 +308,7 @@ function finish(){
  window.scrollTo(0,0)
  releaseArenaArt();canvas=c=fx=scene=shots=nums=null
  if(!replay&&record.foe)run(submitReport)
+ if(record.ring!==undefined)screen.querySelector('[data-act=prep]')?.remove()
 
 }
 async function submitReport(){
@@ -277,7 +317,10 @@ async function submitReport(){
  try{
   const verified=await send('finish',{ticket:round.ticket,choices,actions:match.actions})
   club.log.unshift(verified);club.log.length=Math.min(10,club.log.length)
-  status.textContent=verified.outcome===match.outcome?'已保存雙方戰報':'請以伺服器戰報為準'
+  status.textContent=verified.message||(verified.outcome===match.outcome?'已保存雙方戰報':'請以伺服器戰報為準')
+  if(match.ring!==undefined){
+   try{club=await send('list')}catch{status.textContent+=' 返回後請按「更新名單」。'}
+  }
  }catch(err){
   status.textContent=err.message
   status.insertAdjacentHTML('beforeend',btn('重試保存','retry'))
@@ -301,6 +344,10 @@ document.addEventListener('click',e=>{
  case 'home':lobby();break
  case 'log':run(async()=>{club=await send('list');reports()});break
  case 'onlineReplay':start(club.log[i],true);break
+ case 'ring':op=i;peer={...club.rings[i],slot:i};prepare();break
+ case 'retire':modal('<h2>卸任擂主？</h2><p>該臺將恢復初代陣容，本次守擂紀錄與稱號結束。</p>'+btn('繼續守擂','close')+btn('確認卸任','confirmRetire','red'));break
+ case 'confirmRetire':run(()=>refresh('retire'));break
+ case 'practice':modal('<h2>練習賽</h2><p>只練習，不會更換擂主。</p>'+enemies.map(([name],j)=>btn(name,'pick:'+j,'choice')).join('')+btn('返回','close'));break
  case 'peer':peer=club.peers[i];op=peer.number%3;prepare();break
  case 'refresh':run(()=>refresh());break
  case 'defense':defense();break

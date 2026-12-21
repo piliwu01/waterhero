@@ -219,7 +219,7 @@ async function arena(req:Request,env:Env,cmd:ArenaInput['cmd']){
     const bank=await res.json() as Bank
     quiz=bank.version==='builtin'?sampleQuiz(questions):bank.questions
     ensure(quiz?.length===5,'題庫暫時無法使用。',503)
-    if(cmd.target===0)return json({quiz})
+    if(cmd.target===0&&cmd.ring===undefined)return json({quiz})
   }
   ensure(env.PLAYERS,'擂臺暫時無法使用。',503)
   const db=env.PLAYERS.get(env.PLAYERS.idFromName('waterhero-arena-v1'))

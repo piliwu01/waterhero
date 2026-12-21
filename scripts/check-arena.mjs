@@ -13,11 +13,19 @@ try{
  const p=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true})
  p.setDefaultTimeout(6500)
  p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)})
- let actor='b'
+ let actor='b',answers=[]
  await p.route('**/api/*',async r=>{
   const req=r.request()
   const res=await db.serve(actor,new Request(req.url(),{method:'POST',headers:{...req.headers(),origin:new URL(req.url()).origin},body:req.postData()}))
   if(req.url().endsWith('/arena'))console.log(req.postDataJSON().op,res.status)
+  if(req.url().endsWith('/arena')&&req.postDataJSON().ring===0&&res.ok){
+   const body=await res.json()
+   answers=body.quiz.map(q=>q.answer)
+   body.quiz[1].text='擂臺閱讀測試。'.repeat(90)
+   body.quiz[1].image='/waterhero/assets/bg/liangshan.png'
+   body.quiz[1].options[0]='這是用來確認長選項能換行的測試文字。'.repeat(5)
+   return r.fulfill({json:body})
+  }
   await r.fulfill({status:res.status,contentType:'application/json',body:await res.text()})
  })
  await p.addInitScript(realtime=>{
@@ -81,7 +89,34 @@ try{
   console.log('完成',i+1,'JS MiB',Math.round(mem.usedSize/1048576),'DOM',await p.locator('*').count())
  }
  await click('log');await click('onlineReplay:0');await click('quit');await f.locator('dialog [data-act=home]').click()
- await click('pick:2');await click('quiz')
+ await click('ring:0')
+ await p.waitForTimeout(450)
+ await p.screenshot({path:'work/arena/deploy.png'})
+ await click('quiz')
+ for(const width of [390,1366,1920,1024]){
+  await p.setViewportSize({width,height:width===390?844:width===1920?1080:768})
+  await p.waitForTimeout(200)
+  const metrics=await f.locator('.exam-sheet').evaluate(el=>{
+    const b=el.getBoundingClientRect()
+    return [Math.abs(innerWidth-b.width),Math.abs(innerHeight-b.bottom),el.scrollWidth-el.clientWidth]
+  })
+  assert(metrics.every(n=>n<=1),JSON.stringify(metrics))
+  await p.screenshot({path:'work/arena/quiz'+width+'.png'})
+ }
+ for(let j=0;j<5;j++){
+  if(j===1){
+   await f.locator('.question').evaluate(img=>img.decode())
+   assert(await f.locator('.exam-sheet').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth+1))
+  }
+  await click('answer:'+answers[j]);await click('next')
+ }
+ await click('order:guard')
+ await click('pause')
+ assert.equal(await f.locator('.food-row .food').count(),12)
+ await p.screenshot({path:'work/arena/food.png'})
+ await click('pause')
+ await f.locator('#sync').filter({hasText:/守住|登上/}).waitFor({timeout:40000})
+ await click('home');await click('practice');await click('pick:2');await click('quiz')
  for(let j=0;j<5;j++){await click('answer:1');await click('next')}
  await click('pause');await click('cinema');await click('pause')
  await f.locator('table').waitFor({timeout:40000})

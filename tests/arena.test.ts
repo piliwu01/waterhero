@@ -1,6 +1,6 @@
-import {expect,it} from 'vitest'
+import {expect,it,vi} from 'vitest'
 import {key,school} from './cloudFixture'
-import {Duel} from '../src/arena/duel'
+import {Duel,formation} from '../src/arena/duel'
 
 const team={ids:['linchong','wusong','huarong','bu','ma','jun'],pos:[9,49,89,12,52,92].map((y,i)=>({x:10+5*i,y}))}
 function fixture(close:(fn:()=>void)=>void){
@@ -51,4 +51,47 @@ it('不接受不合法陣容、座標、軍令與別人的戰局，重送不會�
   expect(await call('a','finish',payload)).toEqual(result)
   for(const id of ['a','b'])expect((await call(id,'list')).log).toEqual([result])
   expect((await call('c','list')).log).toEqual([])
+})
+
+it('三臺分班、勝者原陣守擂、重送與同時挑戰不重複換主、連勝及卸任',async({onTestFinished})=>{
+  const call=fixture(onTestFinished)
+  const fixed=vi.spyOn(crypto,'getRandomValues').mockImplementation(a=>a)
+  onTestFinished(()=>fixed.mockRestore())
+  const attack=async(id:string,ids:string[],reign='')=>{
+    const squad={ids,pos:formation(ids)}
+    const {ticket,quiz}=await call(id,'start',{ring:0,reign,target:0,team:squad})
+    const payload={ticket,choices:quiz.map((q:{answer:number})=>q.answer),actions:[[60,'assault'],[220,'assault'],[390,'assault']]}
+    return ()=>call(id,'finish',payload)
+  }
+  const ids=team.ids
+  await call('t','start',{ring:0,target:0,reign:''},400)
+  await call('a','start',{ring:3,target:0,reign:''},400)
+  const a=await attack('a',ids),b=await attack('b',ids)
+  const win=await a()
+  expect(win.outcome).toBe(1)
+  expect(await a()).toEqual(win)
+  expect((await b()).message).toContain('不換主')
+  const list=await call('a','list'),first=list.rings[0]
+  expect(list.rings).toHaveLength(3)
+  expect(first.mine).toBe(true)
+  expect(first.team).toEqual({ids,pos:formation(ids)})
+  expect((await call('c','list')).rings[0].reign).toBe('')
+  const nextView=(await call('b','list')).rings[0]
+  expect(nextView).toMatchObject({name:list.name,mine:false,team:first.team})
+  const next=await call('b','start',{ring:0,reign:nextView.reign,target:0})
+  expect(next.match.foe).toEqual(first.team)
+  await call('a','start',{ring:1,target:0,reign:''},409)
+  await call('b','start',{ring:0,target:0,reign:''},409)
+  const weak=['songjiang','wuyong','gongsunsheng','jun','jun','jun']
+  for(let i=0;i<3;i++){
+    const lose=await attack('b',weak,first.reign)
+    expect((await lose()).outcome).toBe(-1)
+    await lose()
+  }
+  expect((await call('a','list')).rings[0]).toMatchObject({defenses:3,best:3,streak:3})
+  const replace=await attack('b',['wuyong','huarong','linchong','ma','ma','ma'],first.reign)
+  expect((await replace()).outcome).toBe(1)
+  expect((await call('b','list')).rings[0]).toMatchObject({mine:true,breaker:true,streak:0})
+  expect((await call('a','retire')).rings[0].breaker).toBe(true)
+  expect((await call('b','retire')).rings[0].reign).toBe('')
 })
