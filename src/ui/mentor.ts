@@ -41,7 +41,7 @@ export function mentorTools(region:HTMLElement){
     auto.onchange=()=>{state.skip=!auto.checked;saveProgress()};
     const earned=missions.reduce((sum,[id,,n])=>sum+(state.done.includes(id)?n:0),0)+(state.done.length===7?2:0);
     const row=(done:boolean,title:string,n:number)=>h('li',{class:done?'earned':''},h('b',null,done?'✓':'○'),title,h('strong',null,'+'+n+' 枚'));
-    d.append(h('header',null,heroFace('wuyong','mentor-portrait'),h('div',null,h('h2',null,'新手任務'),h('span',null,'招賢令　'+earned+' / 10 枚')),button('關閉',()=>d.close())),
+    d.append(h('header',null,heroFace('wuyong','mentor-portrait'),h('div',null,h('h2',null,'新手任務'),h('span',null,'任務獎勵　已領 '+earned+' / 10 枚')),button('關閉',()=>d.close())),
       h('ol',null,...missions.map(([id,label,n])=>row(state.done.includes(id),label,n)),row(state.done.length===7,'全部完成',2)),
       h('p',null,'完成即自動領取。點畫面上的「？」可以重看該頁教學。'),
       h('label',null,auto,' 首次進入時自動教學'),

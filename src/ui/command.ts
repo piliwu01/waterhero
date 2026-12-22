@@ -186,7 +186,7 @@ export function openChallenge(run:Run,resume:()=>void) {
   if(rescue)run.rescueUsed=true;
   const q=run.drawDuelQuestions(1)[0];
   const clock=h('b',null,'30 秒');
-  const line=h('strong',null,rescue?'寨主，梁山的存亡就看你了！':boss.name+'「'+ROARS[boss.id]+'」');
+  const line=h('strong',null,rescue?'兵將全數倒下！寨主，梁山的存亡就看你了！':boss.name+'「'+ROARS[boss.id]+'」');
   const body=h('div',{class:'duel-body'});
   const dialog=h('dialog',{class:'duel fury','aria-label':rescue?'絕境逆轉':'魔王狂暴',oncancel:e=>e.preventDefault()},
     h('header',null,rescue?'絕境逆轉・本局一次': '魔王狂暴 ・ 答對打斷全軍重擊',clock),

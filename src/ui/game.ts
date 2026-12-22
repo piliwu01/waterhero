@@ -2,6 +2,7 @@ import {task,teaching} from './mentor';
 import {album,earnAnswer,milestone} from '../core/recruit';
 import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening';
 import { choosePath, celebrate, guardianButton } from './awakening';
+import { defeatReport, spareSilver, type Defeat } from '../core/advice';
 import { siegeResult, chooseUpgrade, siegeSummary } from './siege';
 import { beatsBest, siegeScore } from '../core/endless';
 import { grade, grades, recordGrade, feats } from '../core/progress';
@@ -300,8 +301,15 @@ export class GameScreen {
     const btn = h('button', { class: 'btn small speed', onclick: () => {
       if (!this.view) return;
       this.view.speed = this.view.speed === 1 ? 2 : 1;
-      btn.textContent=this.view.speed === 1 ? '2 倍速' : '1 倍速';
-    } }, '2 倍速');
+      label();
+    } });
+    // 顯示目前速度，不是按下後的速度
+    const label = () => {
+      const now = this.view?.speed ?? 1;
+      btn.textContent = `速度 ×${now}`;
+      btn.title = `目前 ${now} 倍速，點一下切換`;
+    };
+    label();
     return btn;
   }
 
@@ -899,6 +907,7 @@ export class GameScreen {
             h('img', { src: asset('assets/enemies/' + (r.isBossWave ? 'face/' : '') + foe + '.png'), alt: '' }),
             h('div', null, h('b', null, '敵情報告'), h('small', null, this.wavePreview()))) : null),
       ),
+      r.phase === 'prep' && !this.spinning && spareSilver(r) ? h('p', { class: 'spare-silver', role: 'status' }, `💰 剩 ${r.silver} 兩，${spareSilver(r)}`) : null,
       r.phase === 'prep' ? h('button', { class: 'btn primary big go-btn', onclick: () => this.beginBattle() }, '⚔ 開戰') : null,
     );
   }
@@ -1043,11 +1052,13 @@ export class GameScreen {
       return overlay;
     }
     const n = this.answered ? r.answers.length : r.answers.length + 1;
+    // 題目上的銀兩已含這題答對時的士氣加成，和實際入帳一致
+    const pay = this.answered?.correct ? this.answered.silver : Math.round(PAY(q) * (this.answered ? 1 : moraleOf(r.streak + 1)?.mult ?? 1));
     const timeBar = h('div', { class: 'timebar' }, h('div', { class: 'timebar-fill' }));
     const timeText = h('span', { class: 'time-text' }, `${C.answerSeconds} 秒`);
     const progress = h('div', { class: 'q-progress' }, ...r.questions.map((_, i) => h('span', { class: `qp${i < r.answers.length ? (r.answers[i] === r.questions[i].answer ? ' ok' : ' ng') : ''}${i === n - 1 ? ' now' : ''}` })));
     box.append(
-      h('div', { class: 'quiz-head' }, h('span', null, `第 ${n} / ${r.questions.length} 題`), progress, h('span', { class: `diff diff-${q.difficulty}` }, `${q.difficulty}・💰${PAY(q)}`), this.moraleBadge(), h('span', {title:'答對每題 +20，每 40 點可下令一次'}, '軍令 '+r.waveCorrect * 20), q.revealsWeakness ? h('span', { class: 'lore' }, '典故題：答對揭露魔王弱點') : null, timeText),
+      h('div', { class: 'quiz-head' }, h('span', null, `第 ${n} / ${r.questions.length} 題`), progress, h('span', { class: `diff diff-${q.difficulty}` }, `${q.difficulty}・💰${pay}`), this.moraleBadge(), h('span', {title:'答對每題 +20，每 40 點可下令一次'}, '軍令 '+r.waveCorrect * 20), q.revealsWeakness ? h('span', { class: 'lore' }, '典故題：答對揭露魔王弱點') : null, timeText),
       timeBar,
       h('h2', { class: 'q-text' }, q.text),
     );
@@ -1072,7 +1083,7 @@ export class GameScreen {
       box.append(h('div', { class: `feedback ${this.answered.correct ? 'ok' : 'ng'}`, role: 'status' },
         h('b', null, this.answered.correct ? `答對了！💰+${this.answered.silver}${this.answered.mult > 1 ? `（士氣 ×${this.answered.mult}）` : ''}` : this.answered.choice === null ? `時間到！正解是 ${'ABCD'[q.answer]}（💰+${PAY_WRONG(q)}）` : `答錯了，正解是 ${'ABCD'[q.answer]}（💰+${PAY_WRONG(q)}）`),
         !this.answered.correct && this.answered.lostStreak >= 2 ? h('p', { class: 'morale-lost' }, `連對 ${this.answered.lostStreak} 題中斷，士氣歸零。下一題重新累積！`) : null,
-        !this.answered.correct && q.explanation ? h('p', { class: 'explain' }, q.explanation) : null,
+        q.explanation ? h('p', { class: 'explain' }, q.explanation) : null,
         h('button', { class: 'btn primary', onclick: () => this.nextQuestion() }, r.answers.length < r.questions.length ? '下一題 →' : '看結果 →'),
       ));
     } else {
@@ -1117,7 +1128,7 @@ export class GameScreen {
     this.answered = { q, choice, correct: res.correct, silver: res.silver, mult: res.mult, lostStreak: res.lostStreak };
     if (res.tokenEarned) toast(`連對 ${res.streak} 題！得到 1 張重轉令 🔄`, 2600);
     const m = moraleOf(res.streak);
-    if (res.correct && m && m.streak === res.streak) toast(`🔥 ${m.name}！之後答對的銀兩 ×${m.mult}`, 2600);
+    if (res.correct && m && m.streak === res.streak) toast(`🔥 ${m.name}！這題起答對的銀兩 ×${m.mult}`, 2600);
     if (res.correct && q.revealsWeakness) toast(`揭露弱點：${this.run.boss.name}怕${FACTIONS[this.run.boss.weakness].name}！`, 3200);
     this.render();
     this.el.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1283,14 +1294,15 @@ export class GameScreen {
   private quizSummary(): HTMLElement {
     const r = this.run;
     const readiness = Math.round(r.waveAttackMultiplier * 100);
+    const base = C.economy.basePerWave + r.boons.income * 8 + (r.has('naliang') ? 10 : 0);
     return h('div', { class: 'summary' },
       h('h2', null, `答對 ${r.waveCorrect} / ${r.questions.length} 題`),
       h('p', { class: `quiz-readiness${readiness < 100 ? ' readiness-low' : ''}` }, `本波軍心：全軍攻擊力 ${readiness}%`,
         h('small', null, `本波攻擊 ×${r.waveAttackMultiplier}，軍令 ${r.waveCorrect * 20} 點（每次 40 點），下一波重新計算。`)),
       this.captain?h('p',{class:'cap-news'},this.captain.name+'・護陣 '+r.waveCorrect+'/5　'+(charges(r.waveCorrect)?'開戰時每人前 '+charges(r.waveCorrect)+' 次受擊減傷 35%':'答對 3 題護陣，5 題加倍')):null,
       r.boons.attack?h('p',{class:'note'},'振奮軍心另加 '+r.boons.attack*15+'% 基礎攻擊，本波合計 ×'+Number((r.waveAttackMultiplier*(1+.15*r.boons.attack)).toFixed(3))):null,
-      h('p', { class: 'big-number' }, `這一波賺了 💰${r.earnedThisWave}，共有 💰${r.silver} 兩`),
-      h('p', { class: 'note' }, `（保底 ${C.economy.basePerWave+r.boons.income*8+(r.has("naliang")?10:0)} 兩＋答題收入＋上一波沒花完的）`),
+      h('p', { class: 'big-number' }, `這一波收入 💰${r.earnedThisWave}，共有 💰${r.silver} 兩`),
+      h('p', { class: 'note' }, `本波收入＝保底 ${base} 兩＋答題 ${r.earnedThisWave - base} 兩。答題前原有 ${r.silver - r.earnedThisWave} 兩。`),
       r.isBossWave ? h('p', { class: 'boss-warn' }, r.weaknessRevealed ? `魔王「${r.boss.name}」來襲！弱點：${FACTIONS[r.boss.weakness].name}（${r.boss.weaknessReason}），傷害 +30%` : `魔王「${r.boss.name}」來襲！弱點還沒揭露。`) : null,
       r.isJudgmentWave ? h('p', { class: 'boss-warn judge' }, `審判波：大軍壓境（軍團波）：敵兵 10 人以上，單兵較弱，小心被包圍。守住獎勵：💰+${C.judgment.reward.silver}、重轉令 +${C.judgment.reward.reroll}`) : null,
       this.fieldPanel(),
@@ -1305,6 +1317,28 @@ export class GameScreen {
     this.render();
   }
 
+  /** 魔王戰前銀兩還很多時問一次；同一波只問一次。 */
+  private sparedWave = -1;
+  private askSpare(advice: string) {
+    const close = modal(h('div', { class: 'summary' },
+      h('h3', null, '魔王戰前，銀兩還沒用完'),
+      h('p', null, `還有 💰${this.run.silver} 兩，${advice}。`),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: () => { close(); this.beginBattle(); } }, '直接開戰'),
+        h('button', { class: 'btn primary', onclick: () => close() }, '回去補強'))));
+  }
+
+  /** 最後一戰的敗因，只在全卷失敗時顯示。 */
+  private defeat: Defeat | null = null;
+  private defeatPanel(): HTMLElement | null {
+    const d = this.defeat;
+    if (!d) return null;
+    return h('section', { class: 'defeat', 'aria-label': '敗因與建議' },
+      h('h3', null, '敗因與建議'),
+      h('ul', null, ...d.tips.map((t) => h('li', null, t))),
+      h('dl', null, ...d.facts.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))));
+  }
+
   private beginBattle() {
     if (this.spinning) return;
     const r = this.run;
@@ -1317,6 +1351,11 @@ export class GameScreen {
     if (r.pendingBranch.length || r.pendingPath) return this.openBranch();
     if (this.cascading) return;
     if (r.tianshuOffers.length) return this.openTianshu();
+    const spare = r.isBossWave && this.sparedWave !== r.wave ? spareSilver(r) : null;
+    if (spare) {
+      this.sparedWave = r.wave;
+      return this.askSpare(spare);
+    }
     const battle=r.startBattle();
     if(battle.aliveCount)task('deploy');
     battle.paths=r.paths;
@@ -1519,7 +1558,9 @@ export class GameScreen {
         this.ctx.persist();
       }
       if(b.rescueSpent)r.rescueUsed=true;
+      const defeat = defeatReport(r);
       r.endBattle();
+      this.defeat = r.phase === 'lost' ? defeat : null;
       if(b.endReason==='cleared')task('win');
       const lost=b.breaches;
       if(r.endless){
@@ -1682,7 +1723,7 @@ export class GameScreen {
 
   private resultOverlay(): HTMLElement {
     const r = this.run;
-    if(r.endless)return siegeResult(r,this.ctx,this.news);
+    if(r.endless)return siegeResult(r,this.ctx,this.news,this.defeatPanel());
     const won = r.phase === 'won';
     const report=grade(r);
     const [rank,title]=grades[report.rank];
@@ -1695,6 +1736,7 @@ export class GameScreen {
       h('div',{class:'rank-card'},h('strong',null,won?rank+'　'+title:'C　再接再厲'),
         h('div',null,'整備 '+report.correct+' / '+report.questions+'　城防損失 '+report.loss+'　單挑 '+(r.duels?r.victories+' 勝 / '+r.duels+' 場':'未觸發')),
         report.earned.length?h('small',null,report.earned.map(id=>feats[id]).join('　◆　')):null),
+      this.defeatPanel(),
       this.reportCaptain(),
       won ? sceneCard(CHAPTERS[this.volume.id].ending, this.volume.name + '・卷末') : null,
       won && this.volume.id === VOLUMES.at(-1)?.id ? epilogue() : null,

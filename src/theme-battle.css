@@ -167,3 +167,14 @@
 .campaign-stats > div { padding: 10px 4px; border: 1px solid #aa865255; border-radius: 6px; background: #0f242c; }
 .campaign-stats dt { color: #e6d7ba; font-size: .84rem; }
 .campaign-stats dd { margin: 3px 0; color: #ffe0a0; font-size: clamp(1.15rem, 3vw, 1.65rem); font-weight: bold; }
+/* 開戰前的銀兩提醒、敗因與建議 */
+.game .dock .spare-silver { margin: 6px auto 0; padding: 4px 12px; width: fit-content; max-width: 100%; border: 1px solid #d9a441; border-radius: 6px; background: #3a2a10; color: #ffe3a1; font-size: .95rem; text-align: center; }
+.game .result .defeat { margin: 12px 0; padding: 12px 16px; border: 1px solid #d9a441; border-radius: 6px; background: #10242c; color: #f4e7cc; text-align: left; }
+.game .defeat h3 { margin: 0 0 6px; color: #ffe0a0; }
+.defeat ul { margin: 0 0 10px; padding-left: 1.3em; font-size: 1.1rem; line-height: 1.6; }
+.defeat dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; margin: 0; }
+.defeat dt { color: #d5c7a8; font-size: .84rem; }
+.defeat dd { margin: 0; }
+.defeat dd { word-break: keep-all; overflow-wrap: anywhere; }
+/* 答題時提示改到上方，避免蓋住解析和「下一題」 */
+body:has(.quiz-overlay) .toast { top: 12px; bottom: auto; }
