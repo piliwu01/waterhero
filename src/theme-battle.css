@@ -178,3 +178,25 @@
 .defeat dd { word-break: keep-all; overflow-wrap: anywhere; }
 /* 答題時提示改到上方，避免蓋住解析和「下一題」 */
 body:has(.quiz-overlay) .toast { top: 12px; bottom: auto; }
+.game .dock .to-bell { display: none; }
+@media (max-width: 900px) {
+  .game .dock .go-row { display: flex; gap: 10px; margin: 7px auto 2px; width: min(96%, 560px); }
+  .game .dock .to-bell, .game .dock .go-btn { display: block; flex: 1; width: auto; min-height: 44px; margin: 0; padding-inline: 4px; }
+}
+/* 橫向且高度有限時收緊答題卡。作答後選項在左、解析在右，「下一題」不必捲動就看得到 */
+@media (min-width: 901px) and (max-height: 960px) {
+  .game .quiz-overlay { padding: 8px 60px; }
+  .game .quiz-overlay .quiz-banner { margin-bottom: 6px; padding-block: 4px; }
+  .game .quiz.briefing { width: min(1160px, 100%); padding: 18px 28px; }
+  .game .briefing .q-text { margin: .4em 0 .5em; line-height: 1.45; }
+  .game .briefing .options { gap: 8px; }
+  .game .briefing .option { min-height: 48px; padding-block: 8px; }
+  .game .briefing.answered { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 18px; }
+  .game .briefing.answered > * { grid-column: 1 / -1; }
+  .game .briefing.answered > .options { grid-column: 1; align-content: start; }
+  .game .briefing.answered > .feedback { grid-column: 2; align-self: start; margin-top: 0; }
+  .game .briefing .summary { padding: 0; }
+  .game .briefing .summary h2, .game .briefing .summary p { margin-block: 4px; }
+  .game .briefing .summary .field-panel { flex-direction: row; }
+  .game .briefing .summary .field-row { flex: 1; }
+}

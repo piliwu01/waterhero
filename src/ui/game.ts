@@ -908,7 +908,10 @@ export class GameScreen {
             h('div', null, h('b', null, '敵情報告'), h('small', null, this.wavePreview()))) : null),
       ),
       r.phase === 'prep' && !this.spinning && spareSilver(r) ? h('p', { class: 'spare-silver', role: 'status' }, `💰 剩 ${r.silver} 兩，${spareSilver(r)}`) : null,
-      r.phase === 'prep' ? h('button', { class: 'btn primary big go-btn', onclick: () => this.beginBattle() }, '⚔ 開戰') : null,
+      // 直向與窄螢幕的石碣在下方，提供捷徑，不必自己往下找
+      r.phase === 'prep' ? h('div', { class: 'go-row' },
+        h('button', { class: 'btn to-bell', onclick: () => this.el.querySelector('.machine')?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, '🔔 到下方敲鐘'),
+        h('button', { class: 'btn primary big go-btn', onclick: () => this.beginBattle() }, '⚔ 開戰')) : null,
     );
   }
 
@@ -1037,7 +1040,7 @@ export class GameScreen {
   private quizOverlay(): HTMLElement {
     const r = this.run;
     const q = this.answered ? this.answered.q : r.currentQuestion;
-    const box = h('div', { class: 'quiz briefing' });
+    const box = h('div', { class: `quiz briefing${this.answered ? ' answered' : ''}` });
     const overlay = h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '整備答題' },
       h('div', { class: 'quiz-banner' }, h('b', null, `${r.endless?"死守梁山 ・ ":""}第 ${r.wave + 1} 波・整備答題`),
         h('span', null, `全軍攻擊力｜答對 3 題 ×1、4 題 ×${C.battleReadiness[4]}、全對 ×${C.battleReadiness[5]}`), musicButton('btn small')),

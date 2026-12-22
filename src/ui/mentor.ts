@@ -6,7 +6,7 @@ import {guideState,awardGuide,missions,type Task,type GuideState} from '../core/
 import type {SaveData} from '../save/save';
 import './mentor.css';
 
-let guide:GuideState|undefined,saveProgress:()=>void,award:()=>number;
+let guide:GuideState|undefined,saveProgress:()=>void,award:()=>number,tickets:()=>number;
 let suspended=0,pausedAt:number|undefined;
 export const teaching=()=>pausedAt!==undefined;
 export const lessonClock=()=> (pausedAt??performance.now())-suspended;
@@ -27,7 +27,7 @@ export function task(id:Task){
   guide.done.push(id);
   const n=award();
   saveProgress();counter();
-  if(n)toast('新手任務完成・招賢令 +'+n,3000);
+  if(n)toast('新手任務「'+missions.find(m=>m[0]===id)![1]+'」完成\n招賢令 +'+n+'（現有 '+tickets()+' 枚）',3600);
   return true;
 }
 
@@ -188,6 +188,7 @@ export function installMentor(save:SaveData,key:string,persist:()=>unknown){
   guide=guideState(save,key);
   saveProgress=()=>{persist()};
   const a=album(save,key);
+  tickets=()=>a.tickets;
   award=()=>{
     const before=a.tickets;
     awardGuide(save,key,a,()=>{});
