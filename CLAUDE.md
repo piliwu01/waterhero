@@ -2,13 +2,15 @@
 
 最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-23 擂臺與奇境錯題收錄及解析（僅本機，未提交）
+## 2026-12-23 擂臺與奇境錯題收錄及解析（已正式部署）
 
 擂臺（挑戰擂主、同班挑戰、練習賽）與梁山奇境答錯當下就收進錯題本，答題後顯示解析。擂臺頁以 `arena-wrong` 事件把題號交給江山圖，由 src/ui/lobby.ts 呼叫 `recordWrong` 並存檔，和單人闖關共用錯題本、錯題復仇與學習報告。伺服器與存檔格式未改。奇境答到一半離開會重抽題組，已答錯的仍保留。全班討伐維持不收錄。
 
 修改 src/arena/game.js、src/realm/game.js、src/ui/{lobby,studyDesk,guide}.ts、arena.html（解析樣式，「下一題」最小高度 44 像素）、README.md。另修正滑鼠停在答題選項下緣時按鈕上下抖動（src/theme-guofeng.css，移除 hover 位移），此問題原本就有，曾讓平板尺寸 e2e 逾時。新增 scripts/check-wrong.mjs，執行 `node --import tsx scripts/check-wrong.mjs`。
 
-339 項測試、兩種建置、check-wrong、check-mentor、check-arena、奇境檢查及 e2e 四尺寸通過。未測實體平板與正式帳號。HEAD ee57b64，未提交、推送或部署。
+339 項測試、兩種建置、check-wrong、check-mentor、check-arena、奇境檢查及 e2e 四尺寸通過。未測實體平板與正式帳號。
+
+已部署遊戲提交 250bd6d，Cloudflare Workers 版本 75b21615-9afc-4009-ab5c-11ee64a0cdf9。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致（剛部署時兩個 HTML 短暫為舊版，數秒後複查一致），題庫 403、未登入雲端與擂臺 401。GitHub Pages 工作流程 51375162408 成功。
 
 ## 2026-12-23 老師學習報告（已正式部署）
 
