@@ -2,13 +2,15 @@
 
 最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-23 老師學習報告（僅本機，未提交）
+## 2026-12-23 老師學習報告（已正式部署）
 
 老師帳號的江山圖右下新增「學習報告」。選班級後列出全班最常錯的前 20 題（先比人數再比次數，可展開正解、解析與答錯學生）及學生狀況表，點姓名看個人錯題。資料來自雲端存檔的 `wrongBook`，只含單人闖關與死守梁山中還沒訂正完成的題目，沒有作答總數，無法算答對率。討伐、擂臺、奇境不列入。
 
 新增 src/core/learning.ts（彙整）、src/ui/studyDesk.ts、tests/learning.test.ts。修改 server/{worker,vault}.ts（新操作 `study`，限老師及名單內學生，每批最多 100 人，只回傳錯題、訂正數、通關數與更新時間）、src/save/protocol.ts、src/ui/{cloudDesk,lobby}.ts、src/ui/cloudDesk.css、README.md。沒有更動存檔格式。
 
-339 項測試、兩種建置、e2e 四尺寸、check-mentor、check-arena、奇境檢查通過。work/study-check.mjs 以模擬帳號與 35 人模擬班級檢查 390、1024、1366、1920 寬。未測實體平板與正式班級名單。HEAD e2e1259，未提交、推送或部署。
+339 項測試、兩種建置、e2e 四尺寸、check-mentor、check-arena、奇境檢查通過。work/study-check.mjs 以模擬帳號與 35 人模擬班級檢查 390、1024、1366、1920 寬。未測實體平板與正式班級名單。
+
+已部署遊戲提交 c43a961，Cloudflare Workers 版本 42ee1728-ad9c-4db3-841d-481795e9d27d。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致，題庫 403、未登入查詢學習報告 401。GitHub Pages 工作流程 51362439326 成功。
 
 ## 2026-12-23 主線關卡中途續玩（已正式部署）
 
