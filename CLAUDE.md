@@ -2,13 +2,15 @@
 
 最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-23 主線關卡中途續玩（僅本機，未提交）
+## 2026-12-23 主線關卡中途續玩（已正式部署）
 
 主線守住第 1 波後，每波結算與每答一題自動存檔，存在 `save.runs[帳號][卷]`，隨帳號跨裝置同步。江山圖的關卡視窗顯示「接續第 N 波」與「從第 1 波重來」。已作答保留、未作答重新抽題，避免離開後重答拿全對。銀兩、武將、站位、印記、天書、天氣、商店與評價紀錄都會還原。布陣與戰鬥不存檔，因此戰況不利時離開可重打該波，屬已知取捨。死守梁山維持從第 1 波開始。
 
 新增 src/core/resume.ts（格式與檢查）、tests/resume.test.ts。修改 src/core/{run,quiz}.ts、src/save/{save,cloud}.ts、server/vault.ts、src/main.ts、src/ui/{game,campaignMap,lobby}.ts、src/atlas.css、README.md。Run 新增整卷有效的欄位時，要同步 `snapshot`、`resume` 與 `validRun`。壞掉的續玩進度由伺服器捨棄，不擋其他存檔。
 
-337 項測試、兩種建置、e2e 四尺寸、check-mentor、check-arena、奇境檢查通過。work/resume-check.mjs 以模擬帳號驗證重新整理、換裝置、重來與過關清除。未測實體平板與正式帳號。HEAD a36170e，未提交、推送或部署。
+337 項測試、兩種建置、e2e 四尺寸、check-mentor、check-arena、奇境檢查通過。work/resume-check.mjs 以模擬帳號驗證重新整理、換裝置、重來與過關清除。未測實體平板與正式帳號。
+
+已部署遊戲提交 a964ad0，Cloudflare Workers 版本 e531343e-d4b2-4e4c-8b6a-c7930760a75d。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致，題庫 403、未登入雲端 401。GitHub Pages 工作流程 51360402005 成功。
 
 ## 2026-12-23 總體檢第一批修正（已正式部署）
 
