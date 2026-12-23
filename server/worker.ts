@@ -236,8 +236,8 @@ async function cloud(req:Request,env:Env,cmd:Command){
   const actor=await playerKey(user.id);
   ensure(actor===cmd.key,'登入帳號已變更，請重新開啟遊戲。',403);
   ensure(env.PLAYERS,'雲端存檔暫時無法使用。',503);
-  if(cmd.op==='students'||cmd.op==='grant'||cmd.op==='report'){
-    ensure(user.role==='teacher','只有老師能管理獎勵。',403);
+  if(cmd.op==='students'||cmd.op==='grant'||cmd.op==='report'||cmd.op==='study'){
+    ensure(user.role==='teacher','只有老師能查詢學生與管理獎勵。',403);
     const {users}=await account(env,req,'admin/users');
     ensure(Array.isArray(users),'暫時無法讀取學生名單。',503);
     const students:Student[]=await Promise.all(users.map(async u=>({

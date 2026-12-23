@@ -4,6 +4,8 @@ import type {Entry,Student,Report,StaffAction} from '../save/protocol';
 import {HERO_BY_ID} from '../data/heroes';
 import {tales} from '../data/tales';
 import {tiers} from '../core/recruit';
+import {studyDesk} from './studyDesk';
+import type {Question} from '../core/quiz';
 import './cloudDesk.css';
 
 const clock=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -22,7 +24,7 @@ export function ledger(rows:Entry[]){
   }
   return body;
 }
-export function cloudTools(cloud:CloudSync,teacher:boolean,region:HTMLElement,refresh:()=>void){
+export function cloudTools(cloud:CloudSync,teacher:boolean,region:HTMLElement,refresh:()=>void,questions:Question[]){
   const state=button('同步中',async()=>{await cloud.syncOrReload();refresh()},'cloud-state');
   state.title='更新雲端進度';
   cloud.listen(label=>{
@@ -30,7 +32,7 @@ export function cloudTools(cloud:CloudSync,teacher:boolean,region:HTMLElement,re
     state.classList.toggle('warn',label==='版本衝突'||label==='待同步');
     refresh();
   });
-  region.append(h('div',{class:'cloud-tools'},state,teacher?button('獎勵管理',()=>desk(cloud),'vault-open'):null));
+  region.append(h('div',{class:'cloud-tools'},state,teacher?button('學習報告',()=>studyDesk(cloud,questions),'study-open'):null,teacher?button('獎勵管理',()=>desk(cloud),'vault-open'):null));
   void cloud.refresh().catch(e=>toast(text(e),4500));
 }
 

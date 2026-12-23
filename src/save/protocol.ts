@@ -17,6 +17,8 @@ export type Entry={seq:number;time:number;label:string;change:number;balance:num
 export interface Snapshot { save:SaveData; revision:number; serial:number; updated:number; conflict?:boolean; repeated?:boolean }
 export type Student={key:string;name:string;className:string;username:string};
 export type Report={book:Pick<Album,'cards'|'tales'|'solved'|'tickets'|'total'|'tokens'>;cleared:number[];updated:number;history:Entry[]};
+/** 學習報告的一列：wrong 是還沒訂正完成的題號與答錯次數。 */
+export type StudyRow={key:string;wrong:Record<string,number>;reviewed:number;cleared:number;updated:number};
 export type CloudAction =
  | {op:'load'}
  | {op:'import';legacy:SaveData;device:string}
@@ -25,6 +27,7 @@ export type CloudAction =
  | {op:'history';before?:number};
 export type StaffAction =
  | {op:'students'}
+ | {op:'study';targets:string[]}
  | {op:'report';target:string;before?:number}
  | {op:'grant';targets:string[];amount:number;reason:string;batch:string};
 export type Command=(CloudAction|StaffAction)&{key:string;nonce?:string;revision?:number;serial?:number};

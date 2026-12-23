@@ -88,7 +88,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
     ),
   );
   map.mount();
-  if(ctx.cloud)cloudTools(ctx.cloud,ctx.teacher,map.region,refresh);
+  if(ctx.cloud)cloudTools(ctx.cloud,ctx.teacher,map.region,refresh,ctx.questions);
   mentorTools(map.region);
   captainBadge(ctx,map.region);
   if(ctx.cloud&&!ctx.teacher)void api<{lost:boolean}>('arena',{key:ctx.recordKey,op:'news'}).then(({lost})=>{

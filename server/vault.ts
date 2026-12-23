@@ -8,7 +8,7 @@ import {looks} from '../src/core/collection';
 import {tales} from '../src/data/tales';
 import {validRun} from '../src/core/resume';
 import {beatsBest} from '../src/core/endless';
-import type {Command,Entry,Order,Snapshot} from '../src/save/protocol';
+import type {Command,Entry,Order,Snapshot,StudyRow} from '../src/save/protocol';
 
 export function ensure(value:unknown,message='資料格式不正確。',status=400):asserts value {
   if(!value)throw new RaidError(message,status);
@@ -172,6 +172,13 @@ export class Vault {
       sql.exec('INSERT INTO receipts VALUES (?,?,0)',actor,id);
       entry(actor,{label:'發放給 '+cmd.targets.length+' 人',change:0,balance:album(load(actor).save,actor).tickets,reason:cmd.reason+'（每人 '+cmd.amount+' 枚）'});
       return {repeated:false};
+    }
+    if(cmd.op==='study'){
+      ensure(list(cmd.targets,k=>/^[a-f0-9]{64}$/.test(k))&&cmd.targets.length>0&&cmd.targets.length<=100);
+      return cmd.targets.map((key):StudyRow=>{
+        const {save,updated}=load(key);
+        return {key,wrong:save.wrongBook,reviewed:Object.keys(save.reviewClaimed??{}).length,cleared:save.cleared.length,updated};
+      });
     }
     if(cmd.op==='report'){
       const p=load(cmd.target);
