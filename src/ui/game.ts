@@ -371,8 +371,8 @@ export class GameScreen {
     const close = modal(
       h('div', null,
         h('h3', null, this.run.endless?'結束本次死守梁山？':'離開這一卷？'),
-        h('p', null, this.run.endless?'保留已結算的最佳紀錄，下次從第 1 波開始。':'這一卷的進度不會保留，下次要從第 1 波重新開始。'),
-        h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => close() }, '繼續玩'), h('button', { class: 'btn danger', onclick: () => { close(); this.ctx.exit(); } }, '離開')),
+        h('p', null, this.run.endless?'保留已結算的最佳紀錄，下次從第 1 波開始。':'這一卷的進度不會保留，下次要從第 1 波重新開始。答錯的題目會收進錯題本。'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => close() }, '繼續玩'), h('button', { class: 'btn danger', onclick: () => { close(); if (this.keepWrong()) this.ctx.persist(); this.ctx.exit(); } }, '離開')),
       ),
     );
   }
@@ -566,6 +566,7 @@ export class GameScreen {
       if (out.books.length) parts.push(`📜${out.books.map((b) => BOOK_BY_ID[b].name).join('、')}`);
       for (const sg of r.newSigils) parts.push(`🔖${HERO_BY_ID[sg.heroId].name}得到印記「${SIGIL_BY_ID[sg.id].name}」`);
       if (r.pityUsed) parts.unshift('🍀保底');
+      if (r.lastSummons.some((s) => s.isNew && s.heroId === r.firstAid)) parts.unshift('🛡 梁山支援');
       const detail = out.lines.map((l) => `${lineName(l.cells)}（${l.faction ? FACTIONS[l.faction].name : '任意陣營'}${l.heroes.length ? '・' + l.heroes.map((id) => HERO_BY_ID[id].name).join('、') : '・小兵'}）`).join('、');
       gains.append(h('div', { class: 'gains', title: detail ? `連線：${detail}` : '' }, ...(parts.length ? parts : ['沒有連線，這一轉沒有出兵']).map((t) => h('span', { class: 'gain' }, t))));
     }
@@ -1127,7 +1128,7 @@ export class GameScreen {
       this.ticketGain+=gained;
       if(gained)toast('招賢令 +'+gained+'　回江山圖可招賢');
       this.ctx.persist({kind:'answer',question:q.id,choice:choice!,wave:this.creditWave,position:this.run.answers.length});
-    }
+    }else if(this.keepWrong())this.ctx.persist();
     this.answered = { q, choice, correct: res.correct, silver: res.silver, mult: res.mult, lostStreak: res.lostStreak };
     if (res.tokenEarned) toast(`連對 ${res.streak} 題！得到 1 張重轉令 🔄`, 2600);
     const m = moraleOf(res.streak);
@@ -1135,6 +1136,15 @@ export class GameScreen {
     if (res.correct && q.revealsWeakness) toast(`揭露弱點：${this.run.boss.name}怕${FACTIONS[this.run.boss.weakness].name}！`, 3200);
     this.render();
     this.el.querySelector('.feedback')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  /** 把還沒存過的答錯題記進錯題本；中途離開或重新整理也不會遺失。有新增時回傳 true，由呼叫端存檔。 */
+  private wrongKept = 0;
+  private keepWrong(): boolean {
+    const fresh = this.run.wrongIds.slice(this.wrongKept);
+    this.wrongKept = this.run.wrongIds.length;
+    recordWrong(this.ctx.save, fresh);
+    return fresh.length > 0;
   }
 
   private nextQuestion() {
@@ -1359,7 +1369,9 @@ export class GameScreen {
       this.sparedWave = r.wave;
       return this.askSpare(spare);
     }
+    const aided=r.firstAid;
     const battle=r.startBattle();
+    if(r.firstAid&&!aided)toast(`場上沒有兵將，${HERO_BY_ID[r.firstAid].name}趕來支援！`,3000);
     if(battle.aliveCount)task('deploy');
     battle.paths=r.paths;
     battle.allowRescue=!r.rescueUsed;
@@ -1546,6 +1558,7 @@ export class GameScreen {
       const mvp = best ? { name: HERO_BY_ID[best.heroId!].name, kills: best.kills } : null;
       const lateBell = r.grid && !r.collected ? collectEmergency(r) : null;
       const bellSilver = r.silver - leftover;
+      const newWrong=this.keepWrong(); // 單挑、魔王挑戰與逆轉題也算
       const c=this.captain;
       if(c){
         const speaker=r.endless?undefined:CHAPTERS[this.volume.id].pages[0][0];
@@ -1559,7 +1572,7 @@ export class GameScreen {
         const newIds=c.sworn.filter(id=>!b.masters.has(id)&&awakened(c,id));
         if(newIds.length)celebrate(newIds[0],newIds.slice(1));
         this.ctx.persist();
-      }
+      }else if(newWrong)this.ctx.persist();
       if(b.rescueSpent)r.rescueUsed=true;
       const defeat = defeatReport(r);
       r.endBattle();
@@ -1570,7 +1583,6 @@ export class GameScreen {
         const records=this.ctx.save.siegeRecords??={};
         const score=siegeScore(r.log);
         if(beatsBest(score,records[this.ctx.recordKey]))records[this.ctx.recordKey]=score;
-        recordWrong(this.ctx.save,r.wrongIds.splice(0));
         this.ctx.persist();
       }
       this.view = null;
@@ -1713,7 +1725,7 @@ export class GameScreen {
   private finishVolume() {
     const r = this.run;
     this.discoveries.push(...r.awardClear(), ...recordGrade(this.ctx.save,r));
-    recordWrong(this.ctx.save, r.wrongIds);
+    this.keepWrong();
     if(r.phase==='won'){
       this.ticketGain+=milestone(this.book,'clear',this.volume.id);
       if(grade(r).rank===5)this.ticketGain+=milestone(this.book,'sss',this.volume.id);

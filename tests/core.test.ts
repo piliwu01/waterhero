@@ -1637,3 +1637,51 @@ describe('開場懸賞令', () => {
     }
   });
 });
+
+describe('第一波保底', () => {
+  /** 答完題進入布陣，把每一轉都換成沒有連線的盤面。 */
+  function prep(silver: number) {
+    const run = new Run(VOLUMES[0], makeQuestions(60), [...INITIAL_HEROES], new Rng(3));
+    while (run.currentQuestion) run.answer(run.currentQuestion.answer);
+    run.finishQuiz();
+    run.silver = silver;
+    return run;
+  }
+  function dud(run: Run) {
+    run.doSpin();
+    run.grid = [T('bu'), T('ma'), T('shui'), T('ma'), T('shui'), T('bu'), T('jun'), T('bu'), T('ma')];
+    expect(evaluate(run.grid).lines).toHaveLength(0);
+    run.collect();
+  }
+
+  it('銀兩用完仍沒有兵將時派 1 位已解鎖的武將，還能再轉時不派', () => {
+    const run = prep(8 + 11);
+    dud(run);
+    expect(run.battle!.aliveCount).toBe(0);
+    dud(run);
+    expect(INITIAL_HEROES).toContain(run.firstAid);
+    expect(run.battle!.heroes.map((h) => h.heroId)).toEqual([run.firstAid]);
+    expect(run.army.list().map((g) => g.heroId)).toEqual([run.firstAid]);
+    expect(run.lastSummons).toEqual([{ heroId: run.firstAid, copies: 1, isNew: true }]);
+    run.startBattle();
+    expect(run.battle!.aliveCount).toBe(1);
+  });
+
+  it('沒敲鐘就開戰也有保底，已有兵將時不加', () => {
+    const empty = prep(50);
+    empty.startBattle();
+    expect(empty.battle!.aliveCount).toBe(1);
+    const ready = prep(50);
+    ready.battle!.summonSoldier('ma');
+    ready.startBattle();
+    expect(ready.firstAid).toBeNull();
+    expect(ready.battle!.aliveCount).toBe(1);
+  });
+
+  it('第二波起沒有保底', () => {
+    const run = prep(0);
+    run.wave = 1;
+    run.startBattle();
+    expect(run.battle!.aliveCount).toBe(0);
+  });
+});

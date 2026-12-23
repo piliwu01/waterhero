@@ -17,7 +17,7 @@ import { Battle, emptyBuffs, type SoldierPosition, type WaveBuffs } from './batt
 import { QuizDeck, scoreAnswer, type DrawnQuestion, type Question } from './quiz';
 import type { Rng } from './rng';
 import { Army, starOf } from './roster';
-import { dropRefill, evaluate, fillMiddleRow, forceLine, mendColumns, nudgeColumn, rerollRow, rotateBlock, spin, type Grid, type RollOpts, type SpinOutcome } from './slot';
+import { dropRefill, evaluate, fillMiddleRow, forceLine, mendColumns, nudgeColumn, rerollRow, rollGeneral, rotateBlock, spin, type Grid, type RollOpts, type SpinOutcome } from './slot';
 
 export type Phase = 'quiz' | 'prep' | 'battle' | 'won' | 'lost';
 
@@ -40,7 +40,7 @@ const RARITY_VALUE = { common: 1, elite: 1.4, legend: 1.9 } as const;
 
 /**
  * 一卷的完整狀態機：答題賺銀兩 → 布陣（花錢拉霸、微移、拖曳站位）
- * → 按繼續開戰 → 下一波／結算。場上單位（武將＋小兵）有上限。
+ * → 開戰 → 下一波／結算。場上單位（武將＋小兵）有上限。
  * 拉霸累計轉到指定次數時跳出天書三選一。
  */
 export class Run {
@@ -428,7 +428,7 @@ export class Run {
     return this.battle;
   }
 
-  /** 布陣完成，按「繼續」開戰。 */
+  /** 布陣完成，按「開戰」。 */
   startBattle(): Battle {
     if (this.phase !== 'prep' || !this.battle) throw new Error('目前不能開戰');
     if (this.grid && !this.collected) this.collect();
@@ -436,6 +436,7 @@ export class Run {
     if (this.pendingBranch.length) throw new Error('有武將升到 ★★，請先選招式');
     if (this.tianshuOffers.length) throw new Error('請先選天書');
     this.cascadeReady = false;
+    this.sendFirstAid();
     this.savePositions();
     this.phase = 'battle';
     return this.battle;
@@ -445,6 +446,14 @@ export class Run {
   moveUnit(uid: number, x: number, y: number) {
     if (this.phase !== 'prep' || !this.battle) throw new Error('只有布陣時能移動');
     this.battle.moveUnit(uid, x, y);
+  }
+
+  /** 第一波保底：招不到任何兵將時，梁山派 1 位武將支援，每局一次。值為派來的武將。 */
+  firstAid: string | null = null;
+  private sendFirstAid() {
+    if (this.wave !== 0 || this.firstAid || !this.battle || this.battle.aliveCount) return;
+    this.firstAid = rollGeneral(this.rng, this.unlocked, null);
+    this.lastSummons.push(this.summonHero(this.firstAid));
   }
 
   private savePositions() {
@@ -608,6 +617,8 @@ export class Run {
     this.silver += this.overflowTroops * C.slot.overflowSilver;
     // 連環篇：每轉第一次連線後，可以再落一次
     this.cascadeReady = this.has('lianhuan') && !this.cascadeUsed && out.lines.length > 0 && this.phase === 'prep';
+    // 銀兩不夠再轉，這一波已經招不到人了
+    if (this.phase === 'prep' && !this.cascadeReady && this.silver < this.spinCost) this.sendFirstAid();
     // 戰鬥中（緊急敲鐘）不跳天書，留到下一波
     if (this.phase !== 'battle') this.checkTianshu();
     return out;

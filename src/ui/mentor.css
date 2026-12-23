@@ -19,8 +19,10 @@ dialog.mentor button.mentor-focus{position:absolute;margin:0;padding:0;border:3p
 .mentor footer .mentor-go,.mentor-list button.mentor-go,.atlas-region .mentor-tasks,button.mentor-help.mentor-help{background:linear-gradient(#21504c,#103030);border:2px solid #cc984d;box-shadow:0 2px 5px #14080380;color:#ffe4a0;font-weight:800;cursor:pointer}
 .mentor footer .mentor-go,.mentor-list .mentor-go{margin-left:auto;padding:7px 14px;font-size:16px}
 .mentor footer button.mentor-go:hover,.mentor-list .mentor-go:hover{background:#26584e}
-.atlas-region .mentor-tasks{position:absolute;top:8px;left:10px;z-index:5;font-size:15px;padding:8px 12px;border-radius:6px;min-height:40px}
-button.mentor-help.mentor-help{position:fixed;inset:38% 5px auto auto;margin:0;z-index:4000;width:38px;height:38px;min-height:0;min-width:0;padding:0;border-radius:50%;font:bold 22px/1 sans-serif;opacity:.94}
+.atlas-region .mentor-tasks{position:absolute;top:8px;left:10px;z-index:5;font-size:15px;padding:8px 12px;border-radius:6px;min-height:44px}
+button.mentor-help.mentor-help{position:fixed;inset:38% 5px auto auto;margin:0;z-index:4000;width:44px;height:44px;min-height:0;min-width:0;padding:0;border-radius:50%;font:bold 24px/1 sans-serif;opacity:.94}
+/* 寬螢幕布陣時右側是商店、兵書等按鈕，改放到右下角空位 */
+@media(min-width:901px){button.mentor-help.mentor-help:is([data-lesson=prep],[data-lesson=grid],[data-lesson=deploy]){inset:auto 14px 24px auto}}
 dialog.mentor-list{width:min(430px,94vw);padding:18px;max-height:90dvh;overflow:auto}
 .mentor-list::backdrop{background:#061c23bf}
 .mentor-list header button{margin-left:auto}
