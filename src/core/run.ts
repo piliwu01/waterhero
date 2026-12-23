@@ -15,6 +15,7 @@ import { TIANSHU, tianshuFactionAtk } from '../data/tianshu';
 import type { FactionId, Volume } from '../data/types';
 import { Battle, emptyBuffs, type SoldierPosition, type WaveBuffs } from './battle';
 import { QuizDeck, scoreAnswer, type DrawnQuestion, type Question } from './quiz';
+import type { RunState } from './resume';
 import type { Rng } from './rng';
 import { Army, starOf } from './roster';
 import { dropRefill, evaluate, fillMiddleRow, forceLine, mendColumns, nudgeColumn, rerollRow, rollGeneral, rotateBlock, spin, type Grid, type RollOpts, type SpinOutcome } from './slot';
@@ -911,6 +912,79 @@ export class Run {
     }
     this.wave++;
     this.startWave();
+  }
+
+  /** 答題階段的完整狀態，供中途續玩。 */
+  snapshot(): RunState {
+    if (this.phase !== 'quiz' || this.endless) throw new Error('只有主線答題階段能存續玩進度');
+    const next = this.questions[0];
+    return structuredClone({
+      wave: this.wave, gate: this.gate, silver: this.silver, streak: this.streak, reroll: this.tokens.reroll, earned: this.earnedThisWave,
+      army: [...this.army.copies], books: this.books, barracks: this.barracks,
+      tianshu: this.tianshu, offers: this.tianshuOffers, retried: this.tianshuRerollTried, given: this.tianshuGiven,
+      spins: this.totalSpins, discount: this.spinDiscount, nudges: this.nudgesLeft, rotates: this.rotatesLeft, dry: this.dryStreak,
+      factions: [...this.lastLineFactions],
+      positions: [...this.positions].map(([id, p]): [string, number, number] => [id, p.x, p.y]),
+      troops: this.troops, trained: [...this.trainedFactions],
+      alt: [...this.altSkill], decided: [...this.branchDecided], locked: [...this.locked],
+      paths: this.paths, sigils: [...this.sigils], weather: this.weather, shop: this.shopOffers,
+      weakness: this.weaknessRevealed, rescued: this.rescueUsed, firstAid: this.firstAid,
+      asked: this.asked, correct: this.correct, duels: this.duels, victories: this.victories,
+      wrong: this.wrongIds, log: this.log,
+      // 魔王波的典故題每卷只有一題，還沒答就留著下次再出
+      seen: this.deck.seen.filter((id) => this.answers.length || !next?.revealsWeakness || id !== next.id),
+      answered: this.answers.map((c, i): [string, number | null, number] => [this.questions[i].id, c, this.questions[i].answer]),
+    });
+  }
+
+  /** 從續玩進度接著打：已作答的題目保留，還沒答的重新抽題。 */
+  resume(state: RunState) {
+    const s = structuredClone(state);
+    this.wave = s.wave;
+    this.gate = Math.min(s.gate, this.gateMax);
+    this.silver = s.silver;
+    this.streak = s.streak;
+    this.tokens.reroll = s.reroll;
+    this.earnedThisWave = s.earned;
+    this.army.copies = new Map(s.army);
+    this.books = s.books;
+    this.barracks = s.barracks;
+    this.tianshu = s.tianshu;
+    this.tianshuOffers = s.offers;
+    this.tianshuRerollTried = s.retried;
+    this.tianshuGiven = s.given;
+    this.totalSpins = s.spins;
+    this.spinDiscount = s.discount;
+    this.nudgesLeft = s.nudges;
+    this.rotatesLeft = s.rotates;
+    this.dryStreak = s.dry;
+    this.lastLineFactions = new Set(s.factions);
+    this.positions = new Map(s.positions.map(([id, x, y]) => [id, { x, y }]));
+    this.troops = s.troops;
+    this.trainedFactions = new Set(s.trained);
+    this.altSkill = new Set(s.alt);
+    this.branchDecided = new Set(s.decided);
+    this.locked = new Set(s.locked);
+    this.paths = s.paths;
+    this.sigils = new Map(s.sigils);
+    this.weather = s.weather;
+    this.shopOffers = s.shop;
+    this.rescueUsed = s.rescued;
+    this.firstAid = s.firstAid;
+    this.asked = s.asked;
+    this.correct = s.correct;
+    this.duels = s.duels;
+    this.victories = s.victories;
+    this.wrongIds = s.wrong;
+    this.log = s.log;
+    this.deck.seen = s.seen;
+    this.questions = this.deck.drawWave(this.wave, this.isBossWave);
+    s.answered.forEach(([id, , answer], i) => {
+      const q = this.deck.find(id) ?? { id, text: '（題庫已更新，這題不再顯示）', options: ['', '', '', ''], difficulty: '中' as const };
+      this.questions[i] = { ...q, answer, revealsWeakness: this.questions[i].revealsWeakness };
+    });
+    this.answers = s.answered.map(([, choice]) => choice);
+    this.weaknessRevealed = s.weakness;
   }
 
   get accuracy() {

@@ -2,6 +2,7 @@ import {installMentor} from './ui/mentor';
 import {CloudSync} from './save/cloud';
 import type {Credit} from './save/protocol';
 import { api, type PlayData } from './ui/account';
+import { savedRun, type SavedRun } from './core/resume';
 import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
 import './theme-guofeng.css';
@@ -80,7 +81,7 @@ async function startGame(root:HTMLElement,play:PlayData) {
     window.scrollTo(0, 0);
   };
   let checking=false;
-  const start = async (v: Volume) => {
+  const start = async (v: Volume, fresh = false) => {
     if(checking || (v.endless && !save.cleared.includes(1)))return;
     checking=true;
     try {
@@ -93,17 +94,19 @@ async function startGame(root:HTMLElement,play:PlayData) {
         toast('已套用最新的全校題庫。');
       }
       if(v.endless){begin(v);return}
+      const saved=fresh?undefined:savedRun(save,play.recordKey,v.id);
+      if(saved){begin(v,undefined,saved);toast('接續第 '+(saved.wave+1)+' 波',3000);return}
       crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
     }catch(e){toast(e instanceof Error?e.message:'無法確認登入狀態，請檢查網路後再試。')}
     finally{checking=false}
   };
-  const begin = (v:Volume,reward?:Reward) => {
+  const begin = (v:Volume,reward?:Reward,resume?:SavedRun) => {
     game?.destroy();
     disposeMap?.();
     disposeMap = undefined;
     const replay = save.cleared.includes(v.id);
     const next = !v.endless && VOLUMES.find(other => other.id === v.id + 1);
-    game = new GameScreen(root, v, { reward, save, persist, questions,recordKey:play.recordKey, exit: () => showLobby(!replay && save.cleared.includes(v.id) ? {from:v.id} : undefined), retry: () => start(v),
+    game = new GameScreen(root, v, { reward, resume, save, persist, questions,recordKey:play.recordKey, exit: () => showLobby(!replay && save.cleared.includes(v.id) ? {from:v.id} : undefined), retry: () => start(v),
       next: next ? () => showLobby({from:v.id, arrive:()=>start(next)}) : undefined });
     window.scrollTo(0, 0);
   };

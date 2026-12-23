@@ -36,7 +36,8 @@ export interface LobbyCtx {
   save: SaveData;
   questions: Question[];
   notices: string[];
-  start: (v: Volume) => void;
+  /** fresh＝放棄續玩進度，從第 1 波開始。 */
+  start: (v: Volume, fresh?: boolean) => void;
   cloud?:CloudSync;
   persist: (credit?:Credit) => void|boolean;
 }

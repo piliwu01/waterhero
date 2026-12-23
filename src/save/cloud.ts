@@ -10,7 +10,7 @@ const call=<T>(cmd:Command)=>api<T>('cloud',cmd);
 const failure=(e:unknown)=>e instanceof Error?e.message:'連線中斷，請重新整理。';
 
 export function legacyPart(old:SaveData,key:string,shared:boolean){
-  const {captains,albums,siegeRecords,guides:_,...rest}=old;
+  const {captains,albums,siegeRecords,guides:_,runs:_runs,...rest}=old;
   const personal=albums?.['player:'+key];
   const s:SaveData=shared?structuredClone(rest):freshSave();
   if(captains?.[key])s.captains={[key]:captains[key]};

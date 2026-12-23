@@ -67,6 +67,18 @@ export class QuizDeck {
     }
   }
 
+  /** 本局出過的題目，續玩時避開。 */
+  get seen(): string[] {
+    return [...this.used];
+  }
+  set seen(ids: readonly string[]) {
+    this.used = new Set(ids);
+  }
+
+  find(id: string): Question | undefined {
+    return [this.priority, this.general, this.lore].flat().find((q) => q.id === id);
+  }
+
   get loreCount() {
     return this.lore.length;
   }

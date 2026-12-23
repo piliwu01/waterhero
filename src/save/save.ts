@@ -9,6 +9,8 @@ export interface SaveData {
   albums?:Record<string,import('../core/recruit').Album>;
   captains?:Record<string,import('../core/captain').Captain>;
   siegeRecords?:Record<string,import('../core/endless').SiegeRecord>;
+  /** 主線中途續玩：帳號 → 卷 → 進度。 */
+  runs?:Record<string,Record<number,import('../core/resume').SavedRun>>;
   records?:Record<number,import('../core/progress').RecordCard>;
   reviewStreaks?:Record<string,boolean>;
   reviewClaimed?:Record<string,boolean>;

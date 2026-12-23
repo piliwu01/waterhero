@@ -6,6 +6,7 @@ import {HERO_BY_ID,INITIAL_HEROES} from '../src/data/heroes';
 import {HALL} from '../src/data/hall';
 import {looks} from '../src/core/collection';
 import {tales} from '../src/data/tales';
+import {validRun} from '../src/core/resume';
 import {beatsBest} from '../src/core/endless';
 import type {Command,Entry,Order,Snapshot} from '../src/save/protocol';
 
@@ -53,9 +54,12 @@ function progress(s:SaveData,key:string):SaveData{
     ensure(Object.entries(col.owned).every(([id,l])=>hero(id)&&list(l,x=>Object.hasOwn(looks,x))));
     ensure(Object.entries(col.wearing).every(([id,l])=>hero(id)&&Object.hasOwn(looks,l)));
   }
+  // 續玩進度只影響本人的一局，格式不對就捨棄，不擋住其他進度存檔。
+  const mine=s.runs?.[key];
+  const runs=Object.fromEntries(map(mine)?Object.entries(mine!).filter(([v,x])=>volume(+v)&&validRun(x)):[]);
   return {version:1,unlocked:union(INITIAL_HEROES,s.unlocked),cleared:s.cleared,merit:s.merit,hall:s.hall,wrongBook:s.wrongBook,
     reviewStreaks:s.reviewStreaks,reviewClaimed:s.reviewClaimed,raidAwards:s.raidAwards,records:s.records,collection:col,
-    captains:c?{[key]:c}:{},siegeRecords:r?{[key]:r}:{}};
+    captains:c?{[key]:c}:{},runs:{[key]:runs},siegeRecords:r?{[key]:r}:{}};
 }
 function mergeProgress(s:SaveData,x:SaveData,k:string){
   s.unlocked=union(s.unlocked,x.unlocked);s.cleared=union(s.cleared,x.cleared);

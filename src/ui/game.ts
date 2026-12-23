@@ -29,6 +29,7 @@ import { BONDS, bondByArmy, bondDesc, bondTiers, bondValue, type Bond } from '..
 import type { FactionId, Volume } from '../data/types';
 import { AutoQuality } from '../render/autoQuality';
 import { BattleView } from '../render/battleView';
+import type { SavedRun } from '../core/resume';
 import { recordClear, recordWrong, type SaveData } from '../save/save';
 import { meritPoints } from '../data/hall';
 import { SIGIL_BY_ID, type SigilId } from '../data/sigils';
@@ -58,6 +59,8 @@ export interface GameCtx {
   exit: () => void;
   retry: () => void;
   next?: () => void;
+  /** 中途續玩的進度。 */
+  resume?: SavedRun;
 }
 
 /** 肉球格子與腳印圖（Codex 畫）；用 CSS 變數帶路徑，才會跟著網站的 base 路徑走。 */
@@ -169,6 +172,12 @@ export class GameScreen {
       toast('新收藏　'+items.join('、'),3500);
     };
     ctx.reward?.(this.run);
+    if (ctx.resume) {
+      this.run.resume(ctx.resume);
+      this.wrongKept = this.run.wrongIds.length;
+      this.creditWave = ctx.resume.credit;
+      this.ticketGain = ctx.resume.tickets;
+    }
     try { this.lineHintsOpen = localStorage.getItem(LINE_HINTS_KEY) !== '0'; } catch { /* 儲存不可用時，這一局仍會記住選擇 */ }
     root.replaceChildren(this.el);
     window.addEventListener('resize', this.onResize);
@@ -368,10 +377,12 @@ export class GameScreen {
 
   private confirmExit() {
     if (this.run.phase === 'won' || this.run.phase === 'lost') return this.ctx.exit();
+    const saved = this.run.endless ? undefined : this.savedRuns[this.volume.id];
+    const kept = saved ? `進度已存，下次可從第 ${saved.wave + 1} 波接續，這一波的布陣和戰鬥要重來。` : '守住第 1 波後才會存進度，現在離開要從第 1 波重新開始。';
     const close = modal(
       h('div', null,
         h('h3', null, this.run.endless?'結束本次死守梁山？':'離開這一卷？'),
-        h('p', null, this.run.endless?'保留已結算的最佳紀錄，下次從第 1 波開始。':'這一卷的進度不會保留，下次要從第 1 波重新開始。答錯的題目會收進錯題本。'),
+        h('p', null, this.run.endless?'保留已結算的最佳紀錄，下次從第 1 波開始。':kept+'答錯的題目會收進錯題本。'),
         h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => close() }, '繼續玩'), h('button', { class: 'btn danger', onclick: () => { close(); if (this.keepWrong()) this.ctx.persist(); this.ctx.exit(); } }, '離開')),
       ),
     );
@@ -1127,8 +1138,13 @@ export class GameScreen {
       const gained=earnAnswer(this.book,this.run.answers.length===5&&this.run.waveCorrect===5);
       this.ticketGain+=gained;
       if(gained)toast('招賢令 +'+gained+'　回江山圖可招賢');
+      this.keepRun();
       this.ctx.persist({kind:'answer',question:q.id,choice:choice!,wave:this.creditWave,position:this.run.answers.length});
-    }else if(this.keepWrong())this.ctx.persist();
+    }else{
+      this.keepWrong();
+      this.keepRun();
+      this.ctx.persist();
+    }
     this.answered = { q, choice, correct: res.correct, silver: res.silver, mult: res.mult, lostStreak: res.lostStreak };
     if (res.tokenEarned) toast(`連對 ${res.streak} 題！得到 1 張重轉令 🔄`, 2600);
     const m = moraleOf(res.streak);
@@ -1145,6 +1161,17 @@ export class GameScreen {
     this.wrongKept = this.run.wrongIds.length;
     recordWrong(this.ctx.save, fresh);
     return fresh.length > 0;
+  }
+
+  private get savedRuns() {
+    return (this.ctx.save.runs ??= {})[this.ctx.recordKey] ??= {};
+  }
+  /** 主線守住第 1 波後，每波結算與每答一題都更新續玩進度；打完一卷就清掉。由呼叫端存檔。 */
+  private keepRun() {
+    const r = this.run;
+    if (r.endless) return;
+    if (r.phase === 'quiz' && r.wave > 0) this.savedRuns[this.volume.id] = { ...r.snapshot(), credit: this.creditWave, tickets: this.ticketGain };
+    else if (r.phase === 'won' || r.phase === 'lost') delete this.savedRuns[this.volume.id];
   }
 
   private nextQuestion() {
@@ -1300,6 +1327,7 @@ export class GameScreen {
       h('h3', null, `${retry?"重新答題":"下一波"}：第 ${r.wave + 1} 波${r.isJudgmentWave ? '（⚖ 審判波）' : r.isBossWave ? `（👹 魔王${r.boss.name}）` : ''}`),
       h('p', { class: 'note' }, this.wavePreview()),
       this.fieldPanel(),
+      r.endless?null:h('p',{class:'note'},'進度已自動存檔，中途離開可從這一波接續。'),
       r.boonPending?null:h('button', { class: 'btn primary big', onclick: go }, retry?'重新答 5 題 →':'繼續：前往答題 →'),
       r.endless?h('button',{class:'btn',onclick:()=>this.confirmExit()},'結束挑戰'):null));
   }
@@ -1558,7 +1586,7 @@ export class GameScreen {
       const mvp = best ? { name: HERO_BY_ID[best.heroId!].name, kills: best.kills } : null;
       const lateBell = r.grid && !r.collected ? collectEmergency(r) : null;
       const bellSilver = r.silver - leftover;
-      const newWrong=this.keepWrong(); // 單挑、魔王挑戰與逆轉題也算
+      this.keepWrong(); // 單挑、魔王挑戰與逆轉題也算
       const c=this.captain;
       if(c){
         const speaker=r.endless?undefined:CHAPTERS[this.volume.id].pages[0][0];
@@ -1571,8 +1599,7 @@ export class GameScreen {
         if(progress)this.news+='　'+progress;
         const newIds=c.sworn.filter(id=>!b.masters.has(id)&&awakened(c,id));
         if(newIds.length)celebrate(newIds[0],newIds.slice(1));
-        this.ctx.persist();
-      }else if(newWrong)this.ctx.persist();
+      }
       if(b.rescueSpent)r.rescueUsed=true;
       const defeat = defeatReport(r);
       r.endBattle();
@@ -1590,6 +1617,7 @@ export class GameScreen {
         if(!r.endless)this.finishVolume();
       }
       else {
+        if(!r.endless){this.keepRun();this.ctx.persist()}
         // 守住了：先看結算畫面，按繼續才進入下一波答題
         const wr = r.waveReward!;
         const rows: [string, number][] = [];
@@ -1726,6 +1754,7 @@ export class GameScreen {
     const r = this.run;
     this.discoveries.push(...r.awardClear(), ...recordGrade(this.ctx.save,r));
     this.keepWrong();
+    this.keepRun();
     if(r.phase==='won'){
       this.ticketGain+=milestone(this.book,'clear',this.volume.id);
       if(grade(r).rank===5)this.ticketGain+=milestone(this.book,'sss',this.volume.id);

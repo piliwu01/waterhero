@@ -69,6 +69,7 @@
 .waypoint-cast small { display:block; color:#abcbbf; margin:4px auto; }
 .waypoint summary { cursor:pointer; color:#f4ce88; }
 .waypoint .waypoint-lock { text-align:center; }
+.waypoint>.waypoint-saved { text-align:center; color:#ffde94; font-weight:700; }
 .waypoint-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:14px; padding:6px 10px 20px; }
 .waypoint .ending-pages { padding:16px; }
 .waypoint .ending-pages .note { color:#ffe5ac; }

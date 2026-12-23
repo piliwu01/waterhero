@@ -4,6 +4,7 @@ import { BOSSES } from '../data/enemies';
 import { HERO_BY_ID } from '../data/heroes';
 import { TERRAIN } from '../data/terrain';
 import { VOLUMES, rosterPool } from '../data/volumes';
+import { savedRun } from '../core/resume';
 import { volumeOpen } from '../save/save';
 import { atlasLayout, landscape, paintAtlas } from '../render/atlas';
 import { epilogue } from './chronicle';
@@ -43,9 +44,12 @@ function preview(i: number, ctx: LobbyCtx) {
   } else if (open) body.append(epilogue());
   else body.append(h('h2', null, '終章　蓼兒洼'));
   if (!open) body.append(h('p', {class:'waypoint-lock'}, icon('lock'), ' 先通過' + VOLUMES[i-1].name + '〈' + VOLUMES[i-1].title + '〉'));
+  const saved = v && open ? savedRun(save, ctx.recordKey, v.id) : undefined;
+  if (saved) body.append(h('p', {class:'waypoint-saved'}, `上次打到第 ${saved.wave+1} 波，城防 ${saved.gate}，武將 ${saved.army.length} 位。`));
   body.append(h('div', {class:'waypoint-actions'}, h('button', { class:'btn', onclick:close }, '回地圖'),
+    saved ? h('button', {class:'btn', onclick:()=>{close();ctx.start(v!,true);}}, '從第 1 波重來') : null,
     v && open ? h('button', {class:'btn primary atlas-go', onclick:()=>{close();ctx.start(v);}},
-      save.cleared.includes(v.id) ? '再戰此卷' : '進入關卡') : null));
+      saved ? `接續第 ${saved.wave+1} 波` : save.cleared.includes(v.id) ? '再戰此卷' : '進入關卡') : null));
   document.body.append(dialog);
   if (open && !v) coverMusic(dialog, 'ending');
   dialog.showModal();
