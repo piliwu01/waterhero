@@ -62,7 +62,10 @@ export function iconize(text: string): Node[] {
 /** 短暫提示訊息 */
 export function toast(msg: string, ms = 2200) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
-  document.body.append(t);
+  // 同時有多則時往下排，不互相蓋住。
+  let list = document.querySelector('.toasts');
+  if (!list) document.body.append((list = h('div', { class: 'toasts' })));
+  list.append(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => {
     t.classList.remove('show');

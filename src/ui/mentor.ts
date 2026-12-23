@@ -202,7 +202,7 @@ export function installMentor(save:SaveData,key:string,persist:()=>unknown){
   const observer=new MutationObserver(records=>{
     if(teaching())return;
     if(records.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>
-      n instanceof HTMLElement&&!n.matches('.mentor-help,.hud,.toast,.cap-call,.bell-report,.pair-cut'))))schedule();
+      n instanceof HTMLElement&&!n.matches('.mentor-help,.hud,.toasts,.toast,.cap-call,.bell-report,.pair-cut'))))schedule();
   });
   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','data-phase','data-arrange']});
   document.addEventListener('fullscreenchange',schedule);

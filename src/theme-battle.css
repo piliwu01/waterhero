@@ -176,8 +176,6 @@
 .defeat dt { color: #d5c7a8; font-size: .84rem; }
 .defeat dd { margin: 0; }
 .defeat dd { word-break: keep-all; overflow-wrap: anywhere; }
-/* 答題時提示改到上方，避免蓋住解析和「下一題」 */
-body:has(.quiz-overlay) .toast { top: 12px; bottom: auto; }
 .game .dock .to-bell { display: none; }
 @media (max-width: 900px) {
   .game .dock .go-row { display: flex; gap: 10px; margin: 7px auto 2px; width: min(96%, 560px); }
