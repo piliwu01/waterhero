@@ -1,14 +1,16 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-24（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-24 戰場背景轉 WebP（僅本機，未提交）
+## 2026-12-24 戰場背景轉 WebP（已正式部署）
 
 public/assets/bg/ 的 4 張背景由 PNG 改為 WebP（sharp quality 90、smartSubsample、effort 6），合計 11.7 MB 降為 2.1 MB，尺寸 1536×1024 不變。原圖備份在本機 work/bg/original/，Git 歷史也有。新增背景時依 scripts/art-prompts.md 轉檔。程式一律引用 `.webp`，舊的 `.png` 網址已不存在。
 
 修改 arena.html、src/arena/game.js、src/render/battleView.ts、src/ui/{campaignMap,crossroads,game,raid,raidProjection,recruit,siege}.ts、scripts/{check-arena.mjs,art-prompts.md}。
 
-339 項測試、兩種建置、e2e 四尺寸、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過（check-mentor 與其他瀏覽器並行時曾截圖逾時，單獨重跑兩次通過）。work/bg/check.mjs 確認關卡預覽、岔路、4 種戰場、死守梁山與擂臺都載入 WebP。全班討伐與名場面的背景只改路徑，未逐頁截圖。未測實體平板與學校網路。HEAD f82ae03，未提交、推送或部署。
+339 項測試、兩種建置、e2e 四尺寸、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過（check-mentor 與其他瀏覽器並行時曾截圖逾時，單獨重跑兩次通過）。work/bg/check.mjs 確認關卡預覽、岔路、4 種戰場、死守梁山與擂臺都載入 WebP。全班討伐與名場面的背景只改路徑，未逐頁截圖。未測實體平板與學校網路。
+
+已部署遊戲提交 e2ecae9，Cloudflare Workers 版本 493800d4-92fa-4b65-8ef6-bb5d77c083b3。正式站首頁、擂臺頁、程式、樣式與 4 張背景共 15 個檔案與本機一致，題庫 403、未登入雲端 401。GitHub Pages 工作流程 51454450675 成功。
 
 ## 2026-12-23 提示訊息移到上方（已正式部署）
 
