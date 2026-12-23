@@ -55,6 +55,8 @@ body:has(.exam) header{flex:none}
 .long-answers .answers{grid-template-columns:1fr}
 #feedback{display:flex;align-items:center;justify-content:center;gap:.6em;flex-wrap:wrap;font-size:clamp(16px,1.7vw,32px);text-align:center;color:#ffe0a0;overflow-wrap:anywhere}
 #feedback p{margin:0}
+#feedback button{min-height:44px}
+#feedback .explain{flex:0 0 100%;text-align:left;line-height:1.6;color:#fff3d5;background:#0a2026;border-left:4px solid #d1a557;padding:.6em .9em;box-sizing:border-box;white-space:pre-line}
 @media(max-width:760px),(orientation:portrait){.answers{grid-template-columns:1fr}.exam .choice{min-height:9vh}.exam .exam-sheet{padding:2vh 3vw}.title h1{font-size:25px}}
 @media(max-height:500px){.exam .choice{font-size:18px;min-height:16vh;padding:.35em}.exam-text{font-size:20px}.exam .exam-sheet{gap:1.5vh}.exam-score{font-size:15px}}
 </style>

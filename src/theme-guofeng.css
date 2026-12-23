@@ -166,7 +166,7 @@ body {
   box-shadow: 0 0 0 2px var(--gold-lo), 0 4px 0 #b08a4a;
   transition: transform .08s;
 }
-.option:hover:not(:disabled) { transform: translateY(-2px); background: #fff3d6; }
+.option:hover:not(:disabled) { background: #fff3d6; }
 .option:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 2px var(--gold-lo), 0 1px 0 #b08a4a; }
 .option b {
   display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: 50%;

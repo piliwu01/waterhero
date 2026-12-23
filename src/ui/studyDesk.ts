@@ -61,7 +61,7 @@ export function studyDesk(cloud: CloudSync, questions: Question[]) {
     const byKey = new Map(rows.map((r) => [r.key, r]));
     const nameOf = new Map(group.map((s) => [s.key, s.name]));
     const active = rows.filter((r) => r.updated).length;
-    message.textContent = '統計單人闖關中答錯、還沒訂正完成的題目。同一題連續訂正 2 次就會移除。';
+    message.textContent = '統計闖關、擂臺與奇境中答錯、還沒訂正完成的題目，不含全班討伐。同一題連續訂正 2 次就會移除。';
     const detail = h('div', { class: 'study-pupil' });
     const order = [...group].sort((a, b) => pupils.get(b.key)!.ids.length - pupils.get(a.key)!.ids.length || pupils.get(b.key)!.times - pupils.get(a.key)!.times);
     const pick = (s: Student) => {

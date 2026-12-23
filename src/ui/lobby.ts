@@ -21,7 +21,7 @@ import { FACTION_IDS, FACTIONS } from '../data/factions';
 import { HEROES, INITIAL_HEROES } from '../data/heroes';
 import type { Volume } from '../data/types';
 import { VOLUMES } from '../data/volumes';
-import { buyHall, hallPrice, type SaveData } from '../save/save';
+import { buyHall, hallPrice, recordWrong, type SaveData } from '../save/save';
 import { HALL } from '../data/hall';
 import { BONDS, bondDesc, bondMembers, bondsOf } from '../data/bonds';
 import { asset, h, icon, modal } from './dom';
@@ -81,8 +81,8 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
         h('button', {onclick: () => wrongBook(save, ctx.questions,book,credit=>{ctx.persist(credit);refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
-        h('button',{class:'arena-open',onclick:()=>openArena(ctx.recordKey)},icon('battle'),'梁山擂臺'),
-        h('button',{class:'realm-open',onclick:()=>openArena(ctx.recordKey,true)},icon('tianshu'),'梁山奇境'),
+        h('button',{class:'arena-open',onclick:()=>openArena(ctx,refresh)},icon('battle'),'梁山擂臺'),
+        h('button',{class:'realm-open',onclick:()=>openArena(ctx,refresh,true)},icon('tianshu'),'梁山奇境'),
         ctx.teacher && h('button',{class:'bank-open',onclick:manageBank},icon('tianshu'),'題庫管理'),
         h('button', {onclick: () => howTo()}, icon('rules'), '玩法說明')),
     ),
@@ -94,7 +94,7 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   if(ctx.cloud&&!ctx.teacher)void api<{lost:boolean}>('arena',{key:ctx.recordKey,op:'news'}).then(({lost})=>{
     const button=root.querySelector('.arena-open')
     if(lost&&button?.isConnected){
-      const notice=h('button',{class:'realm-alert',onclick:()=>{notice.remove();openArena(ctx.recordKey)}},'擂臺易主！查看戰報與反攻 ›')
+      const notice=h('button',{class:'realm-alert',onclick:()=>{notice.remove();openArena(ctx,refresh)}},'擂臺易主！查看戰報與反攻 ›')
       button.addEventListener('click',()=>notice.remove(),{once:true})
       root.append(notice)
     }
@@ -102,12 +102,13 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
   return map.dispose;
 }
 
-function openArena(key:string,realm=false){
-  const frame=h('iframe',{'data-mode':realm?'realm':'arena',title:realm?'梁山奇境':'梁山擂臺',src:asset('arena.html'),'data-player':key})
+function openArena(ctx:LobbyCtx,refresh:()=>void,realm=false){
+  const frame=h('iframe',{'data-mode':realm?'realm':'arena',title:realm?'梁山奇境':'梁山擂臺',src:asset('arena.html'),'data-player':ctx.recordKey})
   const shell=h('dialog',{class:'arena-shell'},frame)
   shell.oncancel=e=>e.preventDefault()
   const close=()=>{shell.close();shell.remove()}
   frame.addEventListener('arena-exit',close,{once:true})
+  frame.addEventListener('arena-wrong',e=>{recordWrong(ctx.save,[(e as CustomEvent<string>).detail]);ctx.persist();refresh()})
   frame.addEventListener('arena-music',e=>coverMusic(shell,(e as CustomEvent).detail?'duel':null))
   const fallback=h('button',{class:'btn',onclick:close},'返回江山圖')
   shell.append(fallback)

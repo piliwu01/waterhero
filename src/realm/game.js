@@ -12,7 +12,7 @@ const paths={
  shop:['行腳商人','花 30 兩選祕笈'],mystery:['探訪古洞','失傳祕笈或帶傷取銀']}
 const button=(act,label,cls='')=>'<button class="'+cls+'" data-go="'+act+'">'+label+'</button>'
 const schools=['狂戰','法術','召喚','生存']
-export function enter({send,screen,head,escapeText,music,img,sound}){
+export function enter({send,screen,head,escapeText,music,img,sound,missed,notes}){
  document.body.classList.add('expedition')
  document.title='梁山奇境'
  let state,quiz,choices=[],view,busy=false
@@ -105,8 +105,9 @@ export function enter({send,screen,head,escapeText,music,img,sound}){
      if(j===q.answer)el.classList.add('good')
      else if(j===i)el.classList.add('bad')
     })
+    if(i!==q.answer)missed(q)
     const feedback=screen.querySelector('#feedback')
-    feedback.innerHTML=(i===q.answer?'答對了！攻擊 +30%':'正解為「'+escapeText(q.options[q.answer])+'」')+' '+button('next',choices.length===3?'開戰':'下一題 ›','primary')
+    feedback.innerHTML=(i===q.answer?'答對了！攻擊 +30%':'正解為「'+escapeText(q.options[q.answer])+'」')+' '+button('next',choices.length===3?'開戰':'下一題 ›','primary')+notes(q,i===q.answer)
     feedback.scrollIntoView({block:'nearest'});break
    }
    case 'next':if(choices.length<3)question();else run('answer');break

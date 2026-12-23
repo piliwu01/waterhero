@@ -18,6 +18,9 @@ const key='waterhero.arena.1.'+player
 const quality=AutoQuality.forDevice()
 const send=(op,extra={})=>api('arena',{op,key:player,...extra})
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+// 答錯的題目交給江山圖存進錯題本，與單人闖關共用同一套存檔。
+const missed=q=>window.frameElement?.dispatchEvent(new CustomEvent('arena-wrong',{detail:q.id}))
+const notes=(q,right)=>(right?'':'<p class="small">已收進錯題本</p>')+(q.explanation?'<p class="explain"><b>解析</b>　'+escapeText(q.explanation)+'</p>':'')
 let club,peer,editing=false,round,choices=[],busy=false
 const rival=()=>peer?.name??enemies[op][0]
 const reportName=r=>r.foe?(r.ring===undefined?'':'第 '+(r.ring+1)+' 臺 · ')+r.attacker+' 對 '+r.name:'練習 · '+enemies[r.op][0]
@@ -166,8 +169,8 @@ function answer(i){
  choices.push(i)
  const q=questions[index],right=i===q.answer
  for(const b of document.querySelectorAll('.choice')){b.disabled=true;if(b.dataset.act==='answer:'+q.answer)b.classList.add('good');else if(b.dataset.act==='answer:'+i)b.classList.add('bad')}
- if(right)score++
- $('#feedback').innerHTML=(right?'答對了！軍令 +20':'正解為「'+escapeText(q.options[q.answer])+'」')+'<p>累計 '+(40+score*20)+' 軍令　攻擊 '+(88+4*score)+'%</p>'+btn(index===4?'兩軍開戰':'下一題 ›','next','primary')
+ if(right)score++;else missed(q)
+ $('#feedback').innerHTML=(right?'答對了！軍令 +20':'正解為「'+escapeText(q.options[q.answer])+'」')+'<p>累計 '+(40+score*20)+' 軍令　攻擊 '+(88+4*score)+'%</p>'+btn(index===4?'兩軍開戰':'下一題 ›','next','primary')+notes(q,right)
  $('#feedback').scrollIntoView({block:'nearest'})
 }
 const foodImages=kind=>['bone','full'].map(stage=>loadImage('assets/ui/hp-'+kind+'-'+stage+'.png'))
@@ -424,7 +427,7 @@ async function boot(){
 }
 if(window.frameElement?.dataset.mode==='realm'){
  window.frameElement.dispatchEvent(new Event('arena-ready'))
- import('../realm/game').then(m=>m.enter({send,screen,head,escapeText,music,img,sound})).catch(()=>{
+ import('../realm/game').then(m=>m.enter({send,screen,head,escapeText,music,img,sound,missed,notes})).catch(()=>{
   head.innerHTML=btn('‹ 江山圖','exit')
   screen.textContent='奇境載入失敗，請返回重試。'
  })
