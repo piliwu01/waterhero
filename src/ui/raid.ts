@@ -149,7 +149,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     }
     if(last!==stamp) {
       last=stamp;
-      const board=h('section',{class:'raid-board',style:'--scene:url("'+asset('assets/bg/'+v.background+'.png')+'")'},
+      const board=h('section',{class:'raid-board',style:'--scene:url("'+asset('assets/bg/'+v.background+'.webp')+'")'},
         h('div',{class:'raid-score'},h('b',null,'房號 '+s.code),h('span',{class:'raid-count'}),h('b',{class:'raid-clock'})),
         h('div',{class:'raid-scene'},h('img',{class:'raid-boss',src:asset(enemyArt(boss.id)),alt:boss.name}),
           h('div',null,h('h2',null,boss.name),h('strong',{class:'raid-life'}),h('progress',{max:Math.max(1,s.max),value:s.hp}))),

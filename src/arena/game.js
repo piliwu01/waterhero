@@ -89,7 +89,7 @@ function ringCards(){
   const honors=[r.reign?rank(r):'',r.best>=3&&r.streak<r.best&&rank({...r,streak:r.best})!==rank(r)?'曾獲'+rank({...r,streak:r.best}):'',r.slayer?'弒王者':r.breaker?'終結王者':''].filter(Boolean)
   const action=r.mine?btn('我的擂臺 · 卸任','retire','red'):btn('挑戰擂主　›','ring:'+i,'primary')
   return '<section class="card"><div class="row"><h2>'+r.name+'</h2><span class="badge">'+(r.mine?'我守的':'第 '+(i+1)+' 擂臺')+'</span></div>'+
-    '<div class="team" style="background-image:url(assets/bg/'+bg[i]+'.png)">'+img(ids[1])+img(ids[2])+monarch(r)+'</div>'+
+    '<div class="team" style="background-image:url(assets/bg/'+bg[i]+'.webp)">'+img(ids[1])+img(ids[2])+monarch(r)+'</div>'+
     '<p>'+ids.slice(0,3).map(title).join(' ・ ')+'<br><small>'+ids.slice(3).map(title).join('　')+'</small></p>'+
     '<p class="honor">'+(r.reign?'守住 '+r.defenses+' 場 · '+r.streak+' 連勝 · 最高 '+r.best+' 勝':'初代擂主 · '+enemies[i][1])+(honors.length?'<br>'+honors.join(' · '):'')+'</p>'+
     (club.enabled?((mine&&!r.mine)?'<small>每人限守一臺</small>':action):btn('練習對戰','pick:'+i,'primary'))+'</section>'
@@ -192,7 +192,7 @@ function label(t,x,y,size,color){
  c.font='bold '+size+'px "Microsoft JhengHei", sans-serif';c.textAlign='center';c.lineJoin='round';c.lineWidth=5;c.strokeStyle='#171713';c.strokeText(t,x,y);c.fillStyle=color;c.fillText(t,x,y)
 }
 function paint(){
- const image=loadImage('assets/bg/'+bg[op]+'.png')
+ const image=loadImage('assets/bg/'+bg[op]+'.webp')
  c.fillStyle='#264646';c.fillRect(0,0,1280,560)
  if(image){
   const w=image.naturalWidth,h=image.naturalHeight,split=Math.round(h*.61)

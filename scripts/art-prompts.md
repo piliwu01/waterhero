@@ -14,7 +14,7 @@
 | 小兵 | `public/assets/soldiers/<bu|ma|shui|jun>.png` | 512×512 透明 | 步兵（刀盾）、騎兵（騎馬持槍）、水兵（持魚叉）、弓弩手（持弩），比武將樸素 |
 | 敵兵 | `public/assets/enemies/<id>.png` | 512×512 透明 | 也畫朝右，程式會水平翻轉成朝左 |
 | 魔王 | `public/assets/enemies/<id>.png` | 512×512 透明 | 同上，體型更大、更有壓迫感 |
-| 戰場背景 | `public/assets/bg/<background>.png` | 1600×700 | 像素風橫向風景，下半部平坦草地留給單位行走，不要人物、不要建築 |
+| 戰場背景 | `public/assets/bg/<background>.webp` | 1600×700 | 像素風橫向風景，下半部平坦草地留給單位行走，不要人物、不要建築 |
 
 ## 樣張（先給老師確認風格）
 
@@ -80,7 +80,7 @@
 - huyan 呼延灼（官軍主將版）：黑甲黑馬、雙鞭，比好漢版更凶悍。
 - gaoqiu 高俅：奸臣太尉、華麗官袍官帽、腳下踩著一顆蹴鞠球。
 
-### 戰場背景（`public/assets/bg/<id>.png`，1600×700，左側 10% 留空）
+### 戰場背景（`public/assets/bg/<id>.webp`，1600×700，左側 10% 留空。原圖存 PNG，用 sharp 轉 WebP：quality 90、smartSubsample、effort 6）
 - jingyang 景陽岡：同樣張 px-jingyang。
 - zhujiazhuang 祝家莊：遠方有土牆莊院與盤陀路的樹林，下半部黃土路面。
 - plain 平原：開闊大平原、遠方軍旗與營帳剪影，下半部草地。

@@ -22,7 +22,7 @@ try{
    const body=await res.json()
    answers=body.quiz.map(q=>q.answer)
    body.quiz[1].text='擂臺閱讀測試。'.repeat(90)
-   body.quiz[1].image='/waterhero/assets/bg/liangshan.png'
+   body.quiz[1].image='/waterhero/assets/bg/liangshan.webp'
    body.quiz[1].options[0]='這是用來確認長選項能換行的測試文字。'.repeat(5)
    return r.fulfill({json:body})
   }

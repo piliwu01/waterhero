@@ -43,7 +43,7 @@ function card(c:Card,label=''){
 }
 function scene(t:Tale){
   const frame=h('div',{class:'rc-scene '+t.id},...t.cast.map(id=>picture(id==='tiger'?enemyArt(id):'assets/heroes/attack/'+id+'.png')));
-  frame.style.backgroundImage='url("'+scenery(t.id)+'"),url("'+asset('assets/bg/'+t.place+'.png')+'")';
+  frame.style.backgroundImage='url("'+scenery(t.id)+'"),url("'+asset('assets/bg/'+t.place+'.webp')+'")';
   return frame;
 }
 export function openRecruit(ctx:LobbyCtx,refresh:()=>void){

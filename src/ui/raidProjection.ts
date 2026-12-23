@@ -34,7 +34,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
   const end=h('button',{onclick:()=>{if(confirm('確定現在結束本次討伐？'))send('end')}},'結束討伐');
   const controls=h('div',{class:'rp-controls'},music,sound,document.fullscreenEnabled?fullscreen:null,pause,end);
   const overlay=h('div',{class:'rp-overlay',hidden:true});
-  const stage=h('section',{class:'rp-stage',style:'--scene:url("'+asset('assets/bg/'+v.background+'.png')+'")'},
+  const stage=h('section',{class:'rp-stage',style:'--scene:url("'+asset('assets/bg/'+v.background+'.webp')+'")'},
     canvas,
     h('div',{class:'rp-banner'},h('img',{src:asset('assets/enemies/face/'+boss.id+'.png'),alt:''}),
       h('div',{class:'rp-vitals'},

@@ -12,7 +12,7 @@ export function showSiege(ctx:LobbyCtx){
   dialog.onclose=()=>dialog.remove();
   dialog.onclick=e=>{if(e.target===dialog)close()};
   dialog.append(h('div',{class:'waypoint'},
-    h('div',{class:'waypoint-scene',style:'background-image:url("'+asset('assets/bg/liangshan.png')+'")'},
+    h('div',{class:'waypoint-scene',style:'background-image:url("'+asset('assets/bg/liangshan.webp')+'")'},
       h('span',null,'無盡守城　◆　個人挑戰'),h('h2',null,'死守梁山')),
     h('div',{class:'siege-best'},icon('merit'),'個人最佳　'+recordText(ctx.save.siegeRecords?.[ctx.recordKey])),
     h('p',null,'每波答 5 題，帶著兵將和銀兩繼續守城。敵軍逐漸變強，城防歸零才結束。'),

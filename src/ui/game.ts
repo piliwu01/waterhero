@@ -242,7 +242,7 @@ export class GameScreen {
     const previousView = this.view;
     this.view?.stop();
     this.view = null;
-    this.el.style.setProperty('--chapter-bg', 'url("' + asset('assets/bg/' + this.volume.background + '.png') + '")');
+    this.el.style.setProperty('--chapter-bg', 'url("' + asset('assets/bg/' + this.volume.background + '.webp') + '")');
     const hud = this.hud(), left = this.leftPanel(), army = this.armyPanel();
     this.parts = { hud, left, army };
     // 戰場畫布固定 3:2（老師指定約 1.46:1），開戰按鈕放在下方軍情欄

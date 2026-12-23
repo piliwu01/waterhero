@@ -754,7 +754,7 @@ export class BattleView {
   private drawScene(now: number) {
     const { ctx } = this;
     const W = this.w, H = this.hgt, u = this.unit;
-    const bgImg = loadImage(`assets/bg/${this.background}.png`);
+    const bgImg = loadImage(`assets/bg/${this.background}.webp`);
     if (bgImg) {
       // 等比例填滿（cover）：背景圖比畫布寬時裁掉左右，比較高時裁掉上下，不拉伸變形
       const iw = bgImg.naturalWidth, ih = bgImg.naturalHeight;

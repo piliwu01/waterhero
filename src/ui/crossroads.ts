@@ -31,7 +31,7 @@ export function crossroads(v:Volume,unlocked:string[],questions:Question[],enter
   const dialog = h('dialog',{class:'atlas-dialog fork','aria-label':'行軍岔路'});
   const panel = h('div',{class:'fork-panel'});
   const title = h('h2',null,'行軍岔路');
-  const header = h('div',{class:'fork-head',style:'background-image:linear-gradient(#11272c55,#102829f5),url("'+asset('assets/bg/'+v.background+'.png")')},
+  const header = h('div',{class:'fork-head',style:'background-image:linear-gradient(#11272c55,#102829f5),url("'+asset('assets/bg/'+v.background+'.webp")')},
     h('small',null,from.title+'　›　'+v.title),title);
   dialog.append(header,panel);
   document.body.append(dialog);

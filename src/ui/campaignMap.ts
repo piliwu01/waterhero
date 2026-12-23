@@ -33,7 +33,7 @@ function preview(i: number, ctx: LobbyCtx) {
       h('div', null, hero ? heroFace(id, 'post-face') : h('img', { src: asset('assets/enemies/face/' + id + '.png'), alt: '' }),
         h('small', null, role), h('b', null, name));
     body.append(
-      h('div', { class: 'waypoint-scene', style: 'background-image:url("' + asset('assets/bg/' + v.background + '.png') + '")' },
+      h('div', { class: 'waypoint-scene', style: 'background-image:url("' + asset('assets/bg/' + v.background + '.webp') + '")' },
         h('span', null, v.name + '　◆　' + TERRAIN[v.terrain].name), h('h2', null, v.title)),
       h('p', null, opening),
       h('div', { class: 'waypoint-cast' },
