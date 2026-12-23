@@ -2,13 +2,15 @@
 
 最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-23 總體檢第一批修正（僅本機，未提交）
+## 2026-12-23 總體檢第一批修正（已正式部署）
 
 老師同意先修 4 項。單人闖關答錯當下就存進錯題本，離開或重新整理不遺失，`keepWrong` 以已存筆數避免重複計。建置後移除 questions.json，GitHub Pages 與正式站都不再附題庫檔，倉庫與歷史紀錄仍公開。第 1 波沒有兵將時派 1 位武將，每局一次（`sendFirstAid`）。修正城防扣點、「開戰」、討伐招賢令說明，玩法說明增為 9 頁。「？」改 44 像素，寬 901 以上布陣時移到右下角。新手任務鈕改 44 像素。
 
 老師選擇第一波保底派武將（依稀有度抽一位已解鎖好漢）。各 400 局模擬，第一波全滅率答對 0%／30%／50% 由 78.5／43.8／19.3% 降為 41.3／16.8／6.0%，腳本 work/first-aid.ts。8 卷各 40 局整卷過關率在答對 30%／50%／80% 為 33.1／66.9／96.3%，無保底為 30.6／65.9／96.3%。
 
-修改 src/ui/{game,guide,lessons}.ts、src/ui/mentor.css、src/core/run.ts、vite.config.ts、tests/core.test.ts、README.md。330 項測試、兩種建置、e2e 四尺寸（0 個版面問題）、check-mentor、check-arena、奇境檢查通過。e2e 用 work/ 副本分尺寸執行，升星選招卡強制點擊。未測實體平板與正式帳號。HEAD 40fe7a6，未提交、推送或部署。
+修改 src/ui/{game,guide,lessons}.ts、src/ui/mentor.css、src/core/run.ts、vite.config.ts、tests/core.test.ts、README.md。330 項測試、兩種建置、e2e 四尺寸（0 個版面問題）、check-mentor、check-arena、奇境檢查通過。e2e 用 work/ 副本分尺寸執行，升星選招卡強制點擊。未測實體平板與正式帳號。
+
+已部署遊戲提交 ae98bfd，Cloudflare Workers 版本 810119cd-e3ca-4e2c-ae2e-274c4c9410c8。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致，題庫 403、未登入雲端 401。GitHub Pages 工作流程 51355275369 成功，題庫檔已回 404。
 
 體檢第二批尚未做：每波存檔續玩、老師學習報告、擂臺與奇境解析及錯題收錄、典故題增加、背景轉 WebP、手機提示遮擋。
 
