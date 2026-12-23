@@ -2,13 +2,15 @@
 
 最後更新於 2026-12-23（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-23 提示訊息移到上方（僅本機，未提交）
+## 2026-12-23 提示訊息移到上方（已正式部署）
 
 原本提示固定在畫面底部，會蓋住並擋下大廳功能列、戰鬥軍令的點擊，手機上寬度被壓窄，多則提示互相重疊。現在所有尺寸都放在上方的 `.toasts` 容器，多則往下排，寬度依文字調整，點擊可穿透。答題、布陣時仍會短暫遮住上方標題與音樂鈕，但按得到。
 
 修改 src/ui/{dom,mentor}.ts、src/style.css、src/theme-battle.css（移除答題時的舊位置規則）。新增 scripts/check-toast.mjs，執行 `node --import tsx scripts/check-toast.mjs`，檢查 6 個畫面、4 種寬度。
 
-339 項測試、兩種建置、e2e 四尺寸、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過。未測實體手機與平板。HEAD 19e70f3，未提交、推送或部署。
+339 項測試、兩種建置、e2e 四尺寸、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過。未測實體手機與平板。
+
+已部署遊戲提交 a10712e，Cloudflare Workers 版本 b7068bf8-21b3-4870-be6c-e57df50d627f。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致，題庫 403、未登入雲端 401。GitHub Pages 工作流程 51376910817 成功。
 
 ## 2026-12-23 擂臺與奇境錯題收錄及解析（已正式部署）
 
