@@ -2,7 +2,7 @@
 
 最後更新於 2026-12-30（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
 
-## 2026-12-30 軍師密令、錯題魔王與每週軍情（本機完成，尚未提交與部署）
+## 2026-12-30 軍師密令、錯題魔王與每週軍情（已正式部署）
 
 - 軍師密令：老師選班級、單元、難易度、題數與截止日發布，全班同一份。逐題由伺服器計分，記首次與最佳，可重做。期限內完成 2 枚招賢令，全對再 1 枚。過期可補交、不發獎。老師看完成名單與各題選項人數，可收回。
 - 錯題魔王：開討伐房可選班級，由伺服器取該班最常錯、未訂正的題目（最多 30，不足 10 題補足）。學生答對自己錯題本的題目算一次訂正，答錯仍不收錄。
@@ -11,6 +11,8 @@
 新增 src/core/{quest,weekly}.ts、server/quest.ts、src/ui/{quest,weekly}.{ts,css}、tests/{quest,weekly}.test.ts、scripts/{check-quest.mjs,sim-weekly.ts}。修改 server/{vault,worker}.ts、src/core/{quiz,raid,recruit,resume,run}.ts、src/data/types.ts、src/save/{cloud,protocol}.ts、src/main.ts、src/ui/{game,guide,lobby,raid,raidProjection}.ts、tests/{cloudFixture,raid.test}.ts、README.md。PLAYERS 新增 quests、quest_classes、quest_items、quest_work 四張表，首次使用時自動建立。wrangler 綁定未改。存檔新增卷號 9 的續玩進度，部署後若要退回舊版，舊伺服器不認得它，會捨棄該進度。
 
 352 項測試、兩種建置、e2e 四尺寸、check-quest（連跑 2 次）、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過。每週規則各 80 局模擬，答對 80% 過關率約 84～100%，「背水一戰」調高兩次仍最容易（答對 50% 為 73～83%）。未測實體平板、正式帳號與全班同時作答。題庫有 8 組題幹相同的題目，寫檢查腳本時要連選項一起比對。
+
+已部署遊戲提交 eca6327，Cloudflare Workers 版本 db8f1719-51cd-401d-84e4-873793c011e9。發布前重跑 352 項測試與兩種建置通過。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致（剛部署時首頁短暫為舊版，複查一致），題庫 403、未登入查詢密令與雲端存檔 401。GitHub Pages 工作流程 52783869707 於記錄時仍在排隊，結果請查 Actions。
 
 ## 2026-12-24 戰場背景轉 WebP（已正式部署）
 
