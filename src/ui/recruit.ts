@@ -1,3 +1,4 @@
+import { optionOrder } from '../core/options';
 import {task} from './mentor';
 import type {Order,Entry} from '../save/protocol';
 import {ledger} from './cloudDesk';
@@ -225,18 +226,19 @@ export function openRecruit(ctx:LobbyCtx,refresh:()=>void){
   function read(t:Tale){
     const status=h('p',{role:'status'});
     const answers=h('div',{class:'rc-answers'});
-    t.options.forEach((option,i)=>{
-      answers.append(btn('ABC'[i]+'　'+option,async()=>{
+    const order=optionOrder(false,undefined,t.options.length);
+    order.forEach((i,k)=>{
+      answers.append(btn('ABC'[k]+'　'+t.options[i],async()=>{
         if(i!==t.answer){
           status.textContent='再讀一次故事，找找線索。';
           status.scrollIntoView({block:'nearest'});
-          (answers.children[i] as HTMLButtonElement).disabled=true;return;
+          (answers.children[k] as HTMLButtonElement).disabled=true;return;
         }
         const first=!a.solved.includes(t.id);
         if(first&&!await commit({kind:'solve',id:t.id,choice:i},()=>solveTale(a,t.id,i)))return;
         playHit('reelStop');
         for(const b of answers.querySelectorAll('button'))b.disabled=true;
-        answers.children[i].classList.add('gold');
+        answers.children[k].classList.add('gold');
         status.textContent=(first?'答對了！招賢令 +1。':'答對了！')+t.why;
         status.scrollIntoView({block:'nearest'});
       }));

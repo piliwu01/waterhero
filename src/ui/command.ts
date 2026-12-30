@@ -2,6 +2,7 @@ import {lessonClock} from './mentor';
 import { looks } from '../core/collection';
 import type { Battle, Order } from '../core/battle';
 import type { Run } from '../core/run';
+import { layOptions } from '../core/options';
 import { HERO_BY_ID } from '../data/heroes';
 import { h, asset } from './dom';
 import { heroArt, enemyArt, evolvedArt } from './portrait';
@@ -128,7 +129,8 @@ export function openDuel(run: Run, resume: () => void) {
     const q = questions[d.count];
     let locked = false;
     const deadline = lessonClock()+30000;
-    const buttons = q.options.map((o,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+o));
+    const lay = layOptions(q);
+    const buttons = lay.slots.map(({i,letter,text})=>h('button',{onclick:()=>answer(i)},letter+'　'+text));
     function answer(i:number) {
       if (locked) return;
       locked = true;
@@ -138,7 +140,8 @@ export function openDuel(run: Run, resume: () => void) {
       if (!correct) run.wrongIds.push(q.id);
       b.duelAnswer(correct);
       if (!b.duel && d.wins>=2) run.recordDuelVictory(hero.id);
-      buttons.forEach((btn,j)=>{
+      buttons.forEach((btn,k)=>{
+        const j = lay.slots[k].i;
         btn.disabled = true;
         if (j === q.answer) btn.className = 'right-answer';
         else if (j === i) btn.className = 'miss';
@@ -147,7 +150,7 @@ export function openDuel(run: Run, resume: () => void) {
       clock.textContent = '答對 '+d.wins+' / '+d.count;
       stage.className = 'duel-stage '+(correct?'strike':'counter');
       playHit(correct ? d.streak > 1 ? 'crit' : 'hit' : 'hurt');
-      const feedback = h('p',null,correct?'敵將體力 −'+[0,5,10,20][d.streak]+'%' : '我方體力 −15%　正解 '+ 'ABCD'[q.answer]+'　'+(q.explanation ?? ''));
+      const feedback = h('p',null,correct?'敵將體力 −'+[0,5,10,20][d.streak]+'%' : '我方體力 −15%　正解 '+ lay.letter(q.answer)+'　'+lay.why);
       body.prepend(feedback);
       dialog.scrollTop = 0;
       delay = window.setTimeout(()=>{
@@ -191,7 +194,8 @@ export function openChallenge(run:Run,resume:()=>void) {
   const dialog=h('dialog',{class:'duel fury','aria-label':rescue?'絕境逆轉':'魔王狂暴',oncancel:e=>e.preventDefault()},
     h('header',null,rescue?'絕境逆轉・本局一次': '魔王狂暴 ・ 答對打斷全軍重擊',clock),
     h('div',{class:'duel-stage'},line,h('div',null,h('img',{src:asset(rescue?heroArt(battle.heroes.find(h=>h.heroId)?.heroId??'wusong'):enemyArt(boss.id)),alt:rescue?'梁山好漢':boss.name}))),body);
-  const buttons=q.options.map((option,i)=>h('button',{onclick:()=>answer(i)},'ABCD'[i]+'　'+option));
+  const lay=layOptions(q);
+  const buttons=lay.slots.map(({i,letter,text})=>h('button',{onclick:()=>answer(i)},letter+'　'+text));
   body.append(h('p',null,q.text));
   if(q.image) body.append(h('img',{class:'duel-picture',src:q.image.startsWith('https://')?q.image:asset(q.image),alt:'題目附圖'}));
   body.append(...buttons);
@@ -220,8 +224,8 @@ export function openChallenge(run:Run,resume:()=>void) {
     if(rescue&&correct)rescueCue(true);
     clock.textContent=rescue?(correct?'逆轉成功':'逆轉失敗'):correct?'打斷成功':i<0?'逾時':'打斷失敗';
     line.textContent=rescue?(correct?'全軍復活，回復 45% 體力，無敵 3 秒！':'本波按全軍覆沒結算。'):(correct?'敵將暈眩 3 秒！':'全軍將承受重擊！')+' 狂暴後普攻會波及另一名隊友。';
-    body.replaceChildren(h('p',null,'正解 '+ 'ABCD'[q.answer]+'　'+q.options[q.answer]),
-      h('p',null,q.explanation??''),h('button',{onclick:()=>{close();if(rescue)battle.answerRescue(correct);else battle.answerChallenge(correct);resume()}},'返回戰場'));
+    body.replaceChildren(h('p',null,'正解 '+ lay.letter(q.answer)+'　'+q.options[q.answer]),
+      h('p',null,lay.why),h('button',{onclick:()=>{close();if(rescue)battle.answerRescue(correct);else battle.answerChallenge(correct);resume()}},'返回戰場'));
     dialog.scrollTop=0;
     body.querySelector('button')?.focus();
   }

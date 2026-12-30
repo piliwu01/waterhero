@@ -4,6 +4,7 @@ import type { CloudSync } from '../save/cloud';
 import type { QuestStaff, Student } from '../save/protocol';
 import { recordWrong } from '../save/save';
 import { Rng } from '../core/rng';
+import { layOptions, type Layout } from '../core/options';
 import { asset, h, icon } from './dom';
 import type { LobbyCtx } from './lobby';
 import { coverMusic } from './music';
@@ -78,13 +79,18 @@ function questBoard(ctx: LobbyCtx, cloud: CloudSync, refresh: () => void, count:
     catch (e) { fail(e, () => void open(id, again)); }
   }
 
+  /** 同一輪重開順序不變，重做時換新順序，每位學生不同。 */
+  const layout = (sheet: QuestSheet, pos: number): Layout =>
+    layOptions({ ...sheet.items[pos], explanation: sheet.marks[pos]?.explanation }, [sheet.info.id, ctx.recordKey, sheet.work.round, pos].join('/'));
+
   function ask(sheet: QuestSheet) {
     const pos = sheet.marks.length, q = sheet.items[pos];
     if (!q) return finish(sheet, 0);
     message.textContent = `${sheet.info.title}　第 ${pos + 1} / ${sheet.items.length} 題${sheet.work.round > 1 ? '（重做）' : ''}`;
     const feedback = h('div', { class: 'quest-why', 'aria-live': 'polite' });
     let busy = false;
-    const options = q.options.map((text, choice) => button('ABCD'[choice] + '　' + text, () => void send(choice), 'quest-option'));
+    const { slots, letter } = layout(sheet, pos);
+    const options = slots.map((s) => button(s.letter + '　' + s.text, () => void send(s.i), 'quest-option'));
     async function send(choice: number) {
       if (busy) return;
       busy = true;
@@ -103,11 +109,11 @@ function questBoard(ctx: LobbyCtx, cloud: CloudSync, refresh: () => void, count:
       if (!dialog.open) return;
       sheet.marks.push(mark);
       sheet.work = reply.work;
-      options.forEach((b, i) => { if (i === mark.answer) b.classList.add('right'); else if (i === mark.pick) b.classList.add('miss'); });
+      options.forEach((b, k) => { const { i } = slots[k]; if (i === mark.answer) b.classList.add('right'); else if (i === mark.pick) b.classList.add('miss'); });
       const last = sheet.marks.length === sheet.items.length;
       const next = button(last ? '看成績' : '下一題', () => (last ? finish(sheet, reply.reward) : ask(sheet)), 'gold quest-next');
-      feedback.replaceChildren(h('b', null, mark.ok ? '答對了！' : '正解是 ' + 'ABCD'[mark.answer] + '，已收進錯題本。'),
-        ...(mark.explanation ? [h('p', null, '解析　' + mark.explanation)] : []), next);
+      feedback.replaceChildren(h('b', null, mark.ok ? '答對了！' : '正解是 ' + letter(mark.answer) + '，已收進錯題本。'),
+        ...(mark.explanation ? [h('p', null, '解析　' + layout(sheet, pos).why)] : []), next);
       next.focus({ preventScroll: true });
       next.scrollIntoView({ block: 'nearest' });
     }
@@ -125,8 +131,8 @@ function questBoard(ctx: LobbyCtx, cloud: CloudSync, refresh: () => void, count:
       ...sheet.items.map((q, i) => h('details', { class: 'study-item' },
         h('summary', null, h('b', { class: sheet.marks[i].ok ? 'ok' : 'ng' }, `${i + 1}　${sheet.marks[i].ok ? '答對' : '答錯'}`), q.text.length > 40 ? q.text.slice(0, 40) + '…' : q.text),
         h('p', null, q.text), picture(q),
-        h('ol', { type: 'A' }, ...q.options.map((o, k) => h('li', { class: k === sheet.marks[i].answer ? 'right' : '' }, o + (k === sheet.marks[i].answer ? '（正解）' : k === sheet.marks[i].pick ? '（你的答案）' : '')))),
-        sheet.marks[i].explanation ? h('p', null, '解析　' + sheet.marks[i].explanation) : null)),
+        h('ol', { type: 'A' }, ...layout(sheet, i).slots.map(({ i: k, text }) => h('li', { class: k === sheet.marks[i].answer ? 'right' : '' }, text + (k === sheet.marks[i].answer ? '（正解）' : k === sheet.marks[i].pick ? '（你的答案）' : '')))),
+        sheet.marks[i].explanation ? h('p', null, '解析　' + layout(sheet, i).why) : null)),
       h('div', { class: 'cd-row' }, button('返回列表', () => void home(), 'gold')));
     panel.scrollTop = 0;
   }

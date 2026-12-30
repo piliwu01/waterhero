@@ -1,5 +1,6 @@
 import { Rng } from '../core/rng';
 import type { Run } from '../core/run';
+import { layOptions } from '../core/options';
 import { questionVolume, type Question } from '../core/quiz';
 import { FACTIONS, FACTION_IDS } from '../data/factions';
 import { HERO_BY_ID } from '../data/heroes';
@@ -48,11 +49,12 @@ export function crossroads(v:Volume,unlocked:string[],questions:Question[],enter
   function challenge() {
     const eligible=questions.filter(q=>!questionVolume(q)||questionVolume(q)===v.id);
     const q=rng.pick(eligible.length?eligible:questions);
+    const lay=layOptions(q);
     show(h('p',null,'答對可得 18 兩與鐵甲陣。這題不影響軍令。'),h('h3',null,q.text),
       q.image?h('img',{class:'fork-question',src:q.image.startsWith('http')?q.image:asset(q.image),alt:'題目圖片'}):h('span'),
-      ...q.options.map((o,i)=>button('ABCD'[i]+'　'+o,()=>{
+      ...lay.slots.map(({i,letter,text})=>button(letter+'　'+text,()=>{
         if (i===q.answer) result('闖關成功！獲得 18 兩與鐵甲陣。',r=>{r.silver+=18;r.books.push('armor')});
-        else result('正解是 '+ 'ABCD'[q.answer]+'　'+q.options[q.answer]+'。'+(q.explanation??''),r=>r.wrongIds.push(q.id));
+        else result('正解是 '+ lay.letter(q.answer)+'　'+q.options[q.answer]+'。'+lay.why,r=>r.wrongIds.push(q.id));
       })));
   }
   function visit(stop:Stop) {

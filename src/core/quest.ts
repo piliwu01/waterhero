@@ -17,7 +17,8 @@ export interface QuestWork {
   first?: number; firstPicks?: number[]; best: number;
   done?: number; late?: boolean; paid: number;
 }
-export type QuestItem = Omit<Question, 'answer' | 'explanation'>;
+/** fixed：選項須照題庫順序。學生作答前拿不到解析，由伺服器判斷。 */
+export type QuestItem = Omit<Question, 'answer' | 'explanation'> & { fixed?: boolean };
 export interface MyQuest extends QuestInfo { work: QuestWork }
 /** 已作答的題目才附上正解與解析。 */
 export interface QuestMark { pick: number; ok: boolean; answer: number; explanation?: string }

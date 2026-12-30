@@ -1,6 +1,7 @@
 import './glory.css'
 import {Duel,enemies,roster,title,formation,fraction,commands} from './duel'
 import {HERO_BY_ID as H} from '../data/heroes'
+import {heldOptions} from '../core/options'
 import {ULTIMATES} from '../data/ultimates'
 import {UltimateShow,warmScene} from '../render/ultimateScene'
 import {PixelCombat,projectile,sheets} from '../render/pixelCombat'
@@ -20,7 +21,7 @@ const send=(op,extra={})=>api('arena',{op,key:player,...extra})
 const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 // 答錯的題目交給江山圖存進錯題本，與單人闖關共用同一套存檔。
 const missed=q=>window.frameElement?.dispatchEvent(new CustomEvent('arena-wrong',{detail:q.id}))
-const notes=(q,right)=>(right?'':'<p class="small">已收進錯題本</p>')+(q.explanation?'<p class="explain"><b>解析</b>　'+escapeText(q.explanation)+'</p>':'')
+const notes=(q,right)=>(right?'':'<p class="small">已收進錯題本</p>')+(q.explanation?'<p class="explain"><b>解析</b>　'+escapeText(heldOptions(q).why)+'</p>':'')
 let club,peer,editing=false,round,choices=[],busy=false
 const rival=()=>peer?.name??enemies[op][0]
 const reportName=r=>r.foe?(r.ring===undefined?'':'第 '+(r.ring+1)+' 臺 · ')+r.attacker+' 對 '+r.name:'練習 · '+enemies[r.op][0]
@@ -157,7 +158,7 @@ function question(){
  waiting=false
  head.innerHTML=btn('‹ 布陣','prep')+'<h2>戰前點兵</h2>'+sound()
  const {text:q,options,image}=questions[index]
- screen.innerHTML='<div class="panel exam-sheet"><div class="row exam-score"><strong>第 '+(index+1)+' / 5 題</strong><span>軍令 '+(40+20*score)+'　攻擊 '+(88+4*score)+'%</span></div><div class="exam-text"><p class="prompt">'+escapeText(q)+'</p>'+(image?'<img class="question" alt="附圖">':'')+'</div><div class="answers">'+[0,1,2,3].map(j=>btn('<span class="letter">'+'ABCD'[j]+'</span><span>'+escapeText(options[j])+'</span>','answer:'+j,'choice')).join('')+'</div><div id="feedback">答對可獲得 20 軍令與攻擊加成</div></div>'
+ screen.innerHTML='<div class="panel exam-sheet"><div class="row exam-score"><strong>第 '+(index+1)+' / 5 題</strong><span>軍令 '+(40+20*score)+'　攻擊 '+(88+4*score)+'%</span></div><div class="exam-text"><p class="prompt">'+escapeText(q)+'</p>'+(image?'<img class="question" alt="附圖">':'')+'</div><div class="answers">'+heldOptions(questions[index]).slots.map(o=>btn('<span class="letter">'+o.letter+'</span><span>'+escapeText(o.text)+'</span>','answer:'+o.i,'choice')).join('')+'</div><div id="feedback">答對可獲得 20 軍令與攻擊加成</div></div>'
  if(image)$('.question').src=image
  const sheet=$('.exam-sheet')
  sheet.scrollTop=0

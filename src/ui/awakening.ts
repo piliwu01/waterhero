@@ -1,4 +1,5 @@
 import type { Run } from '../core/run';
+import { layOptions } from '../core/options';
 import type { Captain } from '../core/captain';
 import { guardianArt, guardians, hues, paths, spirits, awakened, type Path } from '../core/awakening';
 import { HERO_BY_ID } from '../data/heroes';
@@ -81,7 +82,8 @@ export function guardianButton(run:Run,c:Captain,volume:number,save:(wrong:strin
       let locked=false;
       body.replaceChildren(h('p',null,q.text));
       if(q.image)body.append(h('img',{class:'duel-picture',src:q.image.startsWith('https://')?q.image:asset(q.image),alt:'附圖'}));
-      q.options.forEach((opt,i)=>body.append(h('button',{onclick:()=>{
+      const lay=layOptions(q);
+      lay.slots.forEach(({i,letter,text})=>body.append(h('button',{onclick:()=>{
         if(locked)return;
         locked=true;
         const ok=i===q.answer;
@@ -96,12 +98,12 @@ export function guardianButton(run:Run,c:Captain,volume:number,save:(wrong:strin
         }
         status.textContent='答對 '+wins+' / 3';
         body.replaceChildren(h('p',null,(ok?'命中！':'被反擊！')+' 正解 '+q.options[q.answer]),
-          h('p',null,q.explanation??''),
+          h('p',null,lay.why),
           h('strong',null,done?(wins>=2?'擊退守護神！已裝備「'+name+'」戰旗，可在情義簿換旗。':'挑戰結束，原通關獎勵保留。'):''),
           h('button',{onclick:()=>{if(done){dialog.close();dialog.remove()}else draw()}},done?'回到結算':'下一擊'));
         dialog.scrollTop=0;
         body.querySelector('button')?.focus();
-      }},'ABCD'[i]+'　'+opt)));
+      }},letter+'　'+text)));
       dialog.scrollTop=0;
     }
     draw();

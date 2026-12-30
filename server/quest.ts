@@ -1,3 +1,4 @@
+import {keepsOrder} from '../src/core/options';
 import {QUEST_MAX,dueTime,markQuest,newWork,type MyQuest,type QuestInfo,type QuestMark,type QuestReply,type QuestReport,type QuestSheet,type QuestWork} from '../src/core/quest';
 import type {Question} from '../src/core/quiz';
 import type {QuestCommand} from '../src/save/protocol';
@@ -72,7 +73,7 @@ export class Quests {
     if(cmd.op==='questOpen'){
       // 整份答完才能重做，避免半途重來洗掉首次成績。
       if(cmd.again&&work.picks.length===items.length){work.round++;work.picks=[];store()}
-      const sheet:QuestSheet={info:view(quest),work,items:items.map(({answer:_,explanation:_why,...q})=>q),marks:work.picks.map((_,i)=>mark(i))};
+      const sheet:QuestSheet={info:view(quest),work,items:items.map(({answer:_,explanation:_why,...q},i)=>({...q,fixed:keepsOrder(items[i])})),marks:work.picks.map((_,i)=>mark(i))};
       return sheet;
     }
     ensure(cmd.round===work.round&&Number.isInteger(cmd.pos)&&cmd.pos>=0&&cmd.pos<=work.picks.length&&cmd.pos<items.length,'進度已在其他裝置更新，請重新開啟密令。',409);

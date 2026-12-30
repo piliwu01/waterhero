@@ -70,7 +70,7 @@ try{
  await step('先答','quiz')
  await step('正確答案')
  for(let i=0;i<5;i++){
-   const index=await p.evaluate(()=>window.__wh.game.run.currentQuestion.answer)
+   const index=await p.evaluate(()=>{const q=window.__wh.game.run.currentQuestion;return [...document.querySelectorAll('.quiz .option span')].findIndex(e=>e.textContent===q.options[q.answer])})
    await p.locator('.quiz .option').nth(index).click()
    await click('.feedback .btn')
  }

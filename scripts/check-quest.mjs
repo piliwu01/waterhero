@@ -10,9 +10,11 @@ mkdirSync('work/quest',{recursive:true})
 const port=5391,server=await createServer({cacheDir:'work/.vite-'+port,logLevel:'error',server:{host:'127.0.0.1',port,strictPort:true}})
 const db=school(),errors=[];let b
 // 題庫有題幹相同的題目，要連選項一起比對
+const spot=async(p,css,text)=>(await p.locator(css).allTextContents()).findIndex(s=>s.slice(1).trim()===text.trim())
+const moved=new Set()
 async function lookup(p,text,choice){
  const t=await p.locator(text).textContent(),all=(await p.locator(choice).allTextContents()).join('｜')
- const q=data.questions.find(q=>q.text===t&&q.options.every(o=>all.includes(o)));assert(q,t);return q
+ const q=data.questions.find(q=>q.text===t&&q.options.every(o=>all.includes(o)));assert(q,t);moved.add(q.options.every((o,i)=>all.split('｜')[i].endsWith(o)));return q
 }
 try{
  await db.call('a',{op:'save',save:{...freshSave(),cleared:[1]},credits:[]})
@@ -59,7 +61,9 @@ try{
  await sizes(a,'list','.quest');await a.getByRole('button',{name:'開始'}).click()
  async function answer(right,check){
   const q=await lookup(a,'.quest-text','.quest-option')
-  await a.locator('.quest-option').nth(right?q.answer:(q.answer+1)%4).click();await a.locator('.quest-next').waitFor()
+  await a.locator('.quest-option').nth(await spot(a,'.quest-option',q.options[right?q.answer:(q.answer+1)%4])).click();await a.locator('.quest-next').waitFor()
+  const said=(await a.locator('.quest-why b').innerText()).match(/正解是 (.)/)?.[1],good=await a.locator('.quest-option.right').innerText()
+  assert.equal(good.slice(1).trim(),q.options[q.answer].trim());if(!right)assert.equal(said,good[0])
   if(check)await sizes(a,'answer','.quest')
   await a.locator('.quest-next').click();return q.id
  }
@@ -84,12 +88,15 @@ try{
  let mended=false
  for(let i=0;i<10&&!mended;i++){
   const q=await lookup(a,'.raid-content h3','.raid-choice')
-  await a.waitForTimeout(1250);await a.locator('.raid-choice').nth(q.id===missed?q.answer:(q.answer+1)%4).click();await a.getByText('下一題').waitFor()
+  const at=await spot(a,'.raid-choice',q.options[q.answer])
+  await a.waitForTimeout(1250);await a.locator('.raid-choice').nth(await spot(a,'.raid-choice',q.options[q.id===missed?q.answer:(q.answer+1)%4])).click();await a.getByText('下一題').waitFor()
+  assert((await a.locator('.raid-content').innerText()).includes('正解 '+'ABCD'[at]+'　'+q.options[q.answer]))
   mended=await a.locator('.raid-mended').count()>0;assert.equal(mended,q.id===missed)
   if(!mended)await a.getByText('下一題').click()
  }
  assert(mended);await a.waitForTimeout(300);saved=await db.call('a',{op:'load'});assert.equal(saved.save.reviewStreaks[missed],true);assert.deepEqual(Object.keys(saved.save.wrongBook),[missed])
  await t.locator('.rp-title h2').waitFor();assert((await t.locator('.rp-title h2').innerText()).startsWith('錯題魔王'));await sizes(t,'raid-stage','.rp-stage',false)
+ assert(moved.has(false),'選項應有換位')
  console.log('錯題魔王完成')
  // 每週軍情
  await a.locator('.raid header button',{hasText:'回地圖'}).click();await a.locator('.weekly-open').click();await a.locator('.week-go').waitFor()
@@ -97,7 +104,7 @@ try{
  const run=f=>a.evaluate(f)
  async function wave(){
   await a.locator('.quiz .option').first().waitFor()
-  for(let i=0;i<5;i++){const n=await run(()=>window.__wh.game.run.currentQuestion.answer);await a.locator('.quiz .option').nth(n).click();await a.locator('.feedback .btn').click()}
+  for(let i=0;i<5;i++){const n=await run(()=>{const q=window.__wh.game.run.currentQuestion;return q.options[q.answer]});await a.locator('.quiz .option').nth(await spot(a,'.quiz .option',n)).click();await a.locator('.feedback .btn').click()}
   await a.locator('.summary .btn').last().click();await run(()=>{const g=window.__wh.game;if(!g.run.army.size)g.run.summonHero(g.run.unlocked[0]);g.update()})
   await a.locator('.go-btn').click();await a.waitForTimeout(300)
   if(await a.locator('.modal .btn',{hasText:'直接開戰'}).count())await a.locator('.modal .btn',{hasText:'直接開戰'}).click()

@@ -1,3 +1,4 @@
+import { heldOptions } from '../core/options';
 import {task,teaching} from './mentor';
 import {album,earnAnswer,milestone} from '../core/recruit';
 import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening';
@@ -1085,8 +1086,9 @@ export class GameScreen {
       box.append(img);
     }
     const opts = h('div', { class: 'options' });
-    q.options.forEach((o, i) => {
-      const b = h('button', { class: 'option', onclick: () => this.answer(i) }, h('b', null, 'ABCD'[i]), h('span', null, o));
+    const lay = heldOptions(q);
+    lay.slots.forEach(({ i, letter, text }) => {
+      const b = h('button', { class: 'option', onclick: () => this.answer(i) }, h('b', null, letter), h('span', null, text));
       if (this.answered) {
         b.setAttribute('disabled', '');
         if (i === q.answer) b.classList.add('correct');
@@ -1097,9 +1099,9 @@ export class GameScreen {
     box.append(opts);
     if (this.answered) {
       box.append(h('div', { class: `feedback ${this.answered.correct ? 'ok' : 'ng'}`, role: 'status' },
-        h('b', null, this.answered.correct ? `答對了！💰+${this.answered.silver}${this.answered.mult > 1 ? `（士氣 ×${this.answered.mult}）` : ''}` : this.answered.choice === null ? `時間到！正解是 ${'ABCD'[q.answer]}（💰+${this.answered.silver}）` : `答錯了，正解是 ${'ABCD'[q.answer]}（💰+${this.answered.silver}）`),
+        h('b', null, this.answered.correct ? `答對了！💰+${this.answered.silver}${this.answered.mult > 1 ? `（士氣 ×${this.answered.mult}）` : ''}` : this.answered.choice === null ? `時間到！正解是 ${lay.letter(q.answer)}（💰+${this.answered.silver}）` : `答錯了，正解是 ${lay.letter(q.answer)}（💰+${this.answered.silver}）`),
         !this.answered.correct && this.answered.lostStreak >= 2 ? h('p', { class: 'morale-lost' }, `連對 ${this.answered.lostStreak} 題中斷，士氣歸零。下一題重新累積！`) : null,
-        q.explanation ? h('p', { class: 'explain' }, q.explanation) : null,
+        lay.why ? h('p', { class: 'explain' }, lay.why) : null,
         h('button', { class: 'btn primary', onclick: () => this.nextQuestion() }, r.answers.length < r.questions.length ? '下一題 →' : '看結果 →'),
       ));
     } else {
@@ -1199,10 +1201,10 @@ export class GameScreen {
           h('p', { class: 'note' }, '答對就換三本新的天書；答錯維持原本三本。'),
           h('div', { class: 'q-text' }, q.text),
           img ?? '',
-          h('div', { class: 'options' }, ...q.options.map((o, i) => h('button', { class: 'option', onclick: () => {
+          h('div', { class: 'options' }, ...heldOptions(q).slots.map(({ i, letter, text }) => h('button', { class: 'option', onclick: () => {
             fb = { q, ok: r.answerTianshuReroll(i) };
             draw();
-          } }, h('b', null, 'ABCD'[i]), h('span', null, o)))),
+          } }, h('b', null, letter), h('span', null, text)))),
         );
         return;
       }
@@ -1210,8 +1212,8 @@ export class GameScreen {
         h('h2', null, '📖 九天玄女授天書'),
         h('p', { class: 'note' }, `石碣累計轉了 ${r.totalSpins} 次。三本天書選一本，效果整卷有效。`),
         fb ? h('div', { class: `feedback ${fb.ok ? 'ok' : 'ng'}` },
-          h('b', null, fb.ok ? '答對了！天書換成三本新的。' : `答錯了，正解是 ${'ABCD'[fb.q.answer]}，天書維持原本三本。`),
-          !fb.ok && fb.q.explanation ? h('p', { class: 'explain' }, fb.q.explanation) : '') : '',
+          h('b', null, fb.ok ? '答對了！天書換成三本新的。' : `答錯了，正解是 ${heldOptions(fb.q).letter(fb.q.answer)}，天書維持原本三本。`),
+          !fb.ok && fb.q.explanation ? h('p', { class: 'explain' }, heldOptions(fb.q).why) : '') : '',
         h('div', { class: 'tianshu-list' }, ...r.tianshuOffers.map((id) => {
           const t = TIANSHU_BY_ID[id];
           return h('button', { class: `btn big tianshu-card ts-${t.kind}${t.tian ? ' tian' : ''}`, onclick: () => { r.chooseTianshu(id); toast(`得到天書〈${t.name}〉：${t.desc}`, 3000); onDone(); } },

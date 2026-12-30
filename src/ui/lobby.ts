@@ -12,6 +12,7 @@ import { showWeekly, weeklyNew } from './weekly';
 import { questEntry } from './quest';
 import { grades, feats, reviewAnswer } from '../core/progress';
 import { Rng } from '../core/rng';
+import { layOptions } from '../core/options';
 import { COMBOS } from '../data/combos';
 import { howTo } from './guide';
 import { manageBank } from './bank';
@@ -258,7 +259,8 @@ function revenge(save:SaveData,questions:Question[],book:Album,persist:(credit?:
     const title=h('h2',null,'錯題復仇　'+(index+1)+' / '+questions.length);
     const feedback=h('p',{'aria-live':'polite'});
     let locked=false;
-    const buttons=q.options.map((option,i)=>h('button',{onclick:()=>{
+    const lay=layOptions(q);
+    const buttons=lay.slots.map(({i,letter,text})=>h('button',{onclick:()=>{
       if(locked)return;
       locked=true;
       const ok=i===q.answer;
@@ -268,18 +270,19 @@ function revenge(save:SaveData,questions:Question[],book:Album,persist:(credit?:
       if(ok)correct++;
       if(result.removed)removed++;
       bonus+=result.bonus;
-      buttons.forEach((b,j)=>{
+      buttons.forEach((b,k)=>{
+        const j=lay.slots[k].i;
         b.disabled=true;
         if(j===q.answer)b.className='right';
         else if(i===j)b.className='miss';
       });
-      feedback.textContent=(ok?(result.removed?'已移出錯題本！':'答對了，再答對一次即可移除。'):'正解是 '+ 'ABCD'[q.answer]+'，下次再試！')+
-        (ticket?' 招賢令 +1':'')+(result.bonus?' 聚義點 +1':'')+' '+(q.explanation??'');
+      feedback.textContent=(ok?(result.removed?'已移出錯題本！':'答對了，再答對一次即可移除。'):'正解是 '+ lay.letter(q.answer)+'，下次再試！')+
+        (ticket?' 招賢令 +1':'')+(result.bonus?' 聚義點 +1':'')+' '+lay.why;
       index++;
       const next=h('button',{class:'btn primary',onclick:ask},index===questions.length?'查看戰報':'下一題');
       body.append(next);
       next.focus();
-    }},'ABCD'[i]+'　'+option));
+    }},letter+'　'+text));
     body.replaceChildren(title,h('p',null,q.text));
     if(q.image)body.append(h('img',{src:asset(q.image),class:'bank-image',alt:'題目附圖'}));
     body.append(...buttons,feedback);

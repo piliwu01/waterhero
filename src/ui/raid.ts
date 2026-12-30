@@ -1,3 +1,4 @@
+import {layOptions,letterAt,optionOrder,recode} from '../core/options';
 import {album,milestone} from '../core/recruit';
 import { logoutGame,reset } from './account';
 import { raidProjection } from './raidProjection';
@@ -194,10 +195,13 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
         content.append(button('返回討伐大廳',()=>{code='';remembered('');home()}));
       }else if(me && s.question) {
         const q=s.question,fb=me.feedback;
+        // 順序由房間、隊伍與題次決定，暫停或重新整理後不變。
+        const seed=(n:number)=>[s.key,me.name,n].join('/');
         content.append(h('strong',null,me.name+' · '+me.damage+' 傷害 · '+me.streak+' 連對'));
         if(fb && seen!==me.total) {
+          const order=optionOrder(!!fb.fixed,seed(me.total-1));
           content.append(h('h2',null,fb.ok?'命中！造成 '+fb.damage+' 傷害':'這一題再看一次'),
-            h('p',null,'正解 '+fb.solution),h('p',null,fb.why),fb.boost?h('strong',null,'已為隊友助威 +'+fb.boost):h('span'),
+            h('p',null,'正解 '+letterAt(order,'ABCD'.indexOf(fb.solution[0]))+fb.solution.slice(1)),h('p',null,recode(order,fb.why)),fb.boost?h('strong',null,'已為隊友助威 +'+fb.boost):h('span'),
             mended.total===me.total?h('strong',{class:'raid-mended'},mended.text):h('span'),
             button('下一題',()=>{seen=me.total;draw(snap!)},'raid-main'));
         }else {
@@ -211,7 +215,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
           content.append(actions(heroFace(me.team[me.total%3],'raid-face'),h('b',null,HERO_BY_ID[me.team[me.total%3]].name+' · 第 '+(me.total+1)+' 題'),assist),
             h('small',null,'助威答對時少打 4 點，下一位答對的隊友可多打 6 點以上。'),h('h3',null,q.text));
           if(q.image)content.append(h('img',{class:'raid-picture',src:q.image.startsWith('http')?q.image:asset(q.image),alt:'題目附圖'}));
-          q.options.forEach((o,i)=>content.append(button('ABCD'[i]+'　'+o,()=>send('answer',{choice:i,seq:me.total,support}),'raid-choice')));
+          layOptions(q,seed(me.total)).slots.forEach(({i,letter,text})=>content.append(button(letter+'　'+text,()=>send('answer',{choice:i,seq:me.total,support}),'raid-choice')));
         }
       }
       if(s.host && waiting) {

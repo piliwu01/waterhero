@@ -35,7 +35,7 @@ try{
  await measure('大廳')
  await p.locator('.map-volume').first().click();await p.locator('.atlas-go').click();await p.locator('.bounty-go').click();await p.locator('.cap-answer').first().click()
  await p.locator('.option').first().waitFor();await measure('答題')
- for(let i=0;i<5;i++){const a=await p.evaluate(()=>window.__wh.game.run.currentQuestion.answer);await p.locator('.quiz .option').nth(a).click();if(!i)await measure('答後');await p.locator('.feedback .btn').click()}
+ for(let i=0;i<5;i++){const a=await p.evaluate(()=>{const q=window.__wh.game.run.currentQuestion;return [...document.querySelectorAll('.quiz .option span')].findIndex(e=>e.textContent===q.options[q.answer])});await p.locator('.quiz .option').nth(a).click();if(!i)await measure('答後');await p.locator('.feedback .btn').click()}
  await p.locator('.summary .btn').last().click();await p.evaluate(()=>{const g=window.__wh.game;g.run.summonHero(g.run.unlocked[0]);g.update()});await measure('布陣')
  await p.locator('.go-btn').click();await p.waitForTimeout(300);if(await p.locator('.modal .btn',{hasText:'直接開戰'}).count())await p.locator('.modal .btn',{hasText:'直接開戰'}).click()
  await p.waitForTimeout(400);await p.evaluate(()=>{for(const u of window.__wh.game.run.battle.heroes)u.hp=u.maxHp=1e6});await measure('戰鬥')

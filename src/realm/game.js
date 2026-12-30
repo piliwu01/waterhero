@@ -1,4 +1,5 @@
 import './realm.css'
+import {heldOptions} from '../core/options'
 import {BattleView} from '../render/battleView'
 import {Expedition,powers,effects} from './battle'
 import {title} from '../arena/duel'
@@ -71,7 +72,7 @@ export function enter({send,screen,head,escapeText,music,img,sound,missed,notes}
   const q=quiz[choices.length]
   screen.className='exam'
   head.innerHTML=exit+'<h2>'+paths[state.node][0]+'</h2>'+sound()
-  screen.innerHTML='<div class="panel exam-sheet'+(q.options.some(o=>o.length>36)?' long-answers':'')+'"><div class="row exam-score"><strong>第 '+(choices.length+1)+' / 3 題</strong><span>每答對一題，攻擊 +30%</span></div><div class="exam-text"><p class="prompt">'+escapeText(q.text)+'</p>'+(q.image?'<img class="question" alt="附圖">':'')+'</div><div class="answers">'+q.options.map((o,i)=>button('answer:'+i,'<span class="letter">'+'ABCD'[i]+'</span><span>'+escapeText(o)+'</span>','choice')).join('')+'</div><div id="feedback">起始攻擊 55%，全對可達 145%</div></div>'
+  screen.innerHTML='<div class="panel exam-sheet'+(q.options.some(o=>o.length>36)?' long-answers':'')+'"><div class="row exam-score"><strong>第 '+(choices.length+1)+' / 3 題</strong><span>每答對一題，攻擊 +30%</span></div><div class="exam-text"><p class="prompt">'+escapeText(q.text)+'</p>'+(q.image?'<img class="question" alt="附圖">':'')+'</div><div class="answers">'+heldOptions(q).slots.map(o=>button('answer:'+o.i,'<span class="letter">'+o.letter+'</span><span>'+escapeText(o.text)+'</span>','choice')).join('')+'</div><div id="feedback">起始攻擊 55%，全對可達 145%</div></div>'
   if(q.image)screen.querySelector('img').src=q.image
  }
  function fight(){
@@ -100,7 +101,8 @@ export function enter({send,screen,head,escapeText,music,img,sound,missed,notes}
    case 'answer':{
     const q=quiz[choices.length]
     choices.push(i)
-    screen.querySelectorAll('.choice').forEach((el,j)=>{
+    screen.querySelectorAll('.choice').forEach(el=>{
+     const j=Number(el.dataset.go.split(':')[1])
      el.disabled=true
      if(j===q.answer)el.classList.add('good')
      else if(j===i)el.classList.add('bad')

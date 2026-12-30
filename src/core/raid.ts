@@ -1,3 +1,4 @@
+import {keepsOrder} from './options';
 import { HERO_BY_ID } from '../data/heroes';
 import { VOLUMES } from '../data/volumes';
 import type { Question } from './quiz';
@@ -13,7 +14,7 @@ export interface Input {
 interface Player {
   name:string; team:string[]; total:number; correct:number; streak:number; best:number;
   damage:number; support:number; progress:number; block:number; prev:number;
-  offset:number; nextAt:number; feedback?:{ok:boolean;solution:string;why:string;damage:number;boost:number;choice:number;id:string};
+  offset:number; nextAt:number; feedback?:{ok:boolean;solution:string;why:string;damage:number;boost:number;choice:number;id:string;fixed?:boolean};
 }
 export interface RaidStrike {
   seq:number; team:string; hero:string; damage:number; left:number;
@@ -117,7 +118,7 @@ export function act(r:Room,user:Identity,i:Input,bank:Question[],now:number) {
       if(p.prev>=0)p.progress=Math.max(p.progress,p.block-p.prev);
       p.prev=p.block;p.block=0;
     }
-    p.feedback={ok,solution:'ABCD'[q.answer]+'　'+q.options[q.answer],why:q.explanation??'',damage,boost,choice:i.choice,id:q.id};
+    p.feedback={ok,solution:'ABCD'[q.answer]+'　'+q.options[q.answer],why:q.explanation??'',damage,boost,choice:i.choice,id:q.id,fixed:keepsOrder(q)};
   } else if(i.action!=='view' && i.action!=='join' && i.action!=='create') {
     check(host,'只有開房老師可以控制戰局。',403);
     const count=Object.keys(r.players).length;
@@ -147,6 +148,6 @@ export function act(r:Room,user:Identity,i:Input,bank:Question[],now:number) {
     count:members.length,boosts:r.boosts.length,names:host&&r.phase==='waiting'?members.map(m=>m.name):[],
     me:p?{name:p.name,team:p.team,total:p.total,correct:p.correct,streak:p.streak,damage:p.damage,support:p.support,
       feedback:p.feedback,pending:r.boosts.some(x=>x.id===id)}:null,
-    question:q?{text:q.text,options:q.options,image:q.image}:null};
+    question:q?{text:q.text,options:q.options,image:q.image,fixed:keepsOrder(q)}:null};
 }
 export type Snapshot=NonNullable<ReturnType<typeof act>>;
