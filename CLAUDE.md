@@ -1,6 +1,18 @@
 # 水滸英雄・梁山守寨｜Claude、ChatGPT 與 Codex 共編交接
 
-最後更新於 2026-12-30（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+最後更新於 2026-12-31（台北時間）。先讀 [AGENTS.md](AGENTS.md) 的協作規則，再依任務查 [README.md](README.md)。最新進度也記在 Obsidian 的 `waterhero/專案工作流程.md`。接手時請比對實際程式與 Git。
+
+## 2026-12-31 選項隨機排列（已正式部署）
+
+所有答題畫面每次出題重新排列選項：單人闖關（含天書加考、陣前單挑、狂暴、逆轉、守護神、岔路）、錯題復仇、擂臺、奇境、全班討伐、軍師密令、名場面。只換畫面位置，判分、存檔、錯題本與老師報告都用題庫原編號，存檔與計分格式未改。正解代號與解析中有括號的「（Ａ）」同步換字母，解析各段的先後不變。
+
+核心在 src/core/options.ts。密令與討伐用固定 seed，每位學生不同，重新整理不變，密令重做換新順序。附圖題、「以上皆非」類選項、解析代號沒括號的題目維持原順序（`keepsOrder`）。學生作答前拿不到解析，由伺服器在密令與討伐的題目加 `fixed` 告知。專案內 300 題有 16 題固定，全是附圖題。新增答題畫面時用 `layOptions` 或 `heldOptions`，勿直接列 `q.options`。
+
+新增 src/core/options.ts、tests/options.test.ts。修改 server/quest.ts、src/core/{quest,raid}.ts、src/arena/game.js、src/realm/game.js、src/ui/{awakening,command,crossroads,game,lobby,quest,raid,recruit}.ts、scripts/check-{mentor,quest,toast}.mjs、README.md。檢查腳本改以選項文字找按鈕。
+
+356 項測試、兩種建置、e2e 四尺寸、check-quest、check-toast、check-wrong、check-mentor、奇境檢查通過。check-arena 與其他瀏覽器並行時曾點「暫停」逾時，單獨重跑通過。未測實體平板、正式帳號與正式站題庫。
+
+已部署遊戲提交 0407b6d，Cloudflare Workers 版本 34db153f-0126-4cce-b375-68a270a22aa8。發布前重跑 356 項測試與兩種建置通過。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致（剛部署時有檔案短暫 404，複查一致），題庫 403、未登入查詢密令與雲端存檔 401。GitHub Pages 工作流程 52866278509 於記錄時仍在執行，結果請查 Actions。
 
 ## 2026-12-30 軍師密令、錯題魔王與每週軍情（已正式部署）
 
@@ -12,7 +24,7 @@
 
 352 項測試、兩種建置、e2e 四尺寸、check-quest（連跑 2 次）、check-toast、check-wrong、check-mentor、check-arena、奇境檢查通過。每週規則各 80 局模擬，答對 80% 過關率約 84～100%，「背水一戰」調高兩次仍最容易（答對 50% 為 73～83%）。未測實體平板、正式帳號與全班同時作答。題庫有 8 組題幹相同的題目，寫檢查腳本時要連選項一起比對。
 
-已部署遊戲提交 eca6327，Cloudflare Workers 版本 db8f1719-51cd-401d-84e4-873793c011e9。發布前重跑 352 項測試與兩種建置通過。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致（剛部署時首頁短暫為舊版，複查一致），題庫 403、未登入查詢密令與雲端存檔 401。GitHub Pages 工作流程 52783869707 於記錄時仍在排隊，結果請查 Actions。
+已部署遊戲提交 eca6327，Cloudflare Workers 版本 db8f1719-51cd-401d-84e4-873793c011e9。發布前重跑 352 項測試與兩種建置通過。正式站首頁、擂臺頁、程式與樣式共 11 個檔案與本機一致（剛部署時首頁短暫為舊版，複查一致），題庫 403、未登入查詢密令與雲端存檔 401。GitHub Pages 工作流程 52784344422 成功（52783869707 因後續推送取消）。
 
 ## 2026-12-24 戰場背景轉 WebP（已正式部署）
 
