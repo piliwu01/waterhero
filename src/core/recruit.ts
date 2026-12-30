@@ -37,11 +37,11 @@ export function earnReview(a:Album,id:string){
   if(!a.corrections){a.tickets++;return 1}
   return 0;
 }
-export function milestone(a:Album,kind:'clear'|'sss'|'raid',id:string|number){
+export function milestone(a:Album,kind:'clear'|'sss'|'raid'|'weekly',id:string|number){
   const claim=kind+':'+id;
   if(a.claims.includes(claim))return 0;
   a.claims.push(claim);
-  const n={clear:3,sss:5,raid:2}[kind];
+  const n={clear:3,sss:5,raid:2,weekly:3}[kind];
   a.tickets+=n;
   return n;
 }

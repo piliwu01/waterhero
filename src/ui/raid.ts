@@ -2,7 +2,10 @@ import {album,milestone} from '../core/recruit';
 import { logoutGame,reset } from './account';
 import { raidProjection } from './raidProjection';
 import { preloadRaid } from '../render/raidStage';
-import { RAID_REWARD,roster,type Action,type Input,type Snapshot } from '../core/raid';
+import { earnReview } from '../core/recruit';
+import { reviewAnswer } from '../core/progress';
+import type { Student } from '../save/protocol';
+import { FOCUS,RAID_REWARD,roster,type Action,type Input,type Snapshot } from '../core/raid';
 import { HERO_BY_ID } from '../data/heroes';
 import { BOSSES } from '../data/enemies';
 import { VOLUMES } from '../data/volumes';
@@ -32,6 +35,8 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
   let account:Account={},snap:Snapshot|null=null,busy=false,seen=-1,last='',timer=0;
   const team:string[]=[];
   let pending:(()=>void)|undefined;
+  /** 剛訂正的錯題說明，跟著那一題的回饋顯示。 */
+  let mended={total:-1,text:''};
   let code=remembered();
   let projection:ReturnType<typeof raidProjection>|undefined;
   let interval=0;
@@ -78,8 +83,17 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
     if(account.role==='teacher'){
       const volume=h('select',{'aria-label':'討伐魔王'},...VOLUMES.map(v=>h('option',{value:v.id},v.name+' · '+BOSSES[v.boss].name)));
       const minutes=h('select',{'aria-label':'討伐時間'},...[5,10,15].map(n=>h('option',{value:n,selected:n===10},n+' 分鐘')));
+      const source=h('select',{'aria-label':'題目來源'},h('option',{value:''},'題目：全部題庫'));
+      const note=h('p',{class:'raid-source'});
+      source.onchange=()=>{
+        note.textContent=source.value?'錯題魔王：只出'+source.value+'最多人答錯、還沒訂正的題目，最多 '+FOCUS.max+' 題，不足 '+FOCUS.min+' 題以其他題目補足。學生答對自己錯過的題目，會算一次訂正。':'';
+      };
+      if(ctx.cloud)void ctx.cloud.request<Student[]>({op:'students'}).then(list=>{
+        const names=[...new Set(list.map(s=>s.className))].filter(c=>c!=='未分班').sort((a,b)=>a.localeCompare(b,'zh-TW',{numeric:true}));
+        source.append(...names.map(c=>h('option',{value:c},'錯題魔王：'+c)));
+      }).catch(()=>{note.textContent='暫時讀不到班級名單，錯題魔王無法使用。請回地圖後再試。'});
       panel(h('h2',null,'老師投影台'),resume,h('p',null,'選擇魔王與倒數時間，開房後請學生輸入房號。每隊增加 120 點魔王體力。'),
-        volume,minutes,button('建立討伐房',()=>send('create',{volume:+volume.value,minutes:+minutes.value}),'raid-main'));
+        volume,minutes,source,note,button('建立討伐房',()=>send('create',{volume:+volume.value,minutes:+minutes.value,mistakes:source.value||undefined}),'raid-main'));
       return;
     }
     const input=h('input',{placeholder:'6 位房號',inputmode:'numeric',maxlength:6,'aria-label':'房號',autocomplete:'off'});
@@ -117,11 +131,22 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
       if(!dialog.open)return;
       if(!state){code='';remembered('');home();return}
       snap=state;code=state.code;remembered(code);
+      if(action==='answer')mend(state,fields.choice!);
       const rate=state.host && state.phase==='active'?650:1600;
       if(['ended','won'].includes(state.phase)){clearInterval(timer);timer=0}
       else if(!timer||rate!==interval){clearInterval(timer);interval=rate;timer=window.setInterval(()=>send('view'),rate)}
       draw(state);
     });
+  }
+  /** 錯題魔王：答對自己錯題本裡的題目，視為訂正一次。只在送出作答時計算，重新整理不會重複。 */
+  function mend(s:Snapshot,choice:number){
+    const fb=s.me?.feedback;
+    if(!s.focus||!fb?.ok||!ctx.save.wrongBook[fb.id])return;
+    const {removed,bonus}=reviewAnswer(ctx.save,fb.id,true);
+    const ticket=earnReview(album(ctx.save,ctx.recordKey),fb.id);
+    ctx.persist({kind:'review',question:fb.id,choice});
+    mended={total:s.me!.total,text:(removed?'這題已移出你的錯題本！':'這題在你的錯題本裡，已訂正 1 次，再對一次就移除。')+(bonus?'　聚義點 +1':'')+(ticket?'　招賢令 +1':'')};
+    refresh();
   }
   function draw(s:Snapshot) {
     const done=s.phase==='won'||s.phase==='ended', me=s.me;
@@ -152,12 +177,13 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
       const board=h('section',{class:'raid-board',style:'--scene:url("'+asset('assets/bg/'+v.background+'.webp')+'")'},
         h('div',{class:'raid-score'},h('b',null,'房號 '+s.code),h('span',{class:'raid-count'}),h('b',{class:'raid-clock'})),
         h('div',{class:'raid-scene'},h('img',{class:'raid-boss',src:asset(enemyArt(boss.id)),alt:boss.name}),
-          h('div',null,h('h2',null,boss.name),h('strong',{class:'raid-life'}),h('progress',{max:Math.max(1,s.max),value:s.hp}))),
+          h('div',null,h('h2',null,(s.focus?'錯題魔王・':'')+boss.name),h('strong',{class:'raid-life'}),h('progress',{max:Math.max(1,s.max),value:s.hp}))),
         h('div',{class:'raid-caption'}));
       const content=h('section',{class:'raid-content'});
       area.replaceChildren(h('div',{class:s.host?'raid-layout projection':'raid-layout'},board,content));
       if(waiting) {
         content.append(h('h2',null,s.host?'等待各隊報到':me!.name+' 已報到'));
+        if(s.host&&s.focus)content.append(h('p',null,'錯題魔王：收錄'+s.focus.name+'最常錯的 '+s.focus.count+' 題。'));
         if(s.host)content.append(h('p',null,'學生從江山圖點「全班討伐」，登入後輸入房號。全員到齊再開戰。'),h('div',{class:'raid-names'}));
         else content.append(actions(...me!.team.map(id=>heroFace(id,'raid-face'))),h('p',null,'等老師開戰後，答對才能出擊。'),button('離隊重選',()=>send('leave')));
       }else if(s.phase==='paused')content.append(h('h2',null,'老師暫停中'),h('p',null,'倒數已停止，復戰後繼續作答。'));
@@ -172,6 +198,7 @@ export function openRaid(ctx:LobbyCtx,refresh:()=>void) {
         if(fb && seen!==me.total) {
           content.append(h('h2',null,fb.ok?'命中！造成 '+fb.damage+' 傷害':'這一題再看一次'),
             h('p',null,'正解 '+fb.solution),h('p',null,fb.why),fb.boost?h('strong',null,'已為隊友助威 +'+fb.boost):h('span'),
+            mended.total===me.total?h('strong',{class:'raid-mended'},mended.text):h('span'),
             button('下一題',()=>{seen=me.total;draw(snap!)},'raid-main'));
         }else {
           let support=false;

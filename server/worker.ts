@@ -4,6 +4,8 @@ import type {Command,Student} from '../src/save/protocol';
 import { MAX_BYTES, readBank, saveBank, validateBank, type Bank, type BankStorage } from './bank';
 import { act,createRoom,tick,RaidError,type Identity,type Input,type Room } from '../src/core/raid';
 import type { Question } from '../src/core/quiz';
+import { studyClass } from '../src/core/learning';
+import type { StudyRow } from '../src/save/protocol';
 import { chapterQuestions } from '../src/data/chapters';
 import data from '../public/questions.json';
 
@@ -164,6 +166,7 @@ export class ClassRoom {
         if(this.recent.size>128)this.recent.clear();
         this.recent.set(key,{user,until:Date.now()+12000});
       }
+      const mistakes=i.action==='create'&&typeof i.mistakes==='string'&&i.mistakes?await classMistakes(this.env,req,user,i.mistakes):undefined;
       // 身分查驗完成後才進入房間的循序結算區。
       return await this.state.blockConcurrencyWhile(async()=>{
         try {
@@ -172,7 +175,7 @@ export class ClassRoom {
           if(i.action==='create'&&user.role!=='teacher')throw new RaidError('只有老師可以開房。',403);
           const bank=i.action==='create'?await loadBank(this.env):(this.snapshot??=readBank(this.state.storage));
           const deck=bank?.questions??questions;
-          const room=i.action==='create'?createRoom(user,i,deck):this.room;
+          const room=i.action==='create'?createRoom(user,i,deck,mistakes&&{name:i.mistakes!,ids:studyClass(mistakes,deck).missed.map(m=>m.question.id)}):this.room;
           if(!room)throw new RaidError('查無房間或房間已關閉。',404);
           if(tick(room,now))await this.state.storage.put('room',room);
           const result=act(room,user,i,deck,now);
@@ -236,13 +239,23 @@ async function cloud(req:Request,env:Env,cmd:Command){
   const actor=await playerKey(user.id);
   ensure(actor===cmd.key,'登入帳號已變更，請重新開啟遊戲。',403);
   ensure(env.PLAYERS,'雲端存檔暫時無法使用。',503);
+  const cls=user.role==='student'&&user.className?.trim()!=='未分班'?user.className?.trim()??'':'';
+  let picked:Question[]|undefined;
+  if(cmd.op==='questMake'||cmd.op==='questList'||cmd.op==='questReport'||cmd.op==='questClose'){
+    ensure(user.role==='teacher','只有老師能指派密令。',403);
+    if(cmd.op==='questMake'){
+      const names=new Set((await classList(env,req)).map(s=>s.className));
+      ensure(Array.isArray(cmd.classes)&&cmd.classes.length>0&&new Set(cmd.classes).size===cmd.classes.length&&cmd.classes.every(c=>c!=='未分班'&&names.has(c)),'請選擇名單中的班級。');
+      ensure(Array.isArray(cmd.ids)&&new Set(cmd.ids).size===cmd.ids.length);
+      const bank=await loadBank(env);
+      const byId=new Map((bank.version==='builtin'?questions:[...bank.questions,...chapterQuestions()]).map(q=>[q.id,q]));
+      picked=cmd.ids.map(id=>byId.get(id)!);
+      ensure(picked.every(Boolean),'題庫已更新，請重新載入遊戲再抽題。',409);
+    }
+  }
   if(cmd.op==='students'||cmd.op==='grant'||cmd.op==='report'||cmd.op==='study'){
     ensure(user.role==='teacher','只有老師能查詢學生與管理獎勵。',403);
-    const {users}=await account(env,req,'admin/users');
-    ensure(Array.isArray(users),'暫時無法讀取學生名單。',503);
-    const students:Student[]=await Promise.all(users.map(async u=>({
-      key:await playerKey(u.id),name:u.display_name||u.username,className:u.class_name||'未分班',username:u.username
-    })));
+    const students=await classList(env,req);
     if(cmd.op==='students')return json(students);
     const valid=new Set(students.map(s=>s.key));
     const selected=cmd.op==='report'?[cmd.target]:cmd.targets;
@@ -271,7 +284,31 @@ async function cloud(req:Request,env:Env,cmd:Command){
     }
   }
   const db=env.PLAYERS.get(env.PLAYERS.idFromName('waterhero-school-v1'));
-  return db.fetch(new Request('https://vault.internal/',{method:'POST',body:JSON.stringify({actor,cmd})}));
+  return db.fetch(new Request('https://vault.internal/',{method:'POST',body:JSON.stringify({actor,cmd,cls,questions:picked})}));
+}
+
+async function classList(env:Env,req:Request):Promise<Student[]>{
+  const {users}=await account(env,req,'admin/users');
+  ensure(Array.isArray(users),'暫時無法讀取學生名單。',503);
+  return Promise.all(users.map(async u=>({
+    key:await playerKey(u.id),name:u.display_name||u.username,className:u.class_name?.trim()||'未分班',username:u.username
+  })));
+}
+
+/** 錯題魔王：讀取一個班還沒訂正完成的錯題。 */
+async function classMistakes(env:Env,req:Request,user:Identity,name:string){
+  if(user.role!=='teacher')throw new RaidError('只有老師可以開房。',403);
+  ensure(env.PLAYERS,'雲端存檔暫時無法使用。',503);
+  const targets=(await classList(env,req)).filter(s=>s.className===name).map(s=>s.key);
+  ensure(targets.length,'找不到這個班級。');
+  const db=env.PLAYERS.get(env.PLAYERS.idFromName('waterhero-school-v1')),actor=await playerKey(user.id);
+  const rows:StudyRow[]=[];
+  for(let i=0;i<targets.length;i+=100){
+    const res=await db.fetch(new Request('https://vault.internal/',{method:'POST',body:JSON.stringify({actor,cmd:{op:'study',key:actor,targets:targets.slice(i,i+100)}})}));
+    ensure(res.ok,'暫時無法讀取錯題。',503);
+    rows.push(...await res.json() as StudyRow[]);
+  }
+  return rows;
 }
 
 export class PlayerVault {
@@ -284,8 +321,8 @@ export class PlayerVault {
         this.arena??=new Arena(this.state.storage)
         return json(this.arena.run(await req.json() as ArenaInput))
       }
-      const {actor,cmd}=await req.json() as {actor:string;cmd:Command};
-      return json(this.vault.run(cmd,actor));
+      const {actor,cmd,cls,questions}=await req.json() as {actor:string;cmd:Command;cls?:string;questions?:Question[]};
+      return json(this.vault.run(cmd,actor,cls,questions));
     }catch(e){return error(e)}
   }
 }

@@ -8,6 +8,9 @@ import {looks} from '../src/core/collection';
 import {tales} from '../src/data/tales';
 import {validRun} from '../src/core/resume';
 import {beatsBest} from '../src/core/endless';
+import {Quests} from './quest';
+import {weekOf,WEEKLY_ID} from '../src/core/weekly';
+import type {Question} from '../src/core/quiz';
 import type {Command,Entry,Order,Snapshot,StudyRow} from '../src/save/protocol';
 
 export function ensure(value:unknown,message='資料格式不正確。',status=400):asserts value {
@@ -56,7 +59,7 @@ function progress(s:SaveData,key:string):SaveData{
   }
   // 續玩進度只影響本人的一局，格式不對就捨棄，不擋住其他進度存檔。
   const mine=s.runs?.[key];
-  const runs=Object.fromEntries(map(mine)?Object.entries(mine!).filter(([v,x])=>volume(+v)&&validRun(x)):[]);
+  const runs=Object.fromEntries(map(mine)?Object.entries(mine!).filter(([v,x])=>(volume(+v)||+v===WEEKLY_ID)&&validRun(x)):[]);
   return {version:1,unlocked:union(INITIAL_HEROES,s.unlocked),cleared:s.cleared,merit:s.merit,hall:s.hall,wrongBook:s.wrongBook,
     reviewStreaks:s.reviewStreaks,reviewClaimed:s.reviewClaimed,raidAwards:s.raidAwards,records:s.records,collection:col,
     captains:c?{[key]:c}:{},runs:{[key]:runs},siegeRecords:r?{[key]:r}:{}};
@@ -124,19 +127,22 @@ function applyOrder(s:SaveData,k:string,o:Order,log:(name:string,pulls?:boolean)
 
 // 每次操作都在同一個 SQLite 交易內核對版本、更新存檔並記帳。
 export class Vault {
+  private quests:Quests;
   constructor(private store:VaultStorage){
     const sql=store.sql;
     sql.exec('CREATE TABLE IF NOT EXISTS saves (player TEXT PRIMARY KEY,payload TEXT NOT NULL)');
     sql.exec('CREATE TABLE IF NOT EXISTS receipts (player TEXT,nonce TEXT,rev INTEGER,PRIMARY KEY(player,nonce))');
     sql.exec('CREATE TABLE IF NOT EXISTS journal (seq INTEGER PRIMARY KEY,player TEXT,payload TEXT NOT NULL)');
     sql.exec('CREATE INDEX IF NOT EXISTS entries_by_player ON journal(player,seq)');
+    this.quests=new Quests(sql);
   }
-  run(cmd:Command,actor:string){
+  /** cls 與 questions 由 worker 查證後帶入，不採用前端送來的值。 */
+  run(cmd:Command,actor:string,cls='',questions?:Question[]){
     let result:unknown;
-    this.store.transactionSync(()=>{result=this.execute(cmd,actor)});
+    this.store.transactionSync(()=>{result=this.execute(cmd,actor,cls,questions)});
     return result;
   }
-  private execute(cmd:Command,actor:string){
+  private execute(cmd:Command,actor:string,cls:string,questions?:Question[]){
     const sql=this.store.sql,now=Date.now();
     function load(key:string):Profile{
       const row=[...sql.exec('SELECT payload FROM saves WHERE player=?',key)][0];
@@ -157,6 +163,14 @@ export class Vault {
       sql.exec('INSERT INTO journal(player,payload) VALUES (?,?)',key,JSON.stringify({...e,time:now}));
     }
     const seen=(key:string,id:string)=>[...sql.exec('SELECT rev FROM receipts WHERE player=? AND nonce=?',key,id)][0];
+    if(cmd.op==='quests'||cmd.op==='questOpen'||cmd.op==='questAnswer'||cmd.op==='questMake'||cmd.op==='questList'||cmd.op==='questReport'||cmd.op==='questClose'){
+      return this.quests.run(cmd,actor,cls,(n,label)=>{
+        const p=load(actor),a=album(p.save,actor);
+        a.tickets+=n;
+        entry(actor,{label,change:n,balance:a.tickets});
+        write(actor,p);
+      },questions);
+    }
     if(cmd.op==='grant'){
       ensure(list(cmd.targets,k=>/^[a-f0-9]{64}$/.test(k))&&cmd.targets.length>0&&cmd.targets.length<=50);
       ensure(number(cmd.amount,100)&&cmd.amount>0&&typeof cmd.reason==='string'&&cmd.reason.trim()&&cmd.reason.length<=60);
@@ -236,6 +250,12 @@ export class Vault {
             if(milestone(a,'clear',event.volume))log('卷 '+event.volume+' 首通');
             if(next.records?.[event.volume]?.best===5&&milestone(a,'sss',event.volume))log('卷 '+event.volume+' SSS');
             break;
+          case 'weekly':{
+            // 週一前後交界打完的上一週仍算數，其餘週次不給獎勵也不擋存檔。
+            const week=weekOf(now);
+            if((event.week===week||event.week===week-1)&&milestone(a,'weekly',event.week))log('每週軍情');
+            break;
+          }
           case 'raid':
             if(milestone(a,'raid',event.room))log('班級討伐');
             break;

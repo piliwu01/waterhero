@@ -52,7 +52,7 @@ export class QuizDeck {
     this.general = [];
     this.lore = [];
     for (const q of questions) {
-      if(volume.endless){(isLore(q)?this.lore:this.general).push(q);continue}
+      if(volume.endless||volume.week!==undefined){(isLore(q)?this.lore:this.general).push(q);continue}
       const vid = questionVolume(q);
       if (isLore(q)) {
         if (vid === volume.id) this.lore.push(q);

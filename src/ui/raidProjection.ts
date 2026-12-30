@@ -38,7 +38,7 @@ export function raidProjection(area:HTMLElement,first:Snapshot,send:(action:Acti
     canvas,
     h('div',{class:'rp-banner'},h('img',{src:asset('assets/enemies/face/'+boss.id+'.png'),alt:''}),
       h('div',{class:'rp-vitals'},
-        h('div',{class:'rp-title'},h('h2',null,boss.name),status,hp),
+        h('div',{class:'rp-title'},h('h2',null,(first.focus?'錯題魔王・':'')+boss.name),status,hp),
         h('div',{class:'rp-meter',role:'meter','aria-label':'魔王剩餘體力','aria-valuemin':0,'aria-valuemax':first.max},fill))),
     h('aside',null,h('div',{class:'rp-time'},icon('alarm'),clock),
       h('h3',null,'梁山戰功榜'),board),

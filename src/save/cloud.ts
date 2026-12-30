@@ -2,7 +2,7 @@ import {api} from '../ui/account';
 import {toast} from '../ui/dom';
 import {album} from '../core/recruit';
 import {freshSave,type SaveData,type StorageLike} from './save';
-import type {Command,Credit,Order,Snapshot,StaffAction} from './protocol';
+import type {Command,Credit,Order,Snapshot,QuestCommand,StaffAction} from './protocol';
 
 type Pending=Extract<Command,{op:'save'}>;
 const uuid=()=>crypto.randomUUID();
@@ -178,7 +178,7 @@ export class CloudSync {
       if(!this.blocked&&this.status==='同步中')this.show('已同步');
     }
   }
-  request<T>(action:StaffAction|{op:'history';before?:number}){
+  request<T>(action:StaffAction|QuestCommand|{op:'history';before?:number}){
     return call<T>({...action,key:this.key});
   }
 }

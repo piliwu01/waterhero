@@ -1,6 +1,9 @@
 import { it,expect } from 'vitest';
 import { act,createRoom,tick,type Input,type Identity } from '../src/core/raid';
 import type { Question } from '../src/core/quiz';
+import data from '../public/questions.json';
+import { freshSave } from '../src/save/save';
+import { school } from './cloudFixture';
 
 const teacher:Identity={id:'host',role:'teacher',mustChange:false};
 const student=(id:string):Identity=>({id,role:'student',mustChange:false});
@@ -94,4 +97,36 @@ it('連對每 3 題顯示暴擊，錯答中斷連對，最後一擊只有 1 筆'
   expect(strikes[2].hero).toBe(team[2]);
   expect(strikes.filter(a=>a.left===0)).toHaveLength(1);
   expect(strikes.reduce((n,a)=>n+a.damage,0)).toBe(120);
+});
+
+const many:Question[]=Array.from({length:50},(_,i)=>({...bank[0],id:'q'+i}));
+it('錯題魔王只取最常錯的 30 題，不足 10 題補滿，沒有錯題時拒絕',()=>{
+  const ids=(n:number)=>Array.from({length:n},(_,i)=>'q'+i);
+  const deck=(list:string[])=>createRoom(teacher,input,many,{name:'測試班',ids:list});
+  const full=deck(ids(40));
+  expect([...full.deck].sort((a,b)=>a-b)).toEqual(Array.from({length:30},(_,i)=>i));
+  expect(full.focus).toEqual({name:'測試班',count:30});
+  const few=deck([...ids(3),'已下架']);
+  expect(few.deck).toHaveLength(10);
+  expect(new Set(few.deck).size).toBe(10);
+  expect([0,1,2].every(i=>few.deck.includes(i))).toBe(true);
+  expect(few.focus?.count).toBe(3);
+  expect(()=>deck(['已下架'])).toThrow('沒有待訂正');
+  expect(createRoom(teacher,input,many).focus).toBeUndefined();
+});
+it('開房時由伺服器讀取該班錯題，學生不能冒用',async({onTestFinished})=>{
+  const {call,sql,room,close}=school();onTestFinished(close);
+  void sql;
+  const wrong=data.questions.slice(0,12).map(q=>q.id);
+  await call('a',{op:'save',save:{...freshSave(),wrongBook:Object.fromEntries(wrong.map(id=>[id,1]))},credits:[]});
+  const create={code:'123456',action:'create',volume:1,minutes:5,mistakes:'測試班'};
+  expect((await room('a',create)).status).toBe(403);
+  expect((await room('t',{...create,mistakes:'不存在'})).status).toBe(400);
+  const res=await room('t',create);
+  expect(res.status).toBe(200);
+  expect((await res.json()).focus).toEqual({name:'測試班',count:12});
+  expect((await room('a',{code:'123456',action:'join',team})).status).toBe(200);
+  await room('t',{code:'123456',action:'start'});
+  const view=await (await room('a',{code:'123456',action:'view'})).json();
+  expect(data.questions.slice(0,12).map(q=>q.text)).toContain(view.question.text);
 });

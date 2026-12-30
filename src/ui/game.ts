@@ -4,6 +4,7 @@ import { paths, train, awakened, spirits, hiddenReady } from '../core/awakening'
 import { choosePath, celebrate, guardianButton } from './awakening';
 import { defeatReport, spareSilver, type Defeat } from '../core/advice';
 import { siegeResult, chooseUpgrade, siegeSummary } from './siege';
+import { ruleLines } from './weekly';
 import { beatsBest, siegeScore } from '../core/endless';
 import { grade, grades, recordGrade, feats } from '../core/progress';
 import { collectEmergency } from '../core/emergency';
@@ -123,7 +124,6 @@ function lineResult(l: LineHit): string {
 }
 
 const PAY = (q: Question) => C.economy.correct[q.difficulty] ?? C.economy.correct['中'];
-const PAY_WRONG = (q: Question) => Math.round(PAY(q) * C.economy.wrongRatio);
 
 export class GameScreen {
   run: Run;
@@ -270,7 +270,7 @@ export class GameScreen {
   private cueMusic() {
     const r = this.run, st = this.settlement;
     const scene = {
-      phase: r.phase, volume: this.volume.id, endless: !!r.endless, boss: r.isBossWave, judgment: r.isJudgmentWave,
+      phase: r.phase, volume: this.volume.base ?? this.volume.id, endless: !!r.endless, boss: r.isBossWave, judgment: r.isJudgmentWave,
       finale: !r.endless && this.volume.id === VOLUMES.at(-1)?.id,
       bounty: this.showsBounty,
       settled: st ? (st.wiped || st.lost > 0 && r.retryBoss ? 'lose' as const : 'win' as const) : undefined,
@@ -280,7 +280,7 @@ export class GameScreen {
   }
   private get showsBounty() {
     const r = this.run;
-    return r.phase === 'quiz' && !r.endless && !this.bountySeen && r.wave === 0 && !r.answers.length;
+    return r.phase === 'quiz' && !r.endless && !r.weekly && !this.bountySeen && r.wave === 0 && !r.answers.length;
   }
 
   /** 布陣與戰鬥中只更新狀態列、轉輪與武將列，不動戰場畫布。 */
@@ -366,7 +366,8 @@ export class GameScreen {
     const r = this.run, t = r.terrain, w = r.weatherInfo;
     return h('div', { class: 'field-panel' },
       h('div', { class: 'field-row' }, fieldArt('terrain', t.id), h('div', null, h('b', null, `地形：${t.name}`), h('p', null, t.story), modLines(t.mods))),
-      h('div', { class: 'field-row' }, fieldArt('weather', w.id), h('div', null, h('b', null, `第 ${r.wave + 1} 波天氣：${w.name}`), h('p', null, w.story), modLines(w.mods))));
+      h('div', { class: 'field-row' }, fieldArt('weather', w.id), h('div', null, h('b', null, `第 ${r.wave + 1} 波天氣：${w.name}`), h('p', null, w.story), modLines(w.mods))),
+      ruleLines(this.volume.week));
   }
 
   private openField() {
@@ -1054,7 +1055,7 @@ export class GameScreen {
     const q = this.answered ? this.answered.q : r.currentQuestion;
     const box = h('div', { class: `quiz briefing${this.answered ? ' answered' : ''}` });
     const overlay = h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '整備答題' },
-      h('div', { class: 'quiz-banner' }, h('b', null, `${r.endless?"死守梁山 ・ ":""}第 ${r.wave + 1} 波・整備答題`),
+      h('div', { class: 'quiz-banner' }, h('b', null, `${r.endless ? "死守梁山 ・ " : r.weekly ? this.volume.title + " ・ " : ""}第 ${r.wave + 1} 波・整備答題`),
         h('span', null, `全軍攻擊力｜答對 3 題 ×1、4 題 ×${C.battleReadiness[4]}、全對 ×${C.battleReadiness[5]}`), musicButton('btn small')),
       box,
     );
@@ -1068,7 +1069,7 @@ export class GameScreen {
     }
     const n = this.answered ? r.answers.length : r.answers.length + 1;
     // 題目上的銀兩已含這題答對時的士氣加成，和實際入帳一致
-    const pay = this.answered?.correct ? this.answered.silver : Math.round(PAY(q) * (this.answered ? 1 : moraleOf(r.streak + 1)?.mult ?? 1));
+    const pay = this.answered?.correct ? this.answered.silver : Math.round(PAY(q) * (this.answered ? 1 : moraleOf(r.streak + 1)?.mult ?? 1) * r.silverRate(true));
     const timeBar = h('div', { class: 'timebar' }, h('div', { class: 'timebar-fill' }));
     const timeText = h('span', { class: 'time-text' }, `${C.answerSeconds} 秒`);
     const progress = h('div', { class: 'q-progress' }, ...r.questions.map((_, i) => h('span', { class: `qp${i < r.answers.length ? (r.answers[i] === r.questions[i].answer ? ' ok' : ' ng') : ''}${i === n - 1 ? ' now' : ''}` })));
@@ -1096,7 +1097,7 @@ export class GameScreen {
     box.append(opts);
     if (this.answered) {
       box.append(h('div', { class: `feedback ${this.answered.correct ? 'ok' : 'ng'}`, role: 'status' },
-        h('b', null, this.answered.correct ? `答對了！💰+${this.answered.silver}${this.answered.mult > 1 ? `（士氣 ×${this.answered.mult}）` : ''}` : this.answered.choice === null ? `時間到！正解是 ${'ABCD'[q.answer]}（💰+${PAY_WRONG(q)}）` : `答錯了，正解是 ${'ABCD'[q.answer]}（💰+${PAY_WRONG(q)}）`),
+        h('b', null, this.answered.correct ? `答對了！💰+${this.answered.silver}${this.answered.mult > 1 ? `（士氣 ×${this.answered.mult}）` : ''}` : this.answered.choice === null ? `時間到！正解是 ${'ABCD'[q.answer]}（💰+${this.answered.silver}）` : `答錯了，正解是 ${'ABCD'[q.answer]}（💰+${this.answered.silver}）`),
         !this.answered.correct && this.answered.lostStreak >= 2 ? h('p', { class: 'morale-lost' }, `連對 ${this.answered.lostStreak} 題中斷，士氣歸零。下一題重新累積！`) : null,
         q.explanation ? h('p', { class: 'explain' }, q.explanation) : null,
         h('button', { class: 'btn primary', onclick: () => this.nextQuestion() }, r.answers.length < r.questions.length ? '下一題 →' : '看結果 →'),
@@ -1170,7 +1171,7 @@ export class GameScreen {
   private keepRun() {
     const r = this.run;
     if (r.endless) return;
-    if (r.phase === 'quiz' && r.wave > 0) this.savedRuns[this.volume.id] = { ...r.snapshot(), credit: this.creditWave, tickets: this.ticketGain };
+    if (r.phase === 'quiz' && r.wave > 0) this.savedRuns[this.volume.id] = { ...r.snapshot(), credit: this.creditWave, tickets: this.ticketGain, week: this.volume.week };
     else if (r.phase === 'won' || r.phase === 'lost') delete this.savedRuns[this.volume.id];
   }
 
@@ -1318,7 +1319,7 @@ export class GameScreen {
         st.mvp ? h('span', null, h('b', null, '⭐ MVP'), ` ${st.mvp.name}（擊倒 ${st.mvp.kills}）`) : null),
       r.boonPending?chooseUpgrade(r,go):null,
       this.reportCaptain(),
-      r.endless?siegeSummary(r,this.ctx.save.siegeRecords?.[this.ctx.recordKey]):sceneCard(CHAPTERS[this.volume.id].pages[r.wave], `第 ${r.wave + 1} 波前情`),
+      r.endless?siegeSummary(r,this.ctx.save.siegeRecords?.[this.ctx.recordKey]):r.weekly?null:sceneCard(CHAPTERS[this.volume.id].pages[r.wave], `第 ${r.wave + 1} 波前情`),
       h('table', { class: 'wr-table' },
         h('tr', null, h('td', null, '上一波沒花完的銀兩'), h('td', null, `💰${st.leftover}`)),
         ...st.rows.map(([k, v]) => h('tr', null, h('td', null, k), h('td', { class: 'plus' }, `+${v}`))),
@@ -1589,7 +1590,7 @@ export class GameScreen {
       this.keepWrong(); // 單挑、魔王挑戰與逆轉題也算
       const c=this.captain;
       if(c){
-        const speaker=r.endless?undefined:CHAPTERS[this.volume.id].pages[0][0];
+        const speaker=r.endless||r.weekly?undefined:CHAPTERS[this.volume.id].pages[0][0];
         this.news=settleCaptain(c,r.waveCorrect,b.heroes.flatMap(u=>u.heroId?[u.heroId]:[]),speaker);
         const decision=c.memories[this.volume.id];
         if(speaker && attempted===1 && decision){
@@ -1752,6 +1753,7 @@ export class GameScreen {
   // ── 結算 ──
   private finishVolume() {
     const r = this.run;
+    if (r.weekly) return this.finishWeekly();
     this.discoveries.push(...r.awardClear(), ...recordGrade(this.ctx.save,r));
     this.keepWrong();
     this.keepRun();
@@ -1765,6 +1767,17 @@ export class GameScreen {
     this.ctx.persist(r.phase==='won'?{kind:'finish',volume:this.volume.id}:undefined);
   }
 
+  /** 每週軍情只記本週首通獎勵與聚義點，不影響主線的通關、評價與解鎖。 */
+  private finishWeekly() {
+    const r = this.run, won = r.phase === 'won', week = this.volume.week!;
+    this.keepWrong();
+    this.keepRun();
+    if (won) this.ticketGain += milestone(this.book, 'weekly', week);
+    this.meritGain = meritPoints(won, r.correct);
+    this.ctx.save.merit += this.meritGain;
+    this.ctx.persist(won ? { kind: 'weekly', week } : undefined);
+  }
+
   private resultOverlay(): HTMLElement {
     const r = this.run;
     if(r.endless)return siegeResult(r,this.ctx,this.news,this.defeatPanel());
@@ -1774,7 +1787,7 @@ export class GameScreen {
     const pct = Math.round(r.accuracy * 100);
     return h('div', { class: 'quiz-overlay', role: 'dialog', 'aria-label': '全卷結算' }, h('div', { class: `result frame ${won ? 'won' : 'lost'}` },
       h('h2', null, won ? `${this.volume.name}〈${this.volume.title}〉過關！` : r.gate <= 0 ? '城防歸零，梁山失守……' : `沒能打倒${r.boss.name}……`),
-      this.captain&&hiddenReady(won,report.correct,report.questions)?
+      r.weekly?null:this.captain&&hiddenReady(won,report.correct,report.questions)?
         guardianButton(r,this.captain,this.volume.id,ids=>{recordWrong(this.ctx.save,ids);this.ctx.persist()}):
         won?h('p',{class:'note'},'整備答對率達 90% 可挑戰隱藏魔王，贏取限定戰旗。'):null,
       h('div',{class:'rank-card'},h('strong',null,won?rank+'　'+title:'C　再接再厲'),
@@ -1782,7 +1795,7 @@ export class GameScreen {
         report.earned.length?h('small',null,report.earned.map(id=>feats[id]).join('　◆　')):null),
       this.defeatPanel(),
       this.reportCaptain(),
-      won ? sceneCard(CHAPTERS[this.volume.id].ending, this.volume.name + '・卷末') : null,
+      won && !r.weekly ? sceneCard(CHAPTERS[this.volume.id].ending, this.volume.name + '・卷末') : null,
       won && this.volume.id === VOLUMES.at(-1)?.id ? epilogue() : null,
       h('dl', { class: 'campaign-stats' },
         h('div', null, h('dt', null, '答對率'), h('dd', null, `${pct}%`), h('small', null, `${r.correct} / ${r.asked} 題`)),

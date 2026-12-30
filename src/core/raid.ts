@@ -8,7 +8,7 @@ export const RAID_REWARD = 3;
 export const roster = ['wusong','linchong','luzhishen','likui','huarong','songjiang','wuyong','zhangshun','ruanxiaoqi','yanqing'];
 export type Action = 'create'|'join'|'view'|'start'|'pause'|'resume'|'end'|'answer'|'leave';
 export interface Input {
-  since?:number; action:Action; code:string; volume?:number; minutes?:number; team?:string[]; seq?:number; choice?:number; support?:boolean;
+  since?:number; action:Action; code:string; volume?:number; /** 錯題魔王：出題班級。 */ mistakes?:string; minutes?:number; team?:string[]; seq?:number; choice?:number; support?:boolean;
 }
 interface Player {
   name:string; team:string[]; total:number; correct:number; streak:number; best:number;
@@ -21,6 +21,8 @@ export interface RaidStrike {
 }
 export interface Room {
   strikes?:RaidStrike[];
+  /** 錯題魔王的班級與收錄的錯題數。 */
+  focus?:{name:string;count:number};
   key:string; owner:string; volume:number; minutes:number; phase:Phase; deadline:number; remaining:number;
   hp:number; max:number; players:Record<string,Player>; serial:number; deck:number[];
   boosts:{id:string;power:number}[]; log:string[]; hits:number;
@@ -31,17 +33,29 @@ export class RaidError extends Error {
 function check(ok:unknown,msg:string,status=400): asserts ok {
   if(!ok) throw new RaidError(msg,status);
 }
-export function createRoom(user:Identity,input:Input,bank:Question[]):Room {
+/** 錯題魔王最多取全班最常錯的 30 題，不足 10 題就用其他題目補滿。 */
+export const FOCUS={max:30,min:10};
+export function createRoom(user:Identity,input:Input,bank:Question[],mistakes?:{name:string;ids:string[]}):Room {
   check(user.role==='teacher','只有老師可以開房。',403);
   const {volume,minutes}=input;
   check(volume && VOLUMES.some(v=>v.id===volume) && minutes && [5,10,15].includes(minutes),'請選擇卷別與時間。');
-  const deck=bank.map((_,i)=>i);
+  let deck=bank.map((_,i)=>i);
+  let focus:Room['focus'];
+  if(mistakes){
+    const at=new Map(bank.map((q,i)=>[q.id,i]));
+    const picked=mistakes.ids.flatMap(id=>at.get(id)??[]).slice(0,FOCUS.max);
+    check(picked.length,'這個班目前沒有待訂正的錯題，請改用一般題庫。');
+    focus={name:mistakes.name,count:picked.length};
+    const rest=deck.filter(i=>!picked.includes(i));
+    while(picked.length<FOCUS.min&&rest.length)picked.push(rest.splice(Math.floor(Math.random()*rest.length),1)[0]);
+    deck=picked;
+  }
   check(deck.length,'題庫尚未就緒。');
   for(let i=deck.length-1;i>0;i--) {
     const j=Math.floor(Math.random()*(i+1));
     [deck[i],deck[j]]=[deck[j],deck[i]];
   }
-  return {key:crypto.randomUUID(),owner:user.id,volume,minutes,phase:'waiting',deadline:0,remaining:minutes*60000,
+  return {focus,key:crypto.randomUUID(),owner:user.id,volume,minutes,phase:'waiting',deadline:0,remaining:minutes*60000,
     hp:0,max:0,players:{},serial:0,deck,boosts:[],log:[],hits:0};
 }
 function current(r:Room,p:Player,bank:Question[]) {
@@ -126,7 +140,7 @@ export function act(r:Room,user:Identity,i:Input,bank:Question[],now:number) {
     return {label,value,name:winners[0]?.name??'尚無',ties:winners.length};
   });
   const q=p && r.phase==='active'?current(r,p,bank):null;
-  return {key:r.key,code:i.code,host,phase:r.phase,volume:r.volume,minutes:r.minutes,hp:r.hp,max:r.max,
+  return {key:r.key,code:i.code,focus:r.focus,host,phase:r.phase,volume:r.volume,minutes:r.minutes,hp:r.hp,max:r.max,
     seconds:Math.max(0,Math.ceil((r.phase==='active'?r.deadline-now:r.remaining)/1000)),log:r.log,hits:r.hits,awards,
     strikes:host ? (r.strikes??[]).filter(hit=>hit.seq>(i.since??0)) : [],
     lineup:host ? [...new Set(members.flatMap(m=>m.team))].slice(0,3) : [],

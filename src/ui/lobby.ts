@@ -8,6 +8,8 @@ import { album, earnReview, type Album } from '../core/recruit';
 import { openRecruit } from './recruit';
 import { captainBadge } from './captain';
 import { showSiege } from './siege';
+import { showWeekly, weeklyNew } from './weekly';
+import { questEntry } from './quest';
 import { grades, feats, reviewAnswer } from '../core/progress';
 import { Rng } from '../core/rng';
 import { COMBOS } from '../data/combos';
@@ -80,6 +82,8 @@ export function lobby(root: HTMLElement, ctx: LobbyCtx, journey?: Journey) {
         h('button', {onclick: () => hall(save, ctx.persist, () => { merit.textContent = String(save.merit) })}, icon('gate'), '聚義廳', merit),
         h('button', {onclick: () => wrongBook(save, ctx.questions,book,credit=>{ctx.persist(credit);refresh()})}, icon('wrongbook'), '錯題本', wrongCount),
         h('button',{class:'siege-open',onclick:()=>showSiege(ctx)},icon(save.cleared.includes(1)?'gate':'lock'),'死守梁山'),
+        h('button',{class:'weekly-open',onclick:()=>showWeekly(ctx)},icon(save.cleared.includes(1)?'star':'lock'),'每週軍情',weeklyNew(ctx)?h('small',null,'新'):null),
+        ctx.cloud && questEntry(ctx,ctx.cloud,refresh),
         h('button',{class:'raid-open',onclick:()=>openRaid(ctx,refresh)},icon('battle'),'全班討伐'),
         h('button',{class:'arena-open',onclick:()=>openArena(ctx,refresh)},icon('battle'),'梁山擂臺'),
         h('button',{class:'realm-open',onclick:()=>openArena(ctx,refresh,true)},icon('tianshu'),'梁山奇境'),

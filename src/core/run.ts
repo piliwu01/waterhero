@@ -168,6 +168,9 @@ export class Run {
   boonPending=false;
   retryBoss=false;
   get endless(){return !!this.volume.endless}
+  get weekly(){return this.volume.week!==undefined}
+  /** 典故題要對到哪位魔王；主線由卷別決定。 */
+  private get loreBoss(){return this.siege?.army.boss??(this.weekly?this.volume.boss:undefined)}
   get siege(){return this.endless?siegeWave(this.wave):null}
   get enemyArmy(){return this.siege?.army??this.volume}
   get spawns(){return this.siege?.spawns??this.volume.waves[this.wave]}
@@ -197,7 +200,7 @@ export class Run {
 
   /** 聚義方面的加成只增加武將名額。 */
   get generalCap() {
-    return C.army.generalCap + (this.has('juyi') ? 1 : 0) + this.meta.fieldCap;
+    return C.army.generalCap + (this.has('juyi') ? 1 : 0) + this.meta.fieldCap + (this.volume.twist?.generals ?? 0);
   }
 
   readonly soldierCap = C.army.soldierCap;
@@ -206,7 +209,7 @@ export class Run {
 
   /** 寨門城防上限（聚義廳「寨牆」提高）。 */
   get gateMax() {
-    return C.gateHp + this.meta.gateBonus + this.boons.wall*5;
+    return Math.round((C.gateHp + this.meta.gateBonus) * (this.volume.twist?.gate ?? 1)) + this.boons.wall*5;
   }
 
   chooseBoon(id:Boon) {
@@ -230,7 +233,7 @@ export class Run {
   private startWave() {
     this.phase = 'quiz';
     if(this.endless)this.weaknessRevealed=false;
-    this.questions = this.deck.drawWave(this.wave,this.isBossWave,this.siege?.army.boss);
+    this.questions = this.deck.drawWave(this.wave,this.isBossWave,this.loreBoss);
     this.weather = this.rollWeather();
     this.answers = [];
     this.buffs = emptyBuffs();
@@ -356,11 +359,17 @@ export class Run {
     return this.answers.length < this.questions.length ? this.questions[this.answers.length] : null;
   }
 
+  /** 每週軍情可能調整答對或答錯的銀兩。 */
+  silverRate(correct: boolean) {
+    return (correct ? this.volume.twist?.right : this.volume.twist?.wrong) ?? 1;
+  }
+
   /** 作答；choice=null 代表超時。連對 3 題直接得到 1 張重轉令。 */
   answer(choice: number | null) {
     const q = this.currentQuestion;
     if (!q || this.phase !== 'quiz') throw new Error('目前不能作答');
     const r = scoreAnswer(q, choice, this.streak);
+    r.silver = Math.round(r.silver * this.silverRate(r.correct));
     this.answers.push(choice);
     this.asked++;
     this.streak = r.streak;
@@ -409,7 +418,7 @@ export class Run {
         collection: this.collection,
         finalChallenge: this.isBossWave,
         incidents: true, correct: this.waveCorrect,
-        allyAttackMultiplier: this.waveAttackMultiplier*(1+.15*this.boons.attack),
+        allyAttackMultiplier: this.waveAttackMultiplier*(1+.15*this.boons.attack+(this.volume.twist?.ally??0)),
         generalCap: this.generalCap,
         soldierCap: this.soldierCap,
         starMult: this.has('xingxiu') ? 1.8 : C.army.starMult,
@@ -420,7 +429,7 @@ export class Run {
         sigils: this.sigils,
         gateMax: this.gateMax,
         soldierBase: this.meta.soldierBase,
-        field: combineMods(this.terrain.mods, this.weatherInfo.mods),
+        field: combineMods(this.terrain.mods, this.weatherInfo.mods, this.volume.twist?.mods ?? {}),
         terrain: this.terrain.id,
         weather: this.weather,
       },
@@ -978,7 +987,7 @@ export class Run {
     this.wrongIds = s.wrong;
     this.log = s.log;
     this.deck.seen = s.seen;
-    this.questions = this.deck.drawWave(this.wave, this.isBossWave);
+    this.questions = this.deck.drawWave(this.wave, this.isBossWave, this.loreBoss);
     s.answered.forEach(([id, , answer], i) => {
       const q = this.deck.find(id) ?? { id, text: '（題庫已更新，這題不再顯示）', options: ['', '', '', ''], difficulty: '中' as const };
       this.questions[i] = { ...q, answer, revealsWeakness: this.questions[i].revealsWeakness };

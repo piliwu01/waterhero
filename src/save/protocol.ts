@@ -5,6 +5,7 @@ export type Credit =
  | {kind:'answer';question:string;choice:number;wave:string;position:number}
  | {kind:'review';question:string;choice:number}
  | {kind:'finish';volume:number}
+ | {kind:'weekly';week:number}
  | {kind:'raid';room:string;code:string};
 export type Order =
  | {kind:'draw';count:1|10}
@@ -30,4 +31,14 @@ export type StaffAction =
  | {op:'study';targets:string[]}
  | {op:'report';target:string;before?:number}
  | {op:'grant';targets:string[];amount:number;reason:string;batch:string};
-export type Command=(CloudAction|StaffAction)&{key:string;nonce?:string;revision?:number;serial?:number};
+export type QuestStaff =
+ | {op:'questMake';title:string;classes:string[];ids:string[];due:string;batch:string}
+ | {op:'questList'}
+ | {op:'questReport';quest:string}
+ | {op:'questClose';quest:string;closed:boolean};
+export type QuestPlay =
+ | {op:'quests'}
+ | {op:'questOpen';quest:string;again?:boolean}
+ | {op:'questAnswer';quest:string;round:number;pos:number;choice:number};
+export type QuestCommand=QuestStaff|QuestPlay;
+export type Command=(CloudAction|StaffAction|QuestCommand)&{key:string;nonce?:string;revision?:number;serial?:number};

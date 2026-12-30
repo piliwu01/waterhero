@@ -65,6 +65,10 @@ export interface SpawnGroup {
 
 export interface Volume {
   endless?:boolean;
+  /** 每週軍情：第幾週、沿用哪一卷的敵軍，以及本週規則。 */
+  week?: number;
+  base?: number;
+  twist?: import('../core/weekly').Twist;
   id: number;
   name: string; // 卷一
   title: string; // 景陽岡打虎

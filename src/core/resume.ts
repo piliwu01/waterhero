@@ -37,6 +37,8 @@ export interface RunState {
 export interface SavedRun extends RunState {
   /** 招賢令入帳用的波次編號與本卷累計枚數。 */
   credit: string; tickets: number;
+  /** 每週軍情的週次，主線沒有這一欄。 */
+  week?: number;
 }
 
 const num = (n: unknown, max = 100000, min = 0) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
@@ -55,7 +57,7 @@ export function validRun(x: unknown): x is SavedRun {
     const s = x as SavedRun;
     return int(s.wave, C.wavesPerVolume - 1) && s.wave > 0 && int(s.gate, 1000) && s.gate > 0
       && [s.silver, s.streak, s.reroll, s.earned, s.given, s.spins, s.discount, s.nudges, s.rotates, s.dry, s.asked, s.correct, s.duels, s.victories, s.tickets].every((n) => int(n))
-      && [s.retried, s.weakness, s.rescued].every(flag) && text(s.credit)
+      && [s.retried, s.weakness, s.rescued].every(flag) && text(s.credit) && (s.week === undefined || int(s.week))
       && all(s.army, ([id, n]) => hero(id) && int(n) && n > 0)
       && all(s.books, (b) => has(BOOK_BY_ID, b), 1000) && all(s.shop, (b) => has(BOOK_BY_ID, b))
       && FACTION_IDS.every((f) => int(s.barracks[f], C.barracks.prices.length))

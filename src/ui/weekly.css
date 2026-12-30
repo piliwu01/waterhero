@@ -1,0 +1,9 @@
+.atlas-lobby .atlas-dock .weekly-open{background:#5c3a78;color:#ffe9b8}
+.week-rule{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:.6em 0;padding:.55em .7em;background:#16373d;color:#ffedbd;border:1px solid #bc9152;border-radius:6px;text-align:left}
+.week-rule b{color:#ffdb89}
+.week-rule span{background:#762c22;border-radius:5px;padding:2px 8px}
+.week-entry .week-rule{margin-inline:1.4em}
+.week-prize{font-weight:bold;display:flex;align-items:center;gap:8px}
+.week-prize img{height:44px}
+.week-prize .ic{height:1.6em}
+.week-entry .waypoint p{line-height:1.55}

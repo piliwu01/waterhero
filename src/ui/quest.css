@@ -1,0 +1,33 @@
+/* 按鈕變多後，數字標籤改靠右，避免超出按鈕。 */
+.atlas-lobby .atlas-dock small{right:3px;left:auto}
+.atlas-lobby .atlas-dock .quest-open{background:#1f5a43;color:#ffe9b8}
+.atlas-lobby .atlas-dock .quest-open.waiting{background:linear-gradient(#b5642a,#743112)}
+.quest-card{display:flex;align-items:center;gap:12px;justify-content:space-between;background:#0a2026;border:1px solid #766044;border-radius:8px;padding:10px 12px;margin:8px 0}
+.quest-card.todo{border-color:#ffcf73}
+.quest-card.closed{opacity:.65}
+.quest-card>div{display:flex;flex-wrap:wrap;gap:2px 14px;min-width:0;overflow-wrap:anywhere}
+.quest-card b{flex-basis:100%;color:#ffdb89;font-size:1.1em}
+.quest-card button{flex:none}
+.quest-checks{display:flex;flex-wrap:wrap;gap:4px 8px;max-height:24dvh;overflow:auto;background:#071b21;border-radius:6px;padding:6px 8px;margin:4px 0 10px}
+.quest-checks label{display:flex;align-items:center;min-height:42px;padding:0 8px}
+.quest-pick{display:flex;gap:8px;align-items:flex-start}
+.quest-pick details{flex:1;min-width:0}
+.quest-pick>button{flex:none;margin-top:8px}
+.quest .cd-row input:not([type=date]){min-height:42px}
+.quest input[type=date]{color-scheme:dark}
+.quest-text{font-size:1.15em;line-height:1.75;white-space:pre-wrap}
+.quest .cd-panel>img,.quest details img{display:block;max-width:100%;max-height:300px;background:#fff;margin:8px auto}
+.cd .quest-option{display:block;width:100%;text-align:left;margin:8px 0;padding:11px 14px;min-height:48px;line-height:1.6}
+.cd .quest-option:disabled{opacity:.8}
+.cd .quest-option.right{background:#1d6a3d;border-color:#a9f3b9;opacity:1}
+.cd .quest-option.miss{background:#8a2a1d;border-color:#ffb19d;opacity:1}
+.quest-why b{color:#ffdb89}
+.quest-why p{line-height:1.7}
+.cd .quest-next{display:block;width:100%;min-height:48px;margin-top:10px}
+.quest-score{display:grid;justify-items:center;gap:6px;padding:14px;background:#16373d;border-radius:8px;margin-bottom:8px}
+.quest-score strong{font-size:2.4em;color:#ffdb89;line-height:1.2}
+.quest-score .ic{height:1.4em;vertical-align:middle}
+.study-item summary b.ok{color:#9ff0b9}
+.study-item summary b.ng{color:#ffab95}
+.quest .missing td{color:#f3b9a2}
+.raid-mended{color:#ffdb89}

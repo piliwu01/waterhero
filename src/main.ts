@@ -3,6 +3,7 @@ import {CloudSync} from './save/cloud';
 import type {Credit} from './save/protocol';
 import { api, type PlayData } from './ui/account';
 import { savedRun, type SavedRun } from './core/resume';
+import { weeklyRun } from './core/weekly';
 import { crossroads, type Reward } from './ui/crossroads';
 import './style.css';
 import './theme-guofeng.css';
@@ -82,7 +83,7 @@ async function startGame(root:HTMLElement,play:PlayData) {
   };
   let checking=false;
   const start = async (v: Volume, fresh = false) => {
-    if(checking || (v.endless && !save.cleared.includes(1)))return;
+    if(checking || ((v.endless || v.week !== undefined) && !save.cleared.includes(1)))return;
     checking=true;
     try {
       await cloud?.refresh();
@@ -94,8 +95,9 @@ async function startGame(root:HTMLElement,play:PlayData) {
         toast('已套用最新的全校題庫。');
       }
       if(v.endless){begin(v);return}
-      const saved=fresh?undefined:savedRun(save,play.recordKey,v.id);
+      const saved=fresh?undefined:v.week===undefined?savedRun(save,play.recordKey,v.id):weeklyRun(save,play.recordKey,v.week);
       if(saved){begin(v,undefined,saved);toast('接續第 '+(saved.wave+1)+' 波',3000);return}
+      if(v.week!==undefined){begin(v);return}
       crossroads(v,save.unlocked,questions,reward=>begin(v,reward));
     }catch(e){toast(e instanceof Error?e.message:'無法確認登入狀態，請檢查網路後再試。')}
     finally{checking=false}
